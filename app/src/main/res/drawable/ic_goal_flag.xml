@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Flag pole -->
+    <path
+        android:fillColor="#424242"
+        android:pathData="M4,2 L5,2 L5,22 L4,22 Z"/>
+
+    <!-- Flag -->
+    <path
+        android:fillColor="#FF5722"
+        android:pathData="M5,3 L5,12 C7,11 9,13 11,12 C13,11 15,13 17,12 C19,11 20,11 20,11 L20,3 C20,3 19,3 17,4 C15,5 13,3 11,4 C9,5 7,3 5,3 Z"/>
+
+    <!-- Flag highlight -->
+    <path
+        android:fillColor="#FF7043"
+        android:fillAlpha="0.5"
+        android:pathData="M5,3 L5,7.5 C7,6.5 9,8.5 11,7.5 C13,6.5 15,8.5 17,7.5 C19,6.5 20,6.5 20,6.5 L20,3 C20,3 19,3 17,4 C15,5 13,3 11,4 C9,5 7,3 5,3 Z"/>
+</vector>

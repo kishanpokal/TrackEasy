@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Bigger logo for tablets -->
+    <dimen name="splash_logo_size_percent">0.40</dimen>
+
+    <!-- Larger text -->
+    <dimen name="splash_appname_text">28sp</dimen>
+    <dimen name="splash_tagline_text">18sp</dimen>
+</resources>

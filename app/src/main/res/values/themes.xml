@@ -1,0 +1,15 @@
+<resources>
+    <!-- App Theme -->
+    <style name="Theme.TrackEasy" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+    </style>
+
+    <!-- Splash Theme -->
+    <style name="Theme.TrackEasy.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/white</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/transparent_logo</item>
+        <item name="windowSplashScreenIconBackgroundColor">@null</item>
+        <item name="postSplashScreenTheme">@style/Theme.TrackEasy</item>
+    </style>
+
+</resources>

@@ -1,0 +1,8 @@
+<resources>
+    <!-- Logo -->
+    <dimen name="splash_logo_size_percent">0.30</dimen>
+
+    <!-- Text -->
+    <dimen name="splash_appname_text">24sp</dimen>
+    <dimen name="splash_tagline_text">14sp</dimen>
+</resources>

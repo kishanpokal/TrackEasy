@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App Name -->
+    <string name="app_name">TrackEasy</string>
+
+    <!-- Google Client ID for Authentication -->
+    <string name="default_web_client_id">666203594969-8fleaaklmaud6nkr4pdjrvdgiejdu462.apps.googleusercontent.com</string>
+
+    <!-- Notification Titles -->
+    <string name="low_balance_title">Hey %1$s, Low Balance Alert!</string>
+    <string name="transaction_title">Hey %1$s, New %2$s Added!</string>
+    <string name="budget_title">Hey %1$s, Budget Alert: %2$s</string>
+    <string name="goal_title">Hey %1$s, Goal Milestone: %2$s</string>
+    <string name="random_title">Hey %1$s, Stay on Track!</string>
+
+    <!-- Notification Messages -->
+    <string name="low_balance_message">Your wallet balance is %1$s. Add funds or review expenses.</string>
+    <string name="transaction_message">%2$s of %1$s in %3$s recorded.</string>
+    <string name="budget_message">You\'ve used %3$d%% of your %2$s budget (%1$s / %4$s).</string>
+    <string name="goal_message">You\'re %3$d%% towards your %2$s goal! Keep going!</string>
+    <string name="random_message">Check your budget and expenses in TrackEasy.</string>
+
+    <!-- Notification Action -->
+    <string name="action_add_expense">Add Expense</string>
+
+    <!-- Notification Channel IDs and Names (non-translatable) -->
+    <string name="channel_trackeasy_alerts" translatable="false">trackeasy_alerts</string>
+    <string name="channel_trackeasy_alerts_name">TrackEasy Alerts</string>
+    <string name="channel_trackeasy_alerts_description">Alerts for balance, transactions, goals, and general reminders</string>
+
+    <string name="channel_budget_alerts" translatable="false">budget_alerts</string>
+    <string name="channel_budget_alerts_name">Budget Alerts</string>
+    <string name="channel_budget_alerts_description">Alerts for budget thresholds</string>
+</resources>

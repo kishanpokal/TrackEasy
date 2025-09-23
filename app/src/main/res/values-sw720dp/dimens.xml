@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Even bigger logo -->
+    <dimen name="splash_logo_size_percent">0.45</dimen>
+
+    <!-- Larger text -->
+    <dimen name="splash_appname_text">32sp</dimen>
+    <dimen name="splash_tagline_text">20sp</dimen>
+</resources>
