@@ -1,52 +1,165 @@
-<androidx.constraintlayout.widget.ConstraintLayout
-    xmlns:android="http://schemas.android.com/apk/res/android"
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.constraintlayout.widget.ConstraintLayout xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@color/splash_background"
-    android:padding="24dp">
+    android:background="@drawable/splash_gradient_bg">
 
+    <!-- Decorative circles for depth -->
+    <View
+        android:id="@+id/circleOuter"
+        android:layout_width="320dp"
+        android:layout_height="320dp"
+        android:background="@drawable/circle_outer"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:layout_constraintVertical_bias="0.38" />
+
+    <View
+        android:id="@+id/circleMiddle"
+        android:layout_width="280dp"
+        android:layout_height="280dp"
+        android:background="@drawable/circle_middle"
+        app:layout_constraintBottom_toBottomOf="@id/circleOuter"
+        app:layout_constraintEnd_toEndOf="@id/circleOuter"
+        app:layout_constraintStart_toStartOf="@id/circleOuter"
+        app:layout_constraintTop_toTopOf="@id/circleOuter" />
+
+    <View
+        android:id="@+id/circleInner"
+        android:layout_width="240dp"
+        android:layout_height="240dp"
+        android:background="@drawable/circle_inner"
+        app:layout_constraintBottom_toBottomOf="@id/circleMiddle"
+        app:layout_constraintEnd_toEndOf="@id/circleMiddle"
+        app:layout_constraintStart_toStartOf="@id/circleMiddle"
+        app:layout_constraintTop_toTopOf="@id/circleMiddle" />
+
+    <!-- Logo with shadow/elevation effect -->
     <ImageView
         android:id="@+id/logoImage"
-        android:layout_width="0dp"
-        android:layout_height="0dp"
-        android:src="@drawable/wallet_logo"
+        android:layout_width="160dp"
+        android:layout_height="160dp"
         android:contentDescription="@string/app_name"
-        app:layout_constraintWidth_percent="@dimen/splash_logo_size_percent"
-        app:layout_constraintDimensionRatio="1:1"
-        app:layout_constraintTop_toTopOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/appName"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintVertical_chainStyle="packed" />
+        android:elevation="8dp"
+        android:src="@drawable/wallet_logo"
+        app:layout_constraintBottom_toBottomOf="@id/circleInner"
+        app:layout_constraintEnd_toEndOf="@id/circleInner"
+        app:layout_constraintStart_toStartOf="@id/circleInner"
+        app:layout_constraintTop_toTopOf="@id/circleInner" />
 
+    <!-- App Name with modern styling -->
     <TextView
         android:id="@+id/appName"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
+        android:layout_marginTop="48dp"
+        android:elevation="4dp"
+        android:fontFamily="sans-serif-medium"
+        android:letterSpacing="0.08"
         android:text="@string/app_name"
-        android:textSize="@dimen/splash_appname_text"
-        android:textStyle="bold"
-        android:fontFamily="@font/poppinsbold"
         android:textColor="@color/white"
-        app:layout_constraintTop_toBottomOf="@id/logoImage"
-        app:layout_constraintStart_toStartOf="parent"
+        android:textSize="38sp"
+        android:textStyle="bold"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintBottom_toTopOf="@id/appSlogan"
-        android:layout_marginTop="24dp" />
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/circleOuter" />
 
+    <!-- Underline accent -->
+    <View
+        android:id="@+id/underlineAccent"
+        android:layout_width="80dp"
+        android:layout_height="4dp"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/accent_line"
+        app:layout_constraintEnd_toEndOf="@id/appName"
+        app:layout_constraintStart_toStartOf="@id/appName"
+        app:layout_constraintTop_toBottomOf="@id/appName" />
+
+    <!-- App Slogan -->
     <TextView
         android:id="@+id/appSlogan"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Every Spend has a Story"
-        android:textSize="@dimen/splash_tagline_text"
-        android:fontFamily="@font/poppinsregular"
+        android:layout_marginTop="16dp"
+        android:alpha="0.95"
+        android:fontFamily="sans-serif-light"
+        android:letterSpacing="0.05"
+        android:text="Take control of your spending"
         android:textColor="@color/white"
-        app:layout_constraintTop_toBottomOf="@id/appName"
-        app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintStart_toStartOf="parent"
+        android:textSize="17sp"
         app:layout_constraintEnd_toEndOf="parent"
-        android:layout_marginTop="16dp" />
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/underlineAccent" />
+
+    <!-- Decorative dots -->
+    <LinearLayout
+        android:id="@+id/dotsContainer"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="24dp"
+        android:gravity="center"
+        android:orientation="horizontal"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toBottomOf="@id/appSlogan">
+
+        <View
+            android:id="@+id/dot1"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/dot_shape" />
+
+        <View
+            android:id="@+id/dot2"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:layout_marginEnd="8dp"
+            android:background="@drawable/dot_shape" />
+
+        <View
+            android:id="@+id/dot3"
+            android:layout_width="8dp"
+            android:layout_height="8dp"
+            android:background="@drawable/dot_shape" />
+    </LinearLayout>
+
+    <!-- Bottom section -->
+    <LinearLayout
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="32dp"
+        android:gravity="center"
+        android:orientation="vertical"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <!-- Version text -->
+        <TextView
+            android:id="@+id/versionText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:alpha="0.5"
+            android:fontFamily="sans-serif-light"
+            android:text="Version 1.0.0"
+            android:textColor="@color/white"
+            android:textSize="11sp" />
+
+        <!-- Powered by text (optional) -->
+        <TextView
+            android:id="@+id/poweredByText"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:alpha="0.4"
+            android:fontFamily="sans-serif-light"
+            android:text="Made By TrackEasy Team"
+            android:textColor="@color/white"
+            android:textSize="10sp" />
+    </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
