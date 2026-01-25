@@ -14,22 +14,25 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -37,11 +40,12 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.toColorInt
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.graphics.toColorInt
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.google.firebase.auth.FirebaseAuth
@@ -130,9 +134,12 @@ fun EditProfileScreen(
     val focusManager = LocalFocusManager.current
     val colorScheme = MaterialTheme.colorScheme
     val context = LocalContext.current
+
+    // Data states
     val countries = remember { loadCountriesFromAssets(context) }
     var selectedCountry by remember { mutableStateOf(countries.find { it.name == userData.country } ?: countries.firstOrNull()) }
     var phone by remember { mutableStateOf(userData.phone.split(" ").getOrNull(1) ?: "") }
+
     val incomeList = remember {
         val list = mutableStateListOf<IncomeEntry>()
         var id = 0
@@ -142,6 +149,7 @@ fun EditProfileScreen(
         if (list.isEmpty()) list.add(IncomeEntry(id, "Job", ""))
         list
     }
+
     val sourceOptions = listOf("Job", "Freelancing", "Business", "Investment", "Other")
     var walletName by remember { mutableStateOf(userData.walletName) }
     var walletColor by remember {
@@ -157,463 +165,493 @@ fun EditProfileScreen(
     var isDarkMode by remember { mutableStateOf(userData.theme == "dark") }
     var nickname by remember { mutableStateOf(userData.nickname) }
     val tagline = "Every Expense Under Control"
-    val notificationsEnabled = true // Always enabled
     val totalSalary = incomeList.sumOf { it.amount.toIntOrNull() ?: 0 }
+
+    // Animation states
+    val stepProgress = animateFloatAsState(
+        targetValue = step / 4f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 300f),
+        label = "stepProgress"
+    )
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(colorScheme.background),
-        contentAlignment = Alignment.Center
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        colorScheme.background,
+                        colorScheme.surface.copy(alpha = 0.3f),
+                        colorScheme.background
+                    )
+                )
+            )
     ) {
+        // Animated background decorations
+        AnimatedBackgroundDecoration(colorScheme, step)
+
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .widthIn(max = 600.dp),
+                .windowInsetsPadding(WindowInsets.systemBars),
             horizontalAlignment = Alignment.CenterHorizontally,
-            contentPadding = PaddingValues(20.dp),
-            verticalArrangement = Arrangement.Center
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp)
         ) {
             item {
+                Spacer(Modifier.height(20.dp))
+
                 AnimatedContent(
                     targetState = isSaved,
                     transitionSpec = {
-                        fadeIn(tween(600)) togetherWith
-                                fadeOut(tween(300))
+                        fadeIn(tween(800, easing = EaseInOutCubic)) +
+                                scaleIn(initialScale = 0.8f, animationSpec = tween(800, easing = EaseOutBack)) togetherWith
+                                fadeOut(tween(400)) + scaleOut(targetScale = 0.92f, animationSpec = tween(400))
                     },
-                    label = "Edit Flow"
+                    label = "SavedState"
                 ) { saved ->
                     if (saved) {
-                        val infiniteTransition = rememberInfiniteTransition()
-                        val pulseScale by infiniteTransition.animateFloat(
-                            initialValue = 1f,
-                            targetValue = 1.18f,
-                            animationSpec = infiniteRepeatable(
-                                tween(1600, easing = FastOutSlowInEasing),
-                                RepeatMode.Reverse
-                            ),
-                            label = "pulse"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 400.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(340.dp)
-                                    .scale(pulseScale)
-                                    .clip(CircleShape)
-                                    .background(colorScheme.primary.copy(alpha = 0.15f))
-                            )
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                val checkScale = remember { Animatable(0f) }
-                                LaunchedEffect(Unit) {
-                                    checkScale.animateTo(
-                                        1f,
-                                        spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 200f)
-                                    )
-                                }
-                                Icon(
-                                    Icons.Default.CheckCircle,
-                                    contentDescription = "Saved",
-                                    tint = Color(0xFF4CAF50),
-                                    modifier = Modifier.size(140.dp).scale(checkScale.value)
-                                )
-                                Spacer(Modifier.height(40.dp))
-                                var textVisible by remember { mutableStateOf(false) }
-                                LaunchedEffect(Unit) {
-                                    delay(300)
-                                    textVisible = true
-                                }
-                                AnimatedVisibility(
-                                    visible = textVisible,
-                                    enter = fadeIn() + slideInVertically()
-                                ) {
-                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                        Text(
-                                            "Profile Updated!",
-                                            fontSize = 30.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            color = colorScheme.primary
-                                        )
-                                        Spacer(Modifier.height(12.dp))
-                                        Text(
-                                            "All changes saved",
-                                            fontSize = 18.sp,
-                                            color = colorScheme.onBackground.copy(0.85f)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        LaunchedEffect(Unit) {
-                            delay(2800)
-                            onComplete()
-                        }
+                        SuccessAnimation(colorScheme, onComplete)
                     } else {
                         Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(20.dp),
-                            colors = CardDefaults.cardColors(containerColor = colorScheme.surface),
-                            elevation = CardDefaults.cardElevation(12.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .widthIn(max = 640.dp),
+                            shape = RoundedCornerShape(32.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = colorScheme.surface.copy(alpha = 0.95f)
+                            ),
+                            elevation = CardDefaults.cardElevation(
+                                defaultElevation = 16.dp,
+                                pressedElevation = 12.dp
+                            )
                         ) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalAlignment = Alignment.CenterHorizontally
                             ) {
-                                // Header
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .background(
-                                            brush = androidx.compose.ui.graphics.Brush.verticalGradient(
-                                                listOf(
-                                                    colorScheme.primary.copy(0.12f),
-                                                    Color.Transparent
-                                                )
-                                            )
-                                        )
-                                        .padding(24.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally
-                                ) {
-                                    Image(
-                                        painter = painterResource(R.drawable.wallet_logo),
-                                        contentDescription = "Logo",
-                                        modifier = Modifier.size(84.dp)
-                                    )
-                                    Spacer(Modifier.height(12.dp))
-                                    Text(
-                                        "TrackEasy",
-                                        fontSize = 30.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = colorScheme.primary
-                                    )
-                                    Text(
-                                        "Edit Profile",
-                                        fontSize = 15.sp,
-                                        color = colorScheme.onSurfaceVariant
-                                    )
-                                }
+                                // Animated Header
+                                AnimatedHeader(colorScheme, step)
 
-                                // Main Content
-                                Column(modifier = Modifier.padding(24.dp)) {
-                                    when (step) {
-                                        1 -> {
-                                            EditCountryPicker(
-                                                countries = countries,
-                                                selected = selectedCountry,
-                                                onSelect = { selectedCountry = it; phone = "" }
-                                            )
-                                            Spacer(Modifier.height(16.dp))
-                                            OutlinedTextField(
-                                                value = phone,
-                                                onValueChange = {
+                                // Progress Bar
+                                AnimatedProgressBar(stepProgress.value, colorScheme)
+
+                                // Main Content with slide animation
+                                AnimatedContent(
+                                    targetState = step,
+                                    transitionSpec = {
+                                        if (targetState > initialState) {
+                                            slideInHorizontally(
+                                                initialOffsetX = { it },
+                                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+                                            ) + fadeIn() togetherWith
+                                                    slideOutHorizontally(
+                                                        targetOffsetX = { -it / 2 },
+                                                        animationSpec = tween(300)
+                                                    ) + fadeOut()
+                                        } else {
+                                            slideInHorizontally(
+                                                initialOffsetX = { -it },
+                                                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+                                            ) + fadeIn() togetherWith
+                                                    slideOutHorizontally(
+                                                        targetOffsetX = { it / 2 },
+                                                        animationSpec = tween(300)
+                                                    ) + fadeOut()
+                                        }
+                                    },
+                                    label = "StepContent"
+                                ) { currentStep ->
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 28.dp, vertical = 24.dp)
+                                    ) {
+                                        when (currentStep) {
+                                            1 -> Step1Content(
+                                                countries, selectedCountry, phone, incomeList,
+                                                sourceOptions, totalSalary, colorScheme,
+                                                onCountryChange = { selectedCountry = it; phone = "" },
+                                                onPhoneChange = {
                                                     val limit = selectedCountry?.phoneLength ?: 15
                                                     if (it.all { ch -> ch.isDigit() } && it.length <= limit) phone = it
                                                 },
-                                                label = { Text("Phone Number") },
-                                                leadingIcon = { Text(selectedCountry?.code ?: "+00", color = colorScheme.onSurfaceVariant) },
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Next),
-                                                keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                                                singleLine = true,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(16.dp)
-                                            )
-                                            Spacer(Modifier.height(16.dp))
-                                            OutlinedTextField(
-                                                value = selectedCountry?.currency ?: "",
-                                                onValueChange = {},
-                                                readOnly = true,
-                                                label = { Text("Currency") },
-                                                singleLine = true,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(16.dp),
-                                                colors = OutlinedTextFieldDefaults.colors(
-                                                    disabledBorderColor = colorScheme.outline,
-                                                    disabledTextColor = colorScheme.onSurface
-                                                )
-                                            )
-                                            Spacer(Modifier.height(24.dp))
-                                            Card(
-                                                colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceVariant.copy(0.5f)),
-                                                shape = RoundedCornerShape(16.dp)
-                                            ) {
-                                                Column(modifier = Modifier.padding(16.dp)) {
-                                                    Row(
-                                                        modifier = Modifier.fillMaxWidth(),
-                                                        horizontalArrangement = Arrangement.SpaceBetween
-                                                    ) {
-                                                        Text(
-                                                            "Income Sources",
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            fontSize = 16.sp
-                                                        )
-                                                        Text(
-                                                            "Total: ${selectedCountry?.currency ?: ""} $totalSalary",
-                                                            fontWeight = FontWeight.Bold,
-                                                            color = colorScheme.primary
-                                                        )
-                                                    }
-                                                    Spacer(Modifier.height(12.dp))
-                                                    incomeList.forEachIndexed { idx, entry ->
-                                                        key(entry.id) {
-                                                            EditIncomeRow(
-                                                                entry = entry,
-                                                                sourceOptions = sourceOptions,
-                                                                currency = selectedCountry?.currency ?: "₹",
-                                                                onSourceChange = { incomeList[idx] = entry.copy(source = it) },
-                                                                onAmountChange = { incomeList[idx] = entry.copy(amount = it) },
-                                                                onDelete = { incomeList.removeAt(idx) }
-                                                            )
-                                                            if (idx < incomeList.size - 1) Spacer(Modifier.height(12.dp))
-                                                        }
-                                                    }
-                                                    if (incomeList.isEmpty()) {
-                                                        Box(
-                                                            Modifier.fillMaxWidth().padding(vertical = 20.dp),
-                                                            contentAlignment = Alignment.Center
-                                                        ) {
-                                                            Text("No income sources", color = colorScheme.onSurfaceVariant)
-                                                        }
-                                                    }
-                                                    Spacer(Modifier.height(12.dp))
-                                                    OutlinedButton(
-                                                        onClick = {
-                                                            val newId = (incomeList.maxOfOrNull { it.id } ?: -1) + 1
-                                                            incomeList.add(IncomeEntry(newId, "Job", ""))
-                                                        },
-                                                        modifier = Modifier.fillMaxWidth()
-                                                    ) {
-                                                        Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                                                        Spacer(Modifier.width(8.dp))
-                                                        Text("Add Income Source")
-                                                    }
-                                                }
-                                            }
-                                            Spacer(Modifier.height(32.dp))
-                                            Button(
-                                                onClick = {
+                                                onNext = {
                                                     if (selectedCountry == null || phone.isBlank() || totalSalary <= 0) {
-                                                        Toast.makeText(context, "Fill all fields and add income", Toast.LENGTH_SHORT).show()
+                                                        Toast.makeText(context, "Complete all fields with valid income", Toast.LENGTH_SHORT).show()
                                                     } else {
                                                         step = 2
                                                     }
                                                 },
-                                                modifier = Modifier.fillMaxWidth().height(56.dp),
-                                                shape = RoundedCornerShape(16.dp)
-                                            ) {
-                                                Text("Continue")
-                                            }
-                                        }
-                                        2 -> {
-                                            OutlinedTextField(
-                                                value = walletName,
-                                                onValueChange = { if (it.length <= 20) walletName = it },
-                                                label = { Text("Wallet Name") },
-                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                                                keyboardActions = KeyboardActions(onNext = { focusManager.moveFocus(FocusDirection.Down) }),
-                                                singleLine = true,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(16.dp)
+                                                focusManager
                                             )
-                                            Spacer(Modifier.height(20.dp))
-                                            Text("Choose Wallet Color", fontWeight = FontWeight.Medium)
-                                            Spacer(Modifier.height(12.dp))
-                                            Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-                                                listOf(
-                                                    colorScheme.primary,
-                                                    Color(0xFF2196F3),
-                                                    Color(0xFF5C35AB),
-                                                    Color(0xFFFFC0CB), // light pink
-                                                    Color(0xFFB3E5FC)
-                                                ).forEach { col ->
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(48.dp)
-                                                            .clip(CircleShape)
-                                                            .background(col)
-                                                            .border(
-                                                                width = if (walletColor == col) 4.dp else 0.dp,
-                                                                color = if (walletColor == col) Color.White else Color.Transparent,
-                                                                shape = CircleShape
-                                                            )
-                                                            .clickable { walletColor = col }
+                                            2 -> Step2Content(
+                                                walletName, walletColor, startingBalance,
+                                                selectedCountry, totalSalary, colorScheme,
+                                                onWalletNameChange = { if (it.length <= 20) walletName = it },
+                                                onColorChange = { walletColor = it },
+                                                onBalanceChange = { if (it.all(Char::isDigit)) startingBalance = it },
+                                                onBack = { step = 1 },
+                                                onNext = {
+                                                    val bal = startingBalance.toIntOrNull() ?: 0
+                                                    if (walletName.isBlank() || startingBalance.isBlank()) {
+                                                        Toast.makeText(context, "Fill all fields", Toast.LENGTH_SHORT).show()
+                                                    } else if (bal > totalSalary) {
+                                                        Toast.makeText(context, "Balance cannot exceed total income", Toast.LENGTH_SHORT).show()
+                                                    } else step = 3
+                                                },
+                                                focusManager
+                                            )
+                                            3 -> Step3Content(
+                                                isDarkMode, colorScheme, themeViewModel,
+                                                onThemeChange = {
+                                                    isDarkMode = it
+                                                    themeViewModel.setTheme(if (it) ThemeMode.DARK else ThemeMode.LIGHT)
+                                                },
+                                                onBack = { step = 2 },
+                                                onNext = { step = 4 }
+                                            )
+                                            4 -> Step4Content(
+                                                nickname, tagline, colorScheme,
+                                                onNicknameChange = { if (it.length <= 15) nickname = it },
+                                                onBack = { step = 3 },
+                                                onSave = {
+                                                    saveUserData(
+                                                        context, auth, firestore, coroutineScope,
+                                                        selectedCountry, phone, incomeList,
+                                                        walletName, walletColor, startingBalance,
+                                                        isDarkMode, nickname, tagline,
+                                                        onSuccess = { isSaved = true },
+                                                        onError = { msg ->
+                                                            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                                                        }
                                                     )
-                                                }
-                                            }
-                                            Spacer(Modifier.height(20.dp))
-                                            OutlinedTextField(
-                                                value = startingBalance,
-                                                onValueChange = { if (it.all(Char::isDigit)) startingBalance = it },
-                                                label = { Text("Starting Balance") },
-                                                leadingIcon = { Text(selectedCountry?.currency ?: "₹", color = colorScheme.onSurfaceVariant) },
-                                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                                                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                                                singleLine = true,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(16.dp),
-                                                supportingText = { Text("Max: ${selectedCountry?.currency ?: ""} $totalSalary") }
+                                                },
+                                                focusManager
                                             )
-                                            Spacer(Modifier.height(32.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                OutlinedButton(
-                                                    onClick = { step = 1 },
-                                                    modifier = Modifier.weight(1f).height(56.dp)
-                                                ) {
-                                                    Text("Back")
-                                                }
-                                                Button(
-                                                    onClick = {
-                                                        val bal = startingBalance.toIntOrNull() ?: 0
-                                                        if (walletName.isBlank() || startingBalance.isBlank()) {
-                                                            Toast.makeText(context, "Fill all fields", Toast.LENGTH_SHORT).show()
-                                                        } else if (bal > totalSalary) {
-                                                            Toast.makeText(context, "Balance cannot exceed salary", Toast.LENGTH_SHORT).show()
-                                                        } else step = 3
-                                                    },
-                                                    modifier = Modifier.weight(1f).height(56.dp)
-                                                ) {
-                                                    Text("Continue")
-                                                }
-                                            }
-                                        }
-                                        3 -> {
-                                            Text("Personalize Your Experience", fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                                            Spacer(Modifier.height(24.dp))
-                                            Card(colors = CardDefaults.cardColors(containerColor = colorScheme.surfaceVariant.copy(0.5f)), shape = RoundedCornerShape(16.dp)) {
-                                                Column(Modifier.padding(16.dp)) {
-                                                    Text("Theme Preference", fontSize = 14.sp, color = colorScheme.onSurfaceVariant)
-                                                    Spacer(Modifier.height(12.dp))
-                                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                        FilterChip(
-                                                            selected = !isDarkMode,
-                                                            onClick = { isDarkMode = false; themeViewModel.setTheme(ThemeMode.LIGHT) },
-                                                            label = { Text("Light") },
-                                                            modifier = Modifier.weight(1f)
-                                                        )
-                                                        FilterChip(
-                                                            selected = isDarkMode,
-                                                            onClick = { isDarkMode = true; themeViewModel.setTheme(ThemeMode.DARK) },
-                                                            label = { Text("Dark") },
-                                                            modifier = Modifier.weight(1f)
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                            Spacer(Modifier.height(40.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                OutlinedButton(
-                                                    onClick = { step = 2 },
-                                                    modifier = Modifier.weight(1f).height(56.dp)
-                                                ) {
-                                                    Text("Back")
-                                                }
-                                                Button(
-                                                    onClick = { step = 4 },
-                                                    modifier = Modifier.weight(1f).height(56.dp)
-                                                ) {
-                                                    Text("Continue")
-                                                }
-                                            }
-                                        }
-                                        4 -> {
-                                            Text("Final Touch", fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                                            Spacer(Modifier.height(24.dp))
-                                            OutlinedTextField(
-                                                value = nickname,
-                                                onValueChange = { if (it.length <= 15) nickname = it },
-                                                label = { Text("Your Nickname") },
-                                                placeholder = { Text("How should we call you?") },
-                                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                                                singleLine = true,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(16.dp)
-                                            )
-                                            Spacer(Modifier.height(16.dp))
-                                            OutlinedTextField(
-                                                value = tagline,
-                                                onValueChange = {},
-                                                readOnly = true,
-                                                label = { Text("Our Promise") },
-                                                singleLine = true,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                shape = RoundedCornerShape(16.dp),
-                                                colors = OutlinedTextFieldDefaults.colors(
-                                                    disabledBorderColor = colorScheme.outline,
-                                                    disabledTextColor = colorScheme.onSurface
-                                                )
-                                            )
-                                            Spacer(Modifier.height(32.dp))
-                                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                                                OutlinedButton(
-                                                    onClick = { step = 3 },
-                                                    modifier = Modifier.weight(1f).height(56.dp)
-                                                ) {
-                                                    Text("Back")
-                                                }
-                                                Button(
-                                                    onClick = {
-                                                        if (nickname.isBlank()) {
-                                                            Toast.makeText(context, "Enter a nickname", Toast.LENGTH_SHORT).show()
-                                                            return@Button
-                                                        }
-                                                        val uid = auth.currentUser?.uid ?: run {
-                                                            Toast.makeText(context, "User not authenticated", Toast.LENGTH_SHORT).show()
-                                                            return@Button
-                                                        }
-                                                        val salaryMap = incomeList
-                                                            .filter { it.source.isNotBlank() && it.amount.isNotBlank() }
-                                                            .associate { it.source to it.amount }
-                                                        val updated = hashMapOf<String, Any>(
-                                                            "country" to (selectedCountry?.name ?: ""),
-                                                            "phone" to "${selectedCountry?.code ?: ""} $phone",
-                                                            "currency" to (selectedCountry?.currency ?: ""),
-                                                            "walletName" to walletName,
-                                                            "walletColor" to String.format("#%06X", 0xFFFFFF and walletColor.toArgb()),
-                                                            "startingBalance" to startingBalance,
-                                                            "theme" to if (isDarkMode) "dark" else "light",
-                                                            "nickname" to nickname,
-                                                            "tagline" to tagline,
-                                                            "notificationsEnabled" to true
-                                                        )
-                                                        firestore.collection("users").document(uid).set(updated, SetOptions.merge())
-                                                            .addOnSuccessListener {
-                                                                firestore.collection("users").document(uid).update("salary", salaryMap)
-                                                                    .addOnSuccessListener {
-                                                                        coroutineScope.launch {
-                                                                            DataStoreManager(context).saveNotificationsEnabled(true)
-                                                                        }
-                                                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                                            if (ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED ) {
-                                                                                ActivityCompat.requestPermissions(
-                                                                                    context as ComponentActivity,
-                                                                                    arrayOf(Manifest.permission.POST_NOTIFICATIONS),
-                                                                                    1001
-                                                                                )
-                                                                            }
-                                                                        }
-                                                                        isSaved = true
-                                                                    }
-                                                            }
-                                                            .addOnFailureListener {
-                                                                Toast.makeText(context, "Update failed: ${it.message}", Toast.LENGTH_SHORT).show()
-                                                            }
-                                                    },
-                                                    modifier = Modifier.weight(1f).height(56.dp),
-                                                    shape = RoundedCornerShape(16.dp)
-                                                ) {
-                                                    Text("Save Changes")
-                                                }
-                                            }
                                         }
                                     }
                                 }
-                                Spacer(Modifier.height(32.dp))
-                                EditProgressIndicator(currentStep = step)
-                                Spacer(Modifier.height(16.dp))
+
+                                Spacer(Modifier.height(8.dp))
+                            }
+                        }
+                    }
+                }
+
+                Spacer(Modifier.height(40.dp))
+            }
+        }
+    }
+}
+
+// Part 2: Step Components and Animations
+
+@Composable
+private fun AnimatedBackgroundDecoration(colorScheme: ColorScheme, step: Int) {
+    val infiniteTransition = rememberInfiniteTransition(label = "background")
+    val offset1 by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            tween(20000, easing = LinearEasing),
+            RepeatMode.Restart
+        ),
+        label = "offset1"
+    )
+    val offset2 by infiniteTransition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            tween(15000, easing = LinearEasing),
+            RepeatMode.Restart
+        ),
+        label = "offset2"
+    )
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Canvas(modifier = Modifier.fillMaxSize().alpha(0.15f)) {
+            val radius1 = size.minDimension * 0.4f
+            val radius2 = size.minDimension * 0.3f
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(
+                        colorScheme.primary.copy(alpha = 0.3f),
+                        Color.Transparent
+                    )
+                ),
+                radius = radius1,
+                center = center.copy(
+                    x = (center.x + kotlin.math.cos(offset1 * kotlin.math.PI / 180) * 100).toFloat(),
+                    y = (center.y + kotlin.math.sin(offset1 * kotlin.math.PI / 180) * 100).toFloat()
+                )
+            )
+
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(
+                        colorScheme.tertiary.copy(alpha = 0.2f),
+                        Color.Transparent
+                    )
+                ),
+                radius = radius2,
+                center = center.copy(
+                    x = (center.x - kotlin.math.cos(offset2 * kotlin.math.PI / 180) * 80).toFloat(),
+                    y = (center.y - kotlin.math.sin(offset2 * kotlin.math.PI / 180) * 80).toFloat()
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun AnimatedHeader(colorScheme: ColorScheme, step: Int) {
+    val scale by animateFloatAsState(
+        targetValue = if (step == 1) 1f else 0.85f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "headerScale"
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        colorScheme.primaryContainer.copy(alpha = 0.2f),
+                        Color.Transparent
+                    )
+                )
+            )
+            .padding(vertical = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Image(
+            painter = painterResource(R.drawable.wallet_logo),
+            contentDescription = "Logo",
+            modifier = Modifier
+                .size(72.dp)
+                .scale(scale)
+        )
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "TrackEasy",
+            fontSize = 32.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = colorScheme.primary,
+            letterSpacing = 0.5.sp
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "Edit Your Profile",
+            fontSize = 16.sp,
+            color = colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+@Composable
+private fun AnimatedProgressBar(progress: Float, colorScheme: ColorScheme) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 28.dp, vertical = 16.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(colorScheme.surfaceVariant)
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(progress)
+                    .fillMaxHeight()
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                colorScheme.primary,
+                                colorScheme.tertiary
+                            )
+                        )
+                    )
+            )
+        }
+    }
+}
+
+@Composable
+private fun SuccessAnimation(colorScheme: ColorScheme, onComplete: () -> Unit) {
+    val infiniteTransition = rememberInfiniteTransition(label = "success")
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.12f,
+        animationSpec = infiniteRepeatable(
+            tween(2000, easing = FastOutSlowInEasing),
+            RepeatMode.Reverse
+        ),
+        label = "pulse"
+    )
+
+    val rotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            tween(3000, easing = LinearEasing),
+            RepeatMode.Restart
+        ),
+        label = "rotation"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 500.dp)
+            .widthIn(max = 640.dp)
+            .background(
+                Brush.radialGradient(
+                    listOf(
+                        colorScheme.primaryContainer.copy(alpha = 0.3f),
+                        Color.Transparent
+                    )
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        // Multiple animated rings
+        repeat(3) { index ->
+            Box(
+                modifier = Modifier
+                    .size((300 + index * 40).dp)
+                    .scale(pulseScale - index * 0.02f)
+                    .alpha(0.1f - index * 0.03f)
+                    .clip(CircleShape)
+                    .background(colorScheme.primary)
+            )
+        }
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            val checkScale = remember { Animatable(0f) }
+            val checkRotation = remember { Animatable(-180f) }
+
+            LaunchedEffect(Unit) {
+                launch {
+                    checkScale.animateTo(
+                        1f,
+                        spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = 100f
+                        )
+                    )
+                }
+                launch {
+                    checkRotation.animateTo(
+                        0f,
+                        spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = 200f
+                        )
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(160.dp)
+                    .scale(checkScale.value)
+                    .graphicsLayer { rotationZ = checkRotation.value }
+                    .clip(CircleShape)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                Color(0xFF4CAF50),
+                                Color(0xFF45A049)
+                            )
+                        )
+                    )
+                    .border(6.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Default.CheckCircle,
+                    contentDescription = "Success",
+                    tint = Color.White,
+                    modifier = Modifier.size(90.dp)
+                )
+            }
+
+            Spacer(Modifier.height(48.dp))
+
+            var textVisible by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(400)
+                textVisible = true
+            }
+
+            AnimatedVisibility(
+                visible = textVisible,
+                enter = fadeIn(tween(800)) + slideInVertically(
+                    initialOffsetY = { it / 2 },
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)
+                )
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.padding(horizontal = 32.dp)
+                ) {
+                    Text(
+                        "Profile Updated!",
+                        fontSize = 36.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                        letterSpacing = 1.sp
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    Text(
+                        "All your changes have been saved successfully",
+                        fontSize = 18.sp,
+                        color = colorScheme.onBackground.copy(0.7f),
+                        textAlign = TextAlign.Center,
+                        lineHeight = 26.sp
+                    )
+
+                    Spacer(Modifier.height(32.dp))
+
+                    // Animated checkmark list
+                    listOf("Profile Details", "Wallet Settings", "Preferences").forEachIndexed { index, item ->
+                        var itemVisible by remember { mutableStateOf(false) }
+                        LaunchedEffect(Unit) {
+                            delay(600L + index * 200L)
+                            itemVisible = true
+                        }
+
+                        AnimatedVisibility(
+                            visible = itemVisible,
+                            enter = fadeIn() + slideInHorizontally(initialOffsetX = { -it / 2 })
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4CAF50),
+                                    modifier = Modifier.size(24.dp)
+                                )
+                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    item,
+                                    fontSize = 16.sp,
+                                    color = colorScheme.onBackground.copy(0.8f)
+                                )
                             }
                         }
                     }
@@ -621,9 +659,760 @@ fun EditProfileScreen(
             }
         }
     }
+
+    LaunchedEffect(Unit) {
+        delay(3500)
+        onComplete()
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Step1Content(
+    countries: List<Country>,
+    selectedCountry: Country?,
+    phone: String,
+    incomeList: MutableList<IncomeEntry>,
+    sourceOptions: List<String>,
+    totalSalary: Int,
+    colorScheme: ColorScheme,
+    onCountryChange: (Country) -> Unit,
+    onPhoneChange: (String) -> Unit,
+    onNext: () -> Unit,
+    focusManager: androidx.compose.ui.focus.FocusManager
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        StepTitle("Personal & Income Details", "Step 1 of 4", colorScheme)
+
+        Spacer(Modifier.height(24.dp))
+
+        EditCountryPicker(
+            countries = countries,
+            selected = selectedCountry,
+            onSelect = onCountryChange
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        OutlinedTextField(
+            value = phone,
+            onValueChange = onPhoneChange,
+            label = { Text("Phone Number") },
+            leadingIcon = {
+                Text(
+                    selectedCountry?.code ?: "+00",
+                    color = colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Next
+            ),
+            keyboardActions = KeyboardActions(
+                onNext = { focusManager.moveFocus(FocusDirection.Down) }
+            ),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colorScheme.primary,
+                focusedLabelColor = colorScheme.primary
+            )
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        OutlinedTextField(
+            value = selectedCountry?.currency ?: "",
+            onValueChange = {},
+            readOnly = true,
+            enabled = false,
+            label = { Text("Currency") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                disabledBorderColor = colorScheme.outline.copy(alpha = 0.5f),
+                disabledTextColor = colorScheme.onSurface
+            )
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        IncomeSourcesCard(
+            incomeList = incomeList,
+            sourceOptions = sourceOptions,
+            totalSalary = totalSalary,
+            currency = selectedCountry?.currency ?: "₹",
+            colorScheme = colorScheme
+        )
+
+        Spacer(Modifier.height(32.dp))
+
+        Button(
+            onClick = onNext,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(58.dp),
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = colorScheme.primary
+            ),
+            elevation = ButtonDefaults.buttonElevation(
+                defaultElevation = 4.dp,
+                pressedElevation = 8.dp
+            )
+        ) {
+            Text(
+                "Continue",
+                fontSize = 17.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.width(8.dp))
+            Icon(
+                Icons.Default.ArrowForward,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+// Part 3: Remaining Steps, Components, and Helper Functions
+
+@Composable
+private fun Step2Content(
+    walletName: String,
+    walletColor: Color,
+    startingBalance: String,
+    selectedCountry: Country?,
+    totalSalary: Int,
+    colorScheme: ColorScheme,
+    onWalletNameChange: (String) -> Unit,
+    onColorChange: (Color) -> Unit,
+    onBalanceChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit,
+    focusManager: androidx.compose.ui.focus.FocusManager
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        StepTitle("Wallet Configuration", "Step 2 of 4", colorScheme)
+
+        Spacer(Modifier.height(24.dp))
+
+        OutlinedTextField(
+            value = walletName,
+            onValueChange = onWalletNameChange,
+            label = { Text("Wallet Name") },
+            placeholder = { Text("My Savings Wallet") },
+            leadingIcon = {
+                Icon(
+                    Icons.Default.AccountBalanceWallet,
+                    contentDescription = null,
+                    tint = colorScheme.primary
+                )
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            keyboardActions = KeyboardActions(
+                onNext = { focusManager.moveFocus(FocusDirection.Down) }
+            ),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colorScheme.primary,
+                focusedLabelColor = colorScheme.primary
+            )
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        Text(
+            "Choose Wallet Color",
+            fontWeight = FontWeight.SemiBold,
+            fontSize = 16.sp,
+            color = colorScheme.onSurface
+        )
+        Spacer(Modifier.height(16.dp))
+
+        WalletColorPicker(
+            selectedColor = walletColor,
+            onColorSelected = onColorChange,
+            colorScheme = colorScheme
+        )
+
+        Spacer(Modifier.height(28.dp))
+
+        OutlinedTextField(
+            value = startingBalance,
+            onValueChange = onBalanceChange,
+            label = { Text("Starting Balance") },
+            leadingIcon = {
+                Text(
+                    selectedCountry?.currency ?: "₹",
+                    color = colorScheme.primary,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            keyboardOptions = KeyboardOptions(
+                keyboardType = KeyboardType.Number,
+                imeAction = ImeAction.Done
+            ),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            supportingText = {
+                Text(
+                    "Maximum: ${selectedCountry?.currency ?: ""} $totalSalary",
+                    color = colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp
+                )
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colorScheme.primary,
+                focusedLabelColor = colorScheme.primary
+            )
+        )
+
+        Spacer(Modifier.height(32.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(58.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Back", fontSize = 16.sp)
+            }
+            Button(
+                onClick = onNext,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(58.dp),
+                shape = RoundedCornerShape(16.dp),
+                elevation = ButtonDefaults.buttonElevation(
+                    defaultElevation = 4.dp,
+                    pressedElevation = 8.dp
+                )
+            ) {
+                Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Default.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step3Content(
+    isDarkMode: Boolean,
+    colorScheme: ColorScheme,
+    themeViewModel: ThemeViewModel,
+    onThemeChange: (Boolean) -> Unit,
+    onBack: () -> Unit,
+    onNext: () -> Unit
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        StepTitle("Theme Preference", "Step 3 of 4", colorScheme)
+
+        Spacer(Modifier.height(24.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = colorScheme.surfaceVariant.copy(alpha = 0.4f)
+            ),
+            shape = RoundedCornerShape(20.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(24.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        if (isDarkMode) Icons.Default.DarkMode else Icons.Default.LightMode,
+                        contentDescription = null,
+                        tint = colorScheme.primary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Spacer(Modifier.width(16.dp))
+                    Column {
+                        Text(
+                            "Appearance",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colorScheme.onSurface
+                        )
+                        Text(
+                            "Choose your preferred theme",
+                            fontSize = 14.sp,
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    ThemeOptionCard(
+                        selected = !isDarkMode,
+                        onClick = { onThemeChange(false) },
+                        icon = Icons.Default.LightMode,
+                        title = "Light",
+                        description = "Bright & clear",
+                        colorScheme = colorScheme,
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    ThemeOptionCard(
+                        selected = isDarkMode,
+                        onClick = { onThemeChange(true) },
+                        icon = Icons.Default.DarkMode,
+                        title = "Dark",
+                        description = "Easy on eyes",
+                        colorScheme = colorScheme,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(32.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(58.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Back", fontSize = 16.sp)
+            }
+            Button(
+                onClick = onNext,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(58.dp),
+                shape = RoundedCornerShape(16.dp),
+                elevation = ButtonDefaults.buttonElevation(
+                    defaultElevation = 4.dp,
+                    pressedElevation = 8.dp
+                )
+            ) {
+                Text("Continue", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(Modifier.width(8.dp))
+                Icon(
+                    Icons.Default.ArrowForward,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun Step4Content(
+    nickname: String,
+    tagline: String,
+    colorScheme: ColorScheme,
+    onNicknameChange: (String) -> Unit,
+    onBack: () -> Unit,
+    onSave: () -> Unit,
+    focusManager: androidx.compose.ui.focus.FocusManager
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        StepTitle("Final Touch", "Step 4 of 4", colorScheme)
+
+        Spacer(Modifier.height(24.dp))
+
+        OutlinedTextField(
+            value = nickname,
+            onValueChange = onNicknameChange,
+            label = { Text("Your Nickname") },
+            placeholder = { Text("How should we call you?") },
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Person,
+                    contentDescription = null,
+                    tint = colorScheme.primary
+                )
+            },
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colorScheme.primary,
+                focusedLabelColor = colorScheme.primary
+            )
+        )
+
+        Spacer(Modifier.height(20.dp))
+
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = colorScheme.primaryContainer.copy(alpha = 0.3f)
+            ),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    Icons.Default.Verified,
+                    contentDescription = null,
+                    tint = colorScheme.primary,
+                    modifier = Modifier.size(28.dp)
+                )
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text(
+                        "Our Promise",
+                        fontSize = 14.sp,
+                        color = colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Medium
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        tagline,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.onSurface
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(32.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(
+                onClick = onBack,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(58.dp),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Icon(
+                    Icons.Default.ArrowBack,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text("Back", fontSize = 16.sp)
+            }
+            Button(
+                onClick = onSave,
+                modifier = Modifier
+                    .weight(1f)
+                    .height(58.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF4CAF50)
+                ),
+                elevation = ButtonDefaults.buttonElevation(
+                    defaultElevation = 6.dp,
+                    pressedElevation = 10.dp
+                )
+            ) {
+                Icon(
+                    Icons.Default.Save,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Save Changes",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+    }
+}
+
+// Helper Components
+
+@Composable
+private fun StepTitle(title: String, subtitle: String, colorScheme: ColorScheme) {
+    Column {
+        Text(
+            subtitle,
+            fontSize = 13.sp,
+            color = colorScheme.primary,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 1.sp
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            title,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            color = colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun WalletColorPicker(
+    selectedColor: Color,
+    onColorSelected: (Color) -> Unit,
+    colorScheme: ColorScheme
+) {
+    val colors = listOf(
+        colorScheme.primary,
+        Color(0xFFECAAC6),
+        Color(0xFF5B21B6),
+        Color(0xFF0369A1), // light pink
+        Color(0xFF475569)
+    )
+
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        items(colors.size) { index ->
+            val color = colors[index]
+            val isSelected = selectedColor == color
+            val scale by animateFloatAsState(
+                targetValue = if (isSelected) 1.1f else 1f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+                label = "colorScale"
+            )
+
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .scale(scale)
+                    .clip(CircleShape)
+                    .background(color)
+                    .border(
+                        width = if (isSelected) 4.dp else 2.dp,
+                        color = if (isSelected) Color.White else Color.White.copy(alpha = 0.3f),
+                        shape = CircleShape
+                    )
+                    .clickable { onColorSelected(color) },
+                contentAlignment = Alignment.Center
+            ) {
+                AnimatedVisibility(
+                    visible = isSelected,
+                    enter = scaleIn() + fadeIn(),
+                    exit = scaleOut() + fadeOut()
+                ) {
+                    Icon(
+                        Icons.Default.Check,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(28.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemeOptionCard(
+    selected: Boolean,
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    title: String,
+    description: String,
+    colorScheme: ColorScheme,
+    modifier: Modifier = Modifier
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (selected) 1.02f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+        label = "themeScale"
+    )
+
+    Card(
+        onClick = onClick,
+        modifier = modifier
+            .height(140.dp)
+            .scale(scale),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected)
+                colorScheme.primaryContainer.copy(alpha = 0.6f)
+            else
+                colorScheme.surface
+        ),
+        border = BorderStroke(
+            width = if (selected) 3.dp else 1.dp,
+            color = if (selected) colorScheme.primary else colorScheme.outline.copy(alpha = 0.3f)
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (selected) 8.dp else 2.dp
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = if (selected) colorScheme.primary else colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(36.dp)
+            )
+            Spacer(Modifier.height(12.dp))
+            Text(
+                title,
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (selected) colorScheme.primary else colorScheme.onSurface
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                description,
+                fontSize = 12.sp,
+                color = colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IncomeSourcesCard(
+    incomeList: MutableList<IncomeEntry>,
+    sourceOptions: List<String>,
+    totalSalary: Int,
+    currency: String,
+    colorScheme: ColorScheme
+) {
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        ),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        "Income Sources",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 18.sp,
+                        color = colorScheme.onSurface
+                    )
+                    Text(
+                        "${incomeList.size} source${if (incomeList.size != 1) "s" else ""}",
+                        fontSize = 13.sp,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                }
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = colorScheme.primaryContainer
+                    ),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Text(
+                        "Total: $currency $totalSalary",
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 16.sp,
+                        color = colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            incomeList.forEachIndexed { idx, entry ->
+                key(entry.id) {
+                    EditIncomeRow(
+                        entry = entry,
+                        sourceOptions = sourceOptions,
+                        currency = currency,
+                        onSourceChange = { incomeList[idx] = entry.copy(source = it) },
+                        onAmountChange = { incomeList[idx] = entry.copy(amount = it) },
+                        onDelete = { incomeList.removeAt(idx) }
+                    )
+                    if (idx < incomeList.size - 1) Spacer(Modifier.height(12.dp))
+                }
+            }
+
+            if (incomeList.isEmpty()) {
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 32.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(
+                            Icons.Default.Add,
+                            contentDescription = null,
+                            tint = colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "No income sources added",
+                            color = colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            OutlinedButton(
+                onClick = {
+                    val newId = (incomeList.maxOfOrNull { it.id } ?: -1) + 1
+                    incomeList.add(IncomeEntry(newId, "Job", ""))
+                },
+                modifier = Modifier.fillMaxWidth().height(48.dp),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Icon(Icons.Default.Add, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Add Income Source", fontWeight = FontWeight.Medium)
+            }
+        }
+    }
 }
 
 private data class IncomeEntry(val id: Int, val source: String, val amount: String)
+
+// Part 4: Remaining Components and Helper Functions (Final)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -633,6 +1422,7 @@ private fun EditCountryPicker(
     onSelect: (Country) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+
     ExposedDropdownMenuBox(
         expanded = expanded,
         onExpandedChange = { expanded = it },
@@ -643,21 +1433,49 @@ private fun EditCountryPicker(
             onValueChange = {},
             readOnly = true,
             label = { Text("Select Country") },
-            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            modifier = Modifier.menuAnchor().fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp)
+            leadingIcon = {
+                Icon(
+                    Icons.Default.Public,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            trailingIcon = {
+                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+            },
+            modifier = Modifier
+                .menuAnchor()
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+                focusedLabelColor = MaterialTheme.colorScheme.primary
+            )
         )
+
         ExposedDropdownMenu(
             expanded = expanded,
-            onDismissRequest = { expanded = false }
+            onDismissRequest = { expanded = false },
+            modifier = Modifier.heightIn(max = 300.dp)
         ) {
             countries.forEach { country ->
-                val label = if (!country.code.isNullOrBlank()) "${country.code} ${country.name}" else country.name
+                val label = if (!country.code.isNullOrBlank()) {
+                    "${country.code} ${country.name}"
+                } else {
+                    country.name
+                }
                 DropdownMenuItem(
                     text = { Text(label) },
                     onClick = {
                         onSelect(country)
                         expanded = false
+                    },
+                    leadingIcon = {
+                        Text(
+                            country.code ?: "",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                 )
             }
@@ -676,24 +1494,54 @@ private fun EditIncomeRow(
     onDelete: () -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
-    var selectedOption by remember(entry.source) { mutableStateOf(if (entry.source in sourceOptions) entry.source else "Other") }
-    var customSource by remember { mutableStateOf(if (entry.source !in sourceOptions) entry.source else "") }
+    var selectedOption by remember(entry.source) {
+        mutableStateOf(if (entry.source in sourceOptions) entry.source else "Other")
+    }
+    var customSource by remember {
+        mutableStateOf(if (entry.source !in sourceOptions) entry.source else "")
+    }
 
     LaunchedEffect(entry.source) {
-        if (entry.source in sourceOptions) selectedOption = entry.source
-        else {
+        if (entry.source in sourceOptions) {
+            selectedOption = entry.source
+        } else {
             selectedOption = "Other"
             customSource = entry.source
         }
     }
 
+    val scale = remember { Animatable(0.8f) }
+    LaunchedEffect(Unit) {
+        scale.animateTo(
+            1f,
+            animationSpec = spring(
+                dampingRatio = Spring.DampingRatioMediumBouncy,
+                stiffness = 300f
+            )
+        )
+    }
+
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(12.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        modifier = Modifier
+            .fillMaxWidth()
+            .scale(scale.value),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 2.dp
+        ),
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
+        )
     ) {
-        Column(Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.padding(16.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
                 ExposedDropdownMenuBox(
                     expanded = expanded,
                     onExpandedChange = { expanded = it },
@@ -709,11 +1557,27 @@ private fun EditIncomeRow(
                             }
                         },
                         readOnly = selectedOption != "Other",
-                        label = { Text("Source") },
-                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                        modifier = Modifier.menuAnchor().fillMaxWidth(),
+                        label = { Text("Source", fontSize = 14.sp) },
+                        leadingIcon = {
+                            Icon(
+                                Icons.Default.Category,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        },
+                        trailingIcon = {
+                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded)
+                        },
+                        modifier = Modifier
+                            .menuAnchor()
+                            .fillMaxWidth(),
                         shape = RoundedCornerShape(12.dp),
-                        singleLine = true
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                            focusedLabelColor = MaterialTheme.colorScheme.primary
+                        )
                     )
                     ExposedDropdownMenu(
                         expanded = expanded,
@@ -724,73 +1588,170 @@ private fun EditIncomeRow(
                                 text = { Text(opt) },
                                 onClick = {
                                     selectedOption = opt
-                                    if (opt != "Other") onSourceChange(opt)
-                                    else customSource = ""
+                                    if (opt != "Other") {
+                                        onSourceChange(opt)
+                                    } else {
+                                        customSource = ""
+                                    }
                                     expanded = false
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        when (opt) {
+                                            "Job" -> Icons.Default.Work
+                                            "Freelancing" -> Icons.Default.Laptop
+                                            "Business" -> Icons.Default.Business
+                                            "Investment" -> Icons.Default.TrendingUp
+                                            else -> Icons.Default.MoreHoriz
+                                        },
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(20.dp)
+                                    )
                                 }
                             )
                         }
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                IconButton(onClick = onDelete) {
-                    Icon(
-                        Icons.Default.Delete,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
-                    )
+
+                Card(
+                    onClick = onDelete,
+                    shape = CircleShape,
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.errorContainer
+                    ),
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Default.Delete,
+                            contentDescription = "Delete",
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
-            Spacer(Modifier.height(8.dp))
+
+            Spacer(Modifier.height(12.dp))
+
             OutlinedTextField(
                 value = entry.amount,
-                onValueChange = { if (it.all(Char::isDigit)) onAmountChange(it) },
-                label = { Text("Amount") },
-                leadingIcon = { Text(currency) },
+                onValueChange = { if (it.all(Char::isDigit) && it.length <= 10) onAmountChange(it) },
+                label = { Text("Amount", fontSize = 14.sp) },
+                leadingIcon = {
+                    Text(
+                        currency,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    focusedLabelColor = MaterialTheme.colorScheme.primary
+                )
             )
         }
     }
 }
 
-@Composable
-private fun EditProgressIndicator(currentStep: Int) {
-    val colorScheme = MaterialTheme.colorScheme
-    Row(horizontalArrangement = Arrangement.Center, modifier = Modifier.fillMaxWidth()) {
-        (1..4).forEach { step ->
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(if (step <= currentStep) colorScheme.primary else colorScheme.surfaceVariant),
-                contentAlignment = Alignment.Center
-            ) {
-                if (step < currentStep) {
-                    Icon(
-                        painterResource(id = R.drawable.ic_menu_tick),
-                        contentDescription = null,
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
-                    )
-                } else {
-                    Text(
-                        step.toString(),
-                        color = if (step == currentStep) Color.White else colorScheme.onSurfaceVariant,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-            }
-            if (step != 4) {
-                Box(
-                    Modifier
-                        .height(2.dp)
-                        .width(48.dp)
-                        .background(if (step < currentStep) colorScheme.primary else colorScheme.surfaceVariant)
-                )
-            }
-        }
+// Save Function
+private fun saveUserData(
+    context: Context,
+    auth: FirebaseAuth,
+    firestore: FirebaseFirestore,
+    coroutineScope: CoroutineScope,
+    selectedCountry: Country?,
+    phone: String,
+    incomeList: MutableList<IncomeEntry>,
+    walletName: String,
+    walletColor: Color,
+    startingBalance: String,
+    isDarkMode: Boolean,
+    nickname: String,
+    tagline: String,
+    onSuccess: () -> Unit,
+    onError: (String) -> Unit
+) {
+    if (nickname.isBlank()) {
+        onError("Please enter a nickname")
+        return
     }
+
+    val uid = auth.currentUser?.uid
+    if (uid == null) {
+        onError("User not authenticated")
+        return
+    }
+
+    val salaryMap = incomeList
+        .filter { it.source.isNotBlank() && it.amount.isNotBlank() }
+        .associate { it.source to it.amount }
+
+    val updated = hashMapOf<String, Any>(
+        "country" to (selectedCountry?.name ?: ""),
+        "phone" to "${selectedCountry?.code ?: ""} $phone",
+        "currency" to (selectedCountry?.currency ?: ""),
+        "walletName" to walletName,
+        "walletColor" to String.format("#%06X", 0xFFFFFF and walletColor.toArgb()),
+        "startingBalance" to startingBalance,
+        "theme" to if (isDarkMode) "dark" else "light",
+        "nickname" to nickname,
+        "tagline" to tagline,
+        "notificationsEnabled" to true
+    )
+
+    firestore.collection("users").document(uid)
+        .set(updated, SetOptions.merge())
+        .addOnSuccessListener {
+            firestore.collection("users").document(uid)
+                .update("salary", salaryMap)
+                .addOnSuccessListener {
+                    coroutineScope.launch {
+                        DataStoreManager(context).saveNotificationsEnabled(true)
+                    }
+
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        if (ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.POST_NOTIFICATIONS
+                            ) != PackageManager.PERMISSION_GRANTED
+                        ) {
+                            ActivityCompat.requestPermissions(
+                                context as ComponentActivity,
+                                arrayOf(Manifest.permission.POST_NOTIFICATIONS),
+                                1001
+                            )
+                        }
+                    }
+
+                    onSuccess()
+                }
+                .addOnFailureListener { e ->
+                    onError("Failed to update salary: ${e.message}")
+                }
+        }
+        .addOnFailureListener { e ->
+            onError("Update failed: ${e.message}")
+        }
+}
+
+// Extension function for Canvas
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCircle(
+    brush: Brush,
+    radius: Float,
+    center: androidx.compose.ui.geometry.Offset
+) {
+    drawCircle(
+        brush = brush,
+        radius = radius,
+        center = center
+    )
 }

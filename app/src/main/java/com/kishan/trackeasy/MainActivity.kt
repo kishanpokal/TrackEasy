@@ -12,6 +12,7 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -34,6 +35,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
@@ -43,6 +45,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.window.Dialog
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.IconButton
 import androidx.work.WorkManager
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
@@ -672,84 +680,428 @@ fun HomeScreen(
 
     // Wallet Popup
     if (showPopup) {
-        AlertDialog(
+        Dialog(
             onDismissRequest = { showPopup = false },
-            confirmButton = {
-                TextButton(onClick = { showPopup = false }) {
-                    Text("Close", fontWeight = FontWeight.Bold)
-                }
-            },
-            title = null,
-            text = {
-                Column(
+            properties = DialogProperties(
+                usePlatformDefaultWidth = false,
+                dismissOnBackPress = true,
+                dismissOnClickOutside = true
+            )
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.6f))
+                    .clickable(
+                        onClick = { showPopup = false },
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Card(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                        .fillMaxWidth(0.92f)
+                        .fillMaxHeight(0.85f)
+                        .clickable(
+                            onClick = {},
+                            indication = null,
+                            interactionSource = remember { MutableInteractionSource() }
+                        ),
+                    shape = RoundedCornerShape(28.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surface
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 24.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(MaterialTheme.colorScheme.primary),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier.fillMaxSize()
                     ) {
-                        Icon(imageVector = Icons.Filled.Notifications, contentDescription = null, tint = Color.White, modifier = Modifier.size(34.dp))
-                    }
-                    Spacer(Modifier.height(14.dp))
-                    Text("Wallet Details", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(20.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Salary Sources:", fontWeight = FontWeight.SemiBold)
-                        salaryMap.forEach { (source, amount) ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(source, fontWeight = FontWeight.Medium)
-                                Text("$amount $currency", fontWeight = FontWeight.SemiBold)
+                        // Header Section with Gradient
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(
+                                            walletColor,
+                                            walletColor.copy(alpha = 0.85f)
+                                        ),
+                                        start = Offset(0f, 0f),
+                                        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                                    )
+                                )
+                                .padding(24.dp)
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                // Close button
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.End
+                                ) {
+                                    IconButton(
+                                        onClick = { showPopup = false },
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .background(
+                                                Color.White.copy(alpha = 0.2f),
+                                                CircleShape
+                                            )
+                                    ) {
+                                        Text(
+                                            text = "✕",
+                                            color = Color.White,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                Spacer(Modifier.height(8.dp))
+
+                                // Icon with glow effect
+                                Box(
+                                    modifier = Modifier
+                                        .size(72.dp)
+                                        .shadow(
+                                            elevation = 12.dp,
+                                            shape = RoundedCornerShape(20.dp),
+                                            spotColor = Color.White.copy(alpha = 0.3f)
+                                        )
+                                        .clip(RoundedCornerShape(20.dp))
+                                        .background(Color.White.copy(alpha = 0.2f)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "💳",
+                                        fontSize = 36.sp
+                                    )
+                                }
+
+                                Spacer(Modifier.height(16.dp))
+
+                                Text(
+                                    text = "Wallet Details",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.White
+                                )
+
+                                Text(
+                                    text = walletName,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
                         }
-                    }
-                    Spacer(Modifier.height(20.dp))
-                    MaterialDivider(color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f))
-                    Spacer(Modifier.height(16.dp))
-                    InfoRow("Total Salary", "$currency${String.format(Locale.getDefault(), "%.0f", totalSalary)}", Color(0xFF4CAF50))
-                    InfoRow("Wallet Balance", "$currency${String.format(Locale.getDefault(), "%.0f", startingBalance)}", MaterialTheme.colorScheme.primary)
-                    InfoRow("Total Expenses", "$currency${String.format(Locale.getDefault(), "%.0f", expense)}", Color(0xFFE53935))
-                    Spacer(Modifier.height(20.dp))
-                    val spentPercent = if (startingBalance > 0) (expense / startingBalance).coerceIn(0.0, 1.0) else 0.0
-                    Text("Expenses Usage", fontWeight = FontWeight.SemiBold)
-                    MaterialLinearProgressIndicator(
-                        progress = spentPercent.toFloat(),
-                        modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(50)),
-                        color = when {
-                            spentPercent < 0.5 -> Color(0xFF4CAF50)
-                            spentPercent < 0.8 -> Color(0xFFFFA000)
-                            else -> Color(0xFFE53935)
-                        }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text("${(spentPercent * 100).toInt()}% of Wallet-Balance spent", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Spacer(Modifier.height(24.dp))
-                    Button(
-                        onClick = {
-                            showPopup = false
-                            val intent = Intent(context, EditOnboardingActivity::class.java).apply {
-                                putExtra("EXTRA_USER_DATA", userData)
+
+                        // Scrollable Content Section
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .weight(1f)
+                                .padding(horizontal = 24.dp),
+                            verticalArrangement = Arrangement.spacedBy(20.dp),
+                            contentPadding = PaddingValues(vertical = 24.dp)
+                        ) {
+                            // Salary Sources Section
+                            if (salaryMap.isNotEmpty()) {
+                                item {
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(28.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(0xFF4CAF50).copy(alpha = 0.15f)),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                Text(text = "💰", fontSize = 14.sp)
+                                            }
+                                            Text(
+                                                text = "Income Sources",
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 16.sp
+                                            )
+                                        }
+
+                                        Column(
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            salaryMap.forEach { (source, amount) ->
+                                                Card(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    colors = CardDefaults.cardColors(
+                                                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                            alpha = 0.4f
+                                                        )
+                                                    ),
+                                                    shape = RoundedCornerShape(12.dp)
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(14.dp),
+                                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                                        verticalAlignment = Alignment.CenterVertically
+                                                    ) {
+                                                        Text(
+                                                            text = source,
+                                                            fontWeight = FontWeight.Medium,
+                                                            fontSize = 14.sp
+                                                        )
+                                                        Text(
+                                                            text = "$currency $amount",
+                                                            fontWeight = FontWeight.Bold,
+                                                            fontSize = 15.sp,
+                                                            color = Color(0xFF4CAF50)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
-                            context.startActivity(intent)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Edit Profile", fontSize = 16.sp)
+
+                            // Financial Overview Cards
+                            item {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(text = "📊", fontSize = 14.sp)
+                                        }
+                                        Text(
+                                            text = "Financial Overview",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp
+                                        )
+                                    }
+
+                                    // Stats Cards Grid
+                                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        // Total Salary Card
+                                        FinancialStatCard(
+                                            icon = "💵",
+                                            label = "Total Salary",
+                                            amount = totalSalary,
+                                            currency = currency,
+                                            color = Color(0xFF4CAF50),
+                                            iconBackground = Color(0xFF4CAF50).copy(alpha = 0.15f)
+                                        )
+
+                                        // Wallet Balance Card
+                                        FinancialStatCard(
+                                            icon = "💳",
+                                            label = "Wallet Balance",
+                                            amount = startingBalance,
+                                            currency = currency,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            iconBackground = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                        )
+
+                                        // Total Income Card
+                                        FinancialStatCard(
+                                            icon = "📈",
+                                            label = "Total Income",
+                                            amount = income,
+                                            currency = currency,
+                                            color = Color(0xFF2196F3),
+                                            iconBackground = Color(0xFF2196F3).copy(alpha = 0.15f)
+                                        )
+
+                                        // Total Expenses Card
+                                        FinancialStatCard(
+                                            icon = "📉",
+                                            label = "Total Expenses",
+                                            amount = expense,
+                                            currency = currency,
+                                            color = Color(0xFFE53935),
+                                            iconBackground = Color(0xFFE53935).copy(alpha = 0.15f)
+                                        )
+                                    }
+                                }
+                            }
+
+                            // Expense Usage Progress
+                            item {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(28.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFFFA000).copy(alpha = 0.15f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(text = "⚡", fontSize = 14.sp)
+                                        }
+                                        Text(
+                                            text = "Spending Analysis",
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 16.sp
+                                        )
+                                    }
+
+                                    val spentPercent = if (startingBalance > 0)
+                                        (expense / startingBalance).coerceIn(0.0, 1.0) else 0.0
+
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        colors = CardDefaults.cardColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                alpha = 0.4f
+                                            )
+                                        ),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(16.dp),
+                                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Wallet Usage",
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 14.sp
+                                                )
+                                                Text(
+                                                    text = "${(spentPercent * 100).toInt()}%",
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 20.sp,
+                                                    color = when {
+                                                        spentPercent < 0.5 -> Color(0xFF4CAF50)
+                                                        spentPercent < 0.8 -> Color(0xFFFFA000)
+                                                        else -> Color(0xFFE53935)
+                                                    }
+                                                )
+                                            }
+
+                                            // Animated Progress Bar
+                                            Box(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(12.dp)
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth(spentPercent.toFloat())
+                                                        .fillMaxHeight()
+                                                        .clip(RoundedCornerShape(50))
+                                                        .background(
+                                                            brush = Brush.horizontalGradient(
+                                                                colors = when {
+                                                                    spentPercent < 0.5 -> listOf(
+                                                                        Color(0xFF4CAF50),
+                                                                        Color(0xFF66BB6A)
+                                                                    )
+                                                                    spentPercent < 0.8 -> listOf(
+                                                                        Color(0xFFFFA000),
+                                                                        Color(0xFFFFB74D)
+                                                                    )
+                                                                    else -> listOf(
+                                                                        Color(0xFFE53935),
+                                                                        Color(0xFFEF5350)
+                                                                    )
+                                                                }
+                                                            )
+                                                        )
+                                                )
+                                            }
+
+                                            Text(
+                                                text = when {
+                                                    spentPercent < 0.5 -> "✓ You're doing great! Keep it up."
+                                                    spentPercent < 0.8 -> "⚠ Watch your spending carefully."
+                                                    else -> "⚠ High spending alert! Consider budgeting."
+                                                },
+                                                fontSize = 12.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Action Button at Bottom
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.surface)
+                                .padding(24.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    showPopup = false
+                                    val intent = Intent(context, EditOnboardingActivity::class.java).apply {
+                                        putExtra("EXTRA_USER_DATA", userData)
+                                    }
+                                    context.startActivity(intent)
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(54.dp),
+                                shape = RoundedCornerShape(16.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = walletColor
+                                ),
+                                elevation = ButtonDefaults.buttonElevation(
+                                    defaultElevation = 4.dp,
+                                    pressedElevation = 8.dp
+                                )
+                            ) {
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(text = "✏️", fontSize = 18.sp)
+                                    Text(
+                                        text = "Edit Profile",
+                                        fontSize = 16.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
-            },
-            shape = RoundedCornerShape(24.dp),
-            containerColor = MaterialTheme.colorScheme.surface,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
-        )
+            }
+        }
     }
 
     if (showSettings) {
@@ -785,39 +1137,35 @@ fun WalletCard(
 ) {
     val balance = startingBalance + income - expense
 
-    // Determine if the wallet background is dark or light
+    // Sophisticated color calculations for maximum contrast
     val isDarkBackground = walletColor.luminance() < 0.5f
 
-    // Choose high-contrast text colors that work on any background
-    val primaryTextColor = if (isDarkBackground) Color.White else Color(0xFF1C1C1E)
-    val secondaryTextColor = if (isDarkBackground) Color.White.copy(alpha = 0.75f) else Color(0xFF3C3C43).copy(alpha = 0.7f)
+    // Premium text colors with perfect contrast
+    val primaryTextColor = if (isDarkBackground) Color.White else Color(0xFF1A1A1A)
+    val secondaryTextColor = if (isDarkBackground)
+        Color.White.copy(alpha = 0.85f) else Color(0xFF4A4A4A)
+    val tertiaryTextColor = if (isDarkBackground)
+        Color.White.copy(alpha = 0.65f) else Color(0xFF6B6B6B)
 
-    // Universal colors for income/expense that work on ANY wallet color
-    // Using white with opacity for dark backgrounds, and solid colors for light backgrounds
-    val incomeColor = if (isDarkBackground) {
-        Color(0xFF4ADE80) // Bright green for dark backgrounds
-    } else {
-        Color(0xFF16A34A) // Deep green for light backgrounds
-    }
-
-    val expenseColor = if (isDarkBackground) {
-        Color(0xFFE53935) // Bright red/pink for dark backgrounds
-    } else {
-        Color(0xFFDC2626) // Deep red for light backgrounds
-    }
-
-    // Balance color based on positive/negative
+    // Dynamic accent colors that work on any background
+    val incomeColor = if (isDarkBackground) Color(0xFF34D399) else Color(0xFF059669)
+    val expenseColor = if (isDarkBackground) Color(0xFFF87171) else Color(0xFFDC2626)
     val balanceColor = if (balance >= 0) incomeColor else expenseColor
+
+    // Subtle overlay for depth
+    val overlayColor = if (isDarkBackground)
+        Color.White.copy(alpha = 0.05f) else Color.Black.copy(alpha = 0.03f)
 
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 12.dp)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(28.dp))
             .shadow(
-                elevation = 8.dp,
-                shape = RoundedCornerShape(24.dp),
-                spotColor = walletColor.copy(alpha = 0.3f)
+                elevation = 12.dp,
+                shape = RoundedCornerShape(28.dp),
+                spotColor = walletColor.copy(alpha = 0.4f),
+                ambientColor = walletColor.copy(alpha = 0.2f)
             )
             .clickable(onClick = onWalletClick),
         colors = CardDefaults.cardColors(containerColor = Color.Transparent)
@@ -828,124 +1176,255 @@ fun WalletCard(
                     brush = Brush.linearGradient(
                         colors = listOf(
                             walletColor,
-                            walletColor.copy(alpha = 0.9f)
+                            walletColor.copy(alpha = 0.95f),
+                            walletColor.copy(alpha = 0.88f)
                         ),
                         start = Offset(0f, 0f),
                         end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
                     ),
-                    shape = RoundedCornerShape(24.dp)
+                    shape = RoundedCornerShape(28.dp)
                 )
-                .padding(20.dp)
         ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(16.dp)
-            ) {
-                // Wallet Name
-                Text(
-                    text = walletName,
-                    color = primaryTextColor,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.15.sp
+            // Decorative circles for visual interest
+            Canvas(modifier = Modifier.matchParentSize()) {
+                // Large circle - top right
+                drawCircle(
+                    color = overlayColor,
+                    radius = size.width * 0.4f,
+                    center = Offset(size.width * 1.1f, -size.height * 0.2f)
                 )
+                // Medium circle - bottom left
+                drawCircle(
+                    color = overlayColor,
+                    radius = size.width * 0.3f,
+                    center = Offset(-size.width * 0.1f, size.height * 1.1f)
+                )
+                // Small accent circle - middle right
+                drawCircle(
+                    color = overlayColor.copy(alpha = overlayColor.alpha * 0.5f),
+                    radius = size.width * 0.15f,
+                    center = Offset(size.width * 0.85f, size.height * 0.5f)
+                )
+            }
 
-                // Balance with enhanced styling
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(24.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp)
+            ) {
+                // Header: Wallet name with icon
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = walletName,
+                            color = primaryTextColor,
+                            fontSize = 22.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.2.sp
+                        )
+                        Text(
+                            text = "Personal Wallet",
+                            color = tertiaryTextColor,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 0.8.sp
+                        )
+                    }
+
+                    // Decorative dot pattern
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(3) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(
+                                        color = primaryTextColor.copy(alpha = 0.3f),
+                                        shape = CircleShape
+                                    )
+                            )
+                        }
+                    }
+                }
+
+                // Main Balance Section
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = "Total Balance",
+                        text = "Available Balance",
                         color = secondaryTextColor,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.5.sp
+                        letterSpacing = 0.6.sp
                     )
-                    Text(
-                        text = "$currency${String.format(Locale.getDefault(), "%,.2f", balance)}",
-                        color = balanceColor,
-                        fontSize = 32.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = (-0.5).sp,
-                        style = MaterialTheme.typography.displaySmall
-                    )
+
+                    Row(
+                        verticalAlignment = Alignment.Bottom,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = currency,
+                            color = balanceColor.copy(alpha = 0.8f),
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(bottom = 4.dp)
+                        )
+                        Text(
+                            text = String.format(Locale.getDefault(), "%,.2f", balance),
+                            color = balanceColor,
+                            fontSize = 38.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-1).sp,
+                            style = MaterialTheme.typography.displaySmall
+                        )
+                    }
+
+                    // Balance status indicator
+                    if (balance < 0) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .background(expenseColor, CircleShape)
+                            )
+                            Text(
+                                text = "Negative Balance",
+                                color = expenseColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
                 }
 
-                // Income and Expense Row with better contrast
+                // Divider with gradient
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    secondaryTextColor.copy(alpha = 0.3f),
+                                    Color.Transparent
+                                )
+                            )
+                        )
+                )
+
+                // Income & Expense Row with modern cards
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(24.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    // Income Column
-                    Column(
+                    // Income Card
+                    FinanceInfoCard(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            // Income Icon
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        color = incomeColor,
-                                        shape = CircleShape
-                                    )
-                            )
-                            Text(
-                                text = "Income",
-                                color = secondaryTextColor,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        Text(
-                            text = "$currency${String.format(Locale.getDefault(), "%,.2f", income)}",
-                            color = incomeColor,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.sp
-                        )
-                    }
+                        label = "Income",
+                        amount = income,
+                        currency = currency,
+                        color = incomeColor,
+                        backgroundColor = if (isDarkBackground)
+                            Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f),
+                        isIncome = true
+                    )
 
-                    // Expense Column
-                    Column(
+                    // Expense Card
+                    FinanceInfoCard(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            // Expense Icon
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(
-                                        color = expenseColor,
-                                        shape = CircleShape
-                                    )
-                            )
-                            Text(
-                                text = "Expenses",
-                                color = secondaryTextColor,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
-                        Text(
-                            text = "$currency${String.format(Locale.getDefault(), "%,.2f", expense)}",
-                            color = expenseColor,
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.sp
-                        )
-                    }
+                        label = "Expenses",
+                        amount = expense,
+                        currency = currency,
+                        color = expenseColor,
+                        backgroundColor = if (isDarkBackground)
+                            Color.White.copy(alpha = 0.08f) else Color.Black.copy(alpha = 0.04f),
+                        isIncome = false
+                    )
                 }
             }
         }
     }
 }
 
+@Composable
+fun FinanceInfoCard(
+    modifier: Modifier = Modifier,
+    label: String,
+    amount: Double,
+    currency: String,
+    color: Color,
+    backgroundColor: Color,
+    isIncome: Boolean
+) {
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .background(backgroundColor)
+            .padding(14.dp)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Icon indicator
+                Box(
+                    modifier = Modifier
+                        .size(24.dp)
+                        .clip(CircleShape)
+                        .background(color.copy(alpha = 0.15f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = if (isIncome) "↑" else "↓",
+                        color = color,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Text(
+                    text = label,
+                    color = color.copy(alpha = 0.9f),
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.3.sp
+                )
+            }
+
+            Row(
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = currency,
+                    color = color.copy(alpha = 0.7f),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(bottom = 2.dp)
+                )
+                Text(
+                    text = String.format(Locale.getDefault(), "%,.0f", amount),
+                    color = color,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = (-0.5).sp
+                )
+            }
+        }
+    }
+}
 // Extension function to calculate luminance (if not already available)
 fun Color.luminance(): Float {
     val red = this.red
@@ -960,89 +1439,345 @@ fun TransactionsSection(
     currency: String,
     onSeeAllClick: () -> Unit
 ) {
-    val dateFormat = remember {
-        SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-    }
+    val dateFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+    val todayFormat = remember { SimpleDateFormat("dd MMM yyyy", Locale.getDefault()) }
+    val today = remember { todayFormat.format(Date()) }
 
     Column(
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
+        // Section Header with improved design
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(bottom = 12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Ensure title and See All stay on a single aligned row — title uses weight so it truncates nicely if needed.
-            Text(
-                text = "Recent Transactions",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = onSeeAllClick) {
-                Text("See All")
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "Recent Transactions",
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "${transactions.size} transactions",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f)
+                )
+            }
+
+            TextButton(
+                onClick = onSeeAllClick,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MaterialTheme.colorScheme.primary
+                )
+            ) {
+                Text(
+                    text = "See All",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 14.sp
+                )
             }
         }
+
         if (transactions.isEmpty()) {
-            Text(
-                text = "No recent transactions",
-                color = Color.Gray,
-                modifier = Modifier.padding(16.dp)
-            )
+            // Enhanced Empty State
+            EmptyTransactionState()
         } else {
-            transactions.forEach { tx ->
-                Card(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text(
-                                text = tx.category,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            if (tx.note.isNotBlank()) {
-                                val displayNote = if (tx.note.length > 25) {
-                                    tx.note.take(25) + "..."
-                                } else {
-                                    tx.note
-                                }
-                                Text(
-                                    text = displayNote,
-                                    fontSize = 12.sp,
-                                    color = Color.Gray,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            val parsedDate: Date? = parseDateString(tx.date)
-                            val displayDate: String = if (parsedDate != null) {
-                                dateFormat.format(parsedDate)
-                            } else if (tx.date.isNotBlank()) {
-                                tx.date
-                            } else {
-                                dateFormat.format(Date(tx.createdAtMillis))
-                            }
-                            Text(
-                                text = displayDate,
-                                fontSize = 11.sp,
-                                color = Color.Gray.copy(alpha = 0.7f)
-                            )
-                        }
-                        Text(
-                            text = "-$currency${String.format(Locale.getDefault(), "%.0f", tx.amount)}",
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFFE53935)
-                        )
-                    }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                transactions.forEach { tx ->
+                    EnhancedTransactionCard(
+                        transaction = tx,
+                        currency = currency,
+                        isToday = tx.date == today,
+                        dateFormat = dateFormat
+                    )
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun EnhancedTransactionCard(
+    transaction: Expense,
+    currency: String,
+    isToday: Boolean,
+    dateFormat: SimpleDateFormat
+) {
+    val categoryColor = getCategoryColor(transaction.category)
+    val categoryIcon = getCategoryIcon2(transaction.category)
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp)),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = 0.dp,
+            pressedElevation = 2.dp
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left side: Icon + Details
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                // Category Icon with colored background
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(categoryColor.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = categoryIcon,
+                        fontSize = 22.sp
+                    )
+                }
+
+                // Transaction Details
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = transaction.category,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 15.sp,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+
+                        // "Today" badge
+                        if (isToday) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = "Today",
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    letterSpacing = 0.5.sp
+                                )
+                            }
+                        }
+                    }
+
+                    // Note (if available)
+                    if (transaction.note.isNotBlank()) {
+                        Text(
+                            text = if (transaction.note.length > 30) {
+                                transaction.note.take(30) + "..."
+                            } else {
+                                transaction.note
+                            },
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            fontWeight = FontWeight.Normal
+                        )
+                    }
+
+                    // Date
+                    val parsedDate = parseDateString(transaction.date)
+                    val displayDate = if (parsedDate != null) {
+                        dateFormat.format(parsedDate)
+                    } else if (transaction.date.isNotBlank()) {
+                        transaction.date
+                    } else {
+                        dateFormat.format(Date(transaction.createdAtMillis))
+                    }
+
+                    Text(
+                        text = displayDate,
+                        fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.45f),
+                        fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            // Right side: Amount
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = "-$currency${String.format(Locale.getDefault(), "%,.0f", transaction.amount)}",
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = Color(0xFFE53935),
+                    letterSpacing = (-0.3).sp
+                )
+
+                // Percentage or additional info (optional)
+                Text(
+                    text = "Expense",
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFE53935).copy(alpha = 0.6f),
+                    letterSpacing = 0.3.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyTransactionState() {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 40.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Empty state icon
+        Box(
+            modifier = Modifier
+                .size(80.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "📊",
+                fontSize = 40.sp
+            )
+        }
+
+        Text(
+            text = "No Transactions Yet",
+            fontSize = 18.sp,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onBackground
+        )
+
+        Text(
+            text = "Start tracking your expenses\nto see them here",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            lineHeight = 18.sp
+        )
+    }
+}
+
+// Helper function for category colors
+fun getCategoryColor(category: String): Color {
+    return when (category.lowercase()) {
+        "food", "dining" -> Color(0xFFFF6B6B)
+        "transport", "travel" -> Color(0xFF4ECDC4)
+        "shopping" -> Color(0xFFFFBE0B)
+        "entertainment" -> Color(0xFF9B59B6)
+        "health", "medical" -> Color(0xFF3498DB)
+        "education" -> Color(0xFF2ECC71)
+        "bills", "utilities" -> Color(0xFFE67E22)
+        "groceries" -> Color(0xFF16A085)
+        "sports", "fitness" -> Color(0xFFF39C12)
+        "personal" -> Color(0xFFE91E63)
+        else -> Color(0xFF95A5A6)
+    }
+}
+
+// Helper function for category icons
+fun getCategoryIcon2(category: String): String {
+    return when (category.lowercase()) {
+        "food", "dining" -> "🍔"
+        "transport", "travel" -> "🚗"
+        "shopping" -> "🛍️"
+        "entertainment" -> "🎬"
+        "health", "medical" -> "⚕️"
+        "education" -> "📚"
+        "bills", "utilities" -> "💡"
+        "groceries" -> "🛒"
+        "sports", "fitness" -> "⚽"
+        "personal" -> "👤"
+        "savings" -> "💰"
+        "investment" -> "📈"
+        else -> "📝"
+    }
+}
+
+// Helper Composable for Financial Stat Cards
+@Composable
+fun FinancialStatCard(
+    icon: String,
+    label: String,
+    amount: Double,
+    currency: String,
+    color: Color,
+    iconBackground: Color
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        ),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(iconBackground),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(text = icon, fontSize = 18.sp)
+                }
+                Text(
+                    text = label,
+                    fontWeight = FontWeight.Medium,
+                    fontSize = 14.sp
+                )
+            }
+            Text(
+                text = "$currency${String.format(Locale.getDefault(), "%,.0f", amount)}",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                color = color
+            )
         }
     }
 }

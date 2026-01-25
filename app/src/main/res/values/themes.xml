@@ -6,7 +6,7 @@
 
     <!-- Splash Theme -->
     <style name="Theme.TrackEasy.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">@color/white</item>
+        <item name="windowSplashScreenBackground">@color/black</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/transparent_logo</item>
         <item name="windowSplashScreenIconBackgroundColor">@null</item>
         <item name="postSplashScreenTheme">@style/Theme.TrackEasy</item>
