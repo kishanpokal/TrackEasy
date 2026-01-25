@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,40 +53,24 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
-import androidx.core.view.WindowInsetsCompat
 
-// -----------------------------
-// Top-level date helpers (visible everywhere)
-// -----------------------------
-
-/** Try to parse a date string with several common patterns. Returns Date or null. */
+/* ---------------- DATE UTILITY FUNCTIONS ---------------- */
 fun parseDateStringToDate(dateStr: String?): Date? {
     if (dateStr.isNullOrBlank()) return null
     val patterns = listOf(
-        "dd MMM yyyy",    // 17 Aug 2025
-        "dd MMMM yyyy",   // 17 August 2025
-        "dd/MM/yyyy",     // 17/08/2025
-        "yyyy-MM-dd",     // 2025-08-17
-        "MM/dd/yyyy",     // 08/17/2025 (US-style)
-        "dd-MM-yyyy"      // 17-08-2025
+        "dd MMM yyyy", "dd MMMM yyyy", "dd/MM/yyyy",
+        "yyyy-MM-dd", "MM/dd/yyyy", "dd-MM-yyyy"
     )
     for (p in patterns) {
         try {
             val sdf = SimpleDateFormat(p, Locale.getDefault())
             sdf.isLenient = false
             return sdf.parse(dateStr)
-        } catch (e: ParseException) {
-            // try next
-        } catch (e: Exception) {
-            // ignore parse error
-        }
+        } catch (e: Exception) { }
     }
     return null
 }
 
-/** Produce a month label "MMM yyyy" for a transaction (from saved date string or fallback to createdAt). */
 fun txnToMonthLabel(txn: Transaction): String? {
     parseDateStringToDate(txn.date)?.let {
         return SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(it)
@@ -95,7 +81,6 @@ fun txnToMonthLabel(txn: Transaction): String? {
     return null
 }
 
-/** Produce a year label "yyyy" for a transaction (from saved date string or fallback to createdAt). */
 fun txnToYearLabel(txn: Transaction): String? {
     parseDateStringToDate(txn.date)?.let {
         val cal = Calendar.getInstance().apply { time = it }
@@ -108,7 +93,6 @@ fun txnToYearLabel(txn: Transaction): String? {
     return null
 }
 
-/** Produce display date "dd MMM yyyy" for grouping (prefer saved date string). */
 fun txnToDisplayDate(txn: Transaction): String {
     parseDateStringToDate(txn.date)?.let {
         return SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(it)
@@ -119,23 +103,38 @@ fun txnToDisplayDate(txn: Transaction): String {
     return txn.date.ifEmpty { "N/A" }
 }
 
-// -----------------------------
-// Activity & UI
-// -----------------------------
+private fun formatTransactionAmount(amount: Double, currency: String): String {
+    return if (amount % 1.0 < 0.001) {
+        String.format(Locale.getDefault(), "$currency%,.0f", amount)
+    } else {
+        String.format(Locale.getDefault(), "$currency%,.2f", amount)
+    }
+}
 
+/* ---------------- DATA CLASSES ---------------- */
+data class Transaction(
+    val id: String,
+    val amount: Double,
+    val category: String,
+    val createdAt: Long,
+    val currency: String,
+    val date: String,
+    val time: String,
+    val note: String,
+    val type: String,
+    val source: String? = null,
+    val receiptUrl: String? = null
+) : Serializable
+
+data class FilterOption(
+    val name: String,
+    val icon: ImageVector
+)
+
+/* ---------------- ACTIVITY ---------------- */
 class TransactionsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        WindowCompat.setDecorFitsSystemWindows(window, false)
-        try {
-            val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            controller.hide(WindowInsetsCompat.Type.systemBars())
-        } catch (e: Exception) {
-            Log.w("TransactionsActivity", "Could not hide system bars: ${e.message}")
-        }
 
         val userPreferences = UserPreferences(this)
         setContent {
@@ -171,7 +170,6 @@ class TransactionsActivity : ComponentActivity() {
                         try { walletColor = Color(colorHex.toColorInt()) } catch (e: Exception) { }
                     }
                 } catch (e: Exception) {
-                    Log.e("TransactionsActivity", "Settings load failed", e)
                     val settings = userPreferences.getUserSettings()
                     currency = settings.preferredCurrency ?: "₹"
                 } finally {
@@ -201,11 +199,9 @@ class TransactionsActivity : ComponentActivity() {
                 themeMode = if (userTheme == "dark") ThemeMode.DARK else ThemeMode.LIGHT
             ) {
                 if (!settingsLoaded) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = walletColor)
-                    }
+                    TransactionLoadingScreen(walletColor)
                 } else {
-                    TransactionsScreen(
+                    TransactionsMainScreen(
                         currency = currency,
                         walletColor = walletColor,
                         onBack = { finish() }
@@ -214,21 +210,39 @@ class TransactionsActivity : ComponentActivity() {
             }
         }
     }
+}
 
-    override fun onDestroy() {
-        super.onDestroy()
-        try {
-            val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.show(WindowInsetsCompat.Type.systemBars())
-        } catch (e: Exception) {
-            Log.w("TransactionsActivity", "Could not restore system bars: ${e.message}")
+@Composable
+fun TransactionLoadingScreen(walletColor: Color) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(48.dp),
+                color = walletColor,
+                strokeWidth = 3.dp
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                "Loading transactions...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
+/* ---------------- MAIN SCREEN ---------------- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit) {
+fun TransactionsMainScreen(currency: String, walletColor: Color, onBack: () -> Unit) {
     val firestore = FirebaseFirestore.getInstance()
     val uid = FirebaseAuth.getInstance().currentUser?.uid
     val context = LocalContext.current
@@ -243,9 +257,8 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
     var isLoading by remember { mutableStateOf(true) }
     var startingBalance by remember { mutableStateOf(0.0) }
 
-    // Selected month/year label states
-    var selectedMonthLabel by remember { mutableStateOf<String?>(null) } // "Apr 2025"
-    var selectedYearLabel by remember { mutableStateOf<String?>(null) } // "2024"
+    var selectedMonthLabel by remember { mutableStateOf<String?>(null) }
+    var selectedYearLabel by remember { mutableStateOf<String?>(null) }
 
     var incomeListener: ListenerRegistration? = null
     var expenseListener: ListenerRegistration? = null
@@ -296,10 +309,7 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
                     .collection("incomes")
                     .orderBy("createdAt", Query.Direction.DESCENDING)
                     .addSnapshotListener { snapshot, error ->
-                        if (error != null) {
-                            Log.e("Transactions", "Income listener error: ${error.message}", error)
-                            return@addSnapshotListener
-                        }
+                        if (error != null) return@addSnapshotListener
                         val list = snapshot?.documents?.mapNotNull { doc ->
                             try {
                                 val data = doc.data ?: return@mapNotNull null
@@ -316,20 +326,15 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
                                     source = parseString(data["source"]).ifEmpty { null },
                                     receiptUrl = parseString(data["receiptUrl"]).ifEmpty { null }
                                 )
-                            } catch (ex: Exception) {
-                                Log.w("Transactions", "Failed parse income doc ${doc.id}: ${ex.message}", ex)
-                                null
-                            }
+                            } catch (ex: Exception) { null }
                         } ?: emptyList()
                         incomes = list
-                        transactions = (incomes + expenses).filter { it.createdAt > 0L || it.date.isNotBlank() }.sortedByDescending {
-                            parseDateStringToDate(it.date)?.time ?: it.createdAt
-                        }
+                        transactions = (incomes + expenses)
+                            .filter { it.createdAt > 0L || it.date.isNotBlank() }
+                            .sortedByDescending { parseDateStringToDate(it.date)?.time ?: it.createdAt }
                         isLoading = false
                     }
-            } catch (ex: Exception) {
-                Log.e("Transactions", "Failed to attach income listener: ${ex.message}", ex)
-            }
+            } catch (ex: Exception) { }
 
             try {
                 expenseListener = firestore.collection("users")
@@ -337,10 +342,7 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
                     .collection("expenses")
                     .orderBy("createdAt", Query.Direction.DESCENDING)
                     .addSnapshotListener { snapshot, error ->
-                        if (error != null) {
-                            Log.e("Transactions", "Expense listener error: ${error.message}", error)
-                            return@addSnapshotListener
-                        }
+                        if (error != null) return@addSnapshotListener
                         val list = snapshot?.documents?.mapNotNull { doc ->
                             try {
                                 val data = doc.data ?: return@mapNotNull null
@@ -357,63 +359,34 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
                                     source = null,
                                     receiptUrl = parseString(data["receiptUrl"]).ifEmpty { null }
                                 )
-                            } catch (ex: Exception) {
-                                Log.w("Transactions", "Failed parse expense doc ${doc.id}: ${ex.message}", ex)
-                                null
-                            }
+                            } catch (ex: Exception) { null }
                         } ?: emptyList()
                         expenses = list
-                        transactions = (incomes + expenses).filter { it.createdAt > 0L || it.date.isNotBlank() }.sortedByDescending {
-                            parseDateStringToDate(it.date)?.time ?: it.createdAt
-                        }
+                        transactions = (incomes + expenses)
+                            .filter { it.createdAt > 0L || it.date.isNotBlank() }
+                            .sortedByDescending { parseDateStringToDate(it.date)?.time ?: it.createdAt }
                         isLoading = false
                     }
-            } catch (ex: Exception) {
-                Log.e("Transactions", "Failed to attach expense listener: ${ex.message}", ex)
-            }
+            } catch (ex: Exception) { }
 
             onDispose {
-                try {
-                    incomeListener?.remove()
-                } catch (e: Exception) {
-                    Log.w("Transactions", "Failed to remove income listener: ${e.message}")
-                }
-                try {
-                    expenseListener?.remove()
-                } catch (e: Exception) {
-                    Log.w("Transactions", "Failed to remove expense listener: ${e.message}")
-                }
+                try { incomeListener?.remove() } catch (e: Exception) { }
+                try { expenseListener?.remove() } catch (e: Exception) { }
             }
         }
     }
 
-    // Filtering logic: supports "All", "Income", "Expense", "Month:<label>", "Year:<label>"
     val filteredList = remember(transactions, filter, selectedMonthLabel, selectedYearLabel) {
         when {
             filter == "Income" -> transactions.filter { it.type == "income" }
             filter == "Expense" -> transactions.filter { it.type == "expense" }
             filter.startsWith("Month:") -> {
                 val label = filter.removePrefix("Month:")
-                transactions.filter { txn ->
-                    txnToMonthLabel(txn) == label
-                }
+                transactions.filter { txn -> txnToMonthLabel(txn) == label }
             }
             filter.startsWith("Year:") -> {
                 val label = filter.removePrefix("Year:")
-                transactions.filter { txn ->
-                    txnToYearLabel(txn) == label
-                }
-            }
-            filter == "Month" -> {
-                // default to current month if none selected
-                val now = Calendar.getInstance()
-                val curLabel = SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(now.time)
-                transactions.filter { txn -> txnToMonthLabel(txn) == curLabel }
-            }
-            filter == "Year" -> {
-                val now = Calendar.getInstance()
-                val curYear = now.get(Calendar.YEAR).toString()
-                transactions.filter { txn -> txnToYearLabel(txn) == curYear }
+                transactions.filter { txn -> txnToYearLabel(txn) == label }
             }
             else -> transactions
         }
@@ -435,33 +408,32 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
         topBar = {
             CenterAlignedTopAppBar(
                 title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            Icons.Outlined.Receipt,
-                            contentDescription = null,
-                            tint = walletColor,
-                            modifier = Modifier.size(24.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            "Transactions",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 20.sp
-                        )
-                    }
+                    Text(
+                        "Transactions",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge
+                    )
                 },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .padding(start = 4.dp)
+                            .size(40.dp)
+                            .background(
+                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                                CircleShape
+                            )
+                    ) {
                         Icon(
                             Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 },
                 colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface
+                    containerColor = MaterialTheme.colorScheme.surface
                 )
             )
         }
@@ -470,17 +442,16 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(bottom = 16.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            item { Spacer(modifier = Modifier.height(12.dp)) }
+            item { Spacer(modifier = Modifier.height(8.dp)) }
 
-            // Overview card first
             item {
                 AnimatedVisibility(
                     visible = true,
                     enter = fadeIn() + expandVertically()
                 ) {
-                    FilteredOverviewCard(
+                    TransactionSummaryCard(
                         filter = when {
                             filter.startsWith("Month:") -> filter.removePrefix("Month:")
                             filter.startsWith("Year:") -> filter.removePrefix("Year:")
@@ -489,29 +460,33 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
                         income = filteredIncome,
                         expense = filteredExpense,
                         balance = filteredBalance,
+                        transactionCount = filteredList.size,
                         currency = currency,
                         walletColor = walletColor
                     )
                 }
             }
 
-            item { Spacer(modifier = Modifier.height(12.dp)) }
+            item { Spacer(modifier = Modifier.height(4.dp)) }
 
-            // Filter chips moved BELOW the overview card
             item {
-                ProfessionalFilterChips(
+                TransactionFilterBar(
                     selectedFilter = filter,
                     onFilterChange = { newFilter ->
                         filter = newFilter
-                        if (newFilter.startsWith("Month:")) {
-                            selectedMonthLabel = newFilter.removePrefix("Month:")
-                            selectedYearLabel = null
-                        } else if (newFilter.startsWith("Year:")) {
-                            selectedYearLabel = newFilter.removePrefix("Year:")
-                            selectedMonthLabel = null
-                        } else {
-                            selectedMonthLabel = null
-                            selectedYearLabel = null
+                        when {
+                            newFilter.startsWith("Month:") -> {
+                                selectedMonthLabel = newFilter.removePrefix("Month:")
+                                selectedYearLabel = null
+                            }
+                            newFilter.startsWith("Year:") -> {
+                                selectedYearLabel = newFilter.removePrefix("Year:")
+                                selectedMonthLabel = null
+                            }
+                            else -> {
+                                selectedMonthLabel = null
+                                selectedYearLabel = null
+                            }
                         }
                     },
                     walletColor = walletColor,
@@ -521,9 +496,8 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
                 )
             }
 
-            item { Spacer(modifier = Modifier.height(16.dp)) }
+            item { Spacer(modifier = Modifier.height(8.dp)) }
 
-            // Transaction List (grouping uses transaction saved date)
             when {
                 isLoading -> {
                     item {
@@ -535,27 +509,27 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
                         ) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(48.dp),
-                                color = walletColor
+                                color = walletColor,
+                                strokeWidth = 3.dp
                             )
                         }
                     }
                 }
                 filteredList.isEmpty() -> {
                     item {
-                        EmptyState(filter = filter, walletColor = walletColor)
+                        TransactionEmptyState(filter = filter, walletColor = walletColor)
                     }
                 }
                 else -> {
                     val groupedTransactions = filteredList.groupBy { txnToDisplayDate(it) }
 
                     groupedTransactions.forEach { (date, txnList) ->
-                        item { DateHeader(date = date) }
-
+                        item { TransactionDateHeader(date = date) }
                         items(
                             items = txnList,
                             key = { it.id }
                         ) { txn ->
-                            ModernTransactionCard(
+                            EnhancedTransactionCard(
                                 transaction = txn,
                                 onClick = { selectedTransaction = txn }
                             )
@@ -563,10 +537,12 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
                     }
                 }
             }
+
+            item { Spacer(Modifier.height(80.dp)) }
         }
 
         selectedTransaction?.let { txn ->
-            ModernTransactionDialog(
+            TransactionDetailsDialog(
                 transaction = txn,
                 onDismiss = { selectedTransaction = null },
                 onEdit = {
@@ -608,15 +584,319 @@ fun TransactionsScreen(currency: String, walletColor: Color, onBack: () -> Unit)
     }
 }
 
+/* ---------------- TRANSACTION SUMMARY CARD (Similar to Goal's Overall Progress) ---------------- */
+@Composable
+fun TransactionSummaryCard(
+    filter: String,
+    income: Double,
+    expense: Double,
+    balance: Double,
+    transactionCount: Int,
+    currency: String,
+    walletColor: Color
+) {
+    val balanceColor = if (balance >= 0) Color(0xFF4CAF50) else Color(0xFFFF5252)
+    val savingsRate = if (income > 0) ((income - expense) / income * 100).coerceIn(0.0, 100.0) else 0.0
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp)
+            .shadow(
+                elevation = 8.dp,
+                shape = RoundedCornerShape(24.dp),
+                spotColor = walletColor.copy(alpha = 0.3f)
+            ),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            walletColor.copy(alpha = 0.12f),
+                            walletColor.copy(alpha = 0.06f),
+                            walletColor.copy(alpha = 0.02f)
+                        )
+                    )
+                )
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = walletColor.copy(alpha = 0.06f),
+                    radius = size.width * 0.3f,
+                    center = Offset(size.width * 1.1f, -size.height * 0.15f)
+                )
+                drawCircle(
+                    color = walletColor.copy(alpha = 0.04f),
+                    radius = size.width * 0.2f,
+                    center = Offset(-size.width * 0.05f, size.height * 0.85f)
+                )
+            }
+
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .background(walletColor.copy(alpha = 0.15f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Outlined.Receipt,
+                                contentDescription = null,
+                                tint = walletColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Column {
+                            Text(
+                                when (filter) {
+                                    "All" -> "All Transactions"
+                                    "Income" -> "Income Summary"
+                                    "Expense" -> "Expense Summary"
+                                    else -> filter
+                                },
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 19.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "$transactionCount ${if (transactionCount == 1) "transaction" else "transactions"}",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    if (filter != "All") {
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = walletColor.copy(alpha = 0.12f)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    Icons.Default.FilterList,
+                                    contentDescription = null,
+                                    tint = walletColor,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    "Filtered",
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = walletColor
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            if (filter == "All") "Net Balance" else "Net Amount",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            formatTransactionAmount(balance, currency),
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = balanceColor,
+                            letterSpacing = (-0.5).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (filter == "All" && income > 0) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "Savings Rate",
+                                fontSize = 12.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                "${savingsRate.toInt()}%",
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = when {
+                                    savingsRate >= 50 -> Color(0xFF4CAF50)
+                                    savingsRate >= 20 -> Color(0xFFFFA726)
+                                    else -> Color(0xFFFF5252)
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    TransactionSummaryRow(
+                        label = "Total Income",
+                        amount = income,
+                        currency = currency,
+                        color = Color(0xFF4CAF50),
+                        icon = Icons.Default.ArrowUpward
+                    )
+
+                    TransactionSummaryRow(
+                        label = "Total Expense",
+                        amount = expense,
+                        currency = currency,
+                        color = Color(0xFFE53935),
+                        icon = Icons.Default.ArrowDownward
+                    )
+
+                    HorizontalDivider(
+                        thickness = 1.dp,
+                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .background(balanceColor.copy(alpha = 0.15f), CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    Icons.Default.AccountBalanceWallet,
+                                    null,
+                                    tint = balanceColor,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            Text(
+                                "Status",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (balance >= 0) {
+                                Icon(
+                                    Icons.Filled.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color(0xFF4CAF50),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                            }
+                            Text(
+                                if (balance >= 0) "Positive" else "Negative",
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = balanceColor
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TransactionSummaryRow(
+    label: String,
+    amount: Double,
+    currency: String,
+    color: Color,
+    icon: ImageVector
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .background(color.copy(alpha = 0.15f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, null, tint = color, modifier = Modifier.size(16.dp))
+            }
+            Text(
+                label,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        Text(
+            formatTransactionAmount(amount, currency),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = color,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/* ---------------- FILTER BAR ---------------- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProfessionalFilterChips(
+fun TransactionFilterBar(
     selectedFilter: String,
     onFilterChange: (String) -> Unit,
     walletColor: Color,
     transactions: List<Transaction>,
-    selectedMonthLabel: String? = null,
-    selectedYearLabel: String? = null
+    selectedMonthLabel: String?,
+    selectedYearLabel: String?
 ) {
     val filters = listOf(
         FilterOption("All", Icons.Default.List),
@@ -626,20 +906,16 @@ fun ProfessionalFilterChips(
         FilterOption("Year", Icons.Default.CalendarToday)
     )
 
-    // Build available months (distinct) from transactions (use saved date string or fallback)
     val monthFormatter = SimpleDateFormat("MMM yyyy", Locale.getDefault())
     val availableMonthLabels = remember(transactions) {
         transactions.mapNotNull { txn ->
             try {
                 txn.date.takeIf { it.isNotBlank() }?.let { dStr ->
-                    val parsed = parseDateStringToDate(dStr)
-                    parsed?.let { monthFormatter.format(it) }
+                    parseDateStringToDate(dStr)?.let { monthFormatter.format(it) }
                 } ?: run {
                     if (txn.createdAt > 0L) monthFormatter.format(Date(txn.createdAt)) else null
                 }
-            } catch (e: Exception) {
-                null
-            }
+            } catch (e: Exception) { null }
         }.distinct().sortedWith(compareByDescending { label ->
             runCatching { monthFormatter.parse(label)?.time ?: 0L }.getOrDefault(0L)
         })
@@ -649,20 +925,15 @@ fun ProfessionalFilterChips(
         transactions.mapNotNull { txn ->
             try {
                 txn.date.takeIf { it.isNotBlank() }?.let { dStr ->
-                    val parsed = parseDateStringToDate(dStr)
-                    parsed?.let {
-                        val c = Calendar.getInstance().apply { time = it }
-                        c.get(Calendar.YEAR)
+                    parseDateStringToDate(dStr)?.let {
+                        Calendar.getInstance().apply { time = it }.get(Calendar.YEAR)
                     }
                 } ?: run {
                     if (txn.createdAt > 0L) {
-                        val c = Calendar.getInstance().apply { timeInMillis = txn.createdAt }
-                        c.get(Calendar.YEAR)
+                        Calendar.getInstance().apply { timeInMillis = txn.createdAt }.get(Calendar.YEAR)
                     } else null
                 }
-            } catch (e: Exception) {
-                null
-            }
+            } catch (e: Exception) { null }
         }.distinct().sortedDescending()
     }
 
@@ -692,19 +963,9 @@ fun ProfessionalFilterChips(
                     selected = isSelected,
                     onClick = {
                         when (filterOption.name) {
-                            "Month" -> {
-                                showMonthMenu = true
-                                onFilterChange("Month")
-                            }
-                            "Year" -> {
-                                showYearMenu = true
-                                onFilterChange("Year")
-                            }
-                            else -> {
-                                onFilterChange(filterOption.name)
-                                showMonthMenu = false
-                                showYearMenu = false
-                            }
+                            "Month" -> { showMonthMenu = true; onFilterChange("Month") }
+                            "Year" -> { showYearMenu = true; onFilterChange("Year") }
+                            else -> { onFilterChange(filterOption.name); showMonthMenu = false; showYearMenu = false }
                         }
                     },
                     label = {
@@ -720,11 +981,7 @@ fun ProfessionalFilterChips(
                         }
                     },
                     leadingIcon = {
-                        Icon(
-                            imageVector = filterOption.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Icon(filterOption.icon, null, modifier = Modifier.size(18.dp))
                     },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = walletColor,
@@ -743,12 +1000,8 @@ fun ProfessionalFilterChips(
                     )
                 )
 
-                // Month dropdown
                 if (filterOption.name == "Month") {
-                    DropdownMenu(
-                        expanded = showMonthMenu,
-                        onDismissRequest = { showMonthMenu = false }
-                    ) {
+                    DropdownMenu(expanded = showMonthMenu, onDismissRequest = { showMonthMenu = false }) {
                         if (availableMonthLabels.isEmpty()) {
                             DropdownMenuItem(
                                 text = { Text("No months available") },
@@ -758,29 +1011,15 @@ fun ProfessionalFilterChips(
                             availableMonthLabels.forEach { monthLabel ->
                                 DropdownMenuItem(
                                     text = { Text(monthLabel) },
-                                    onClick = {
-                                        onFilterChange("Month:$monthLabel")
-                                        showMonthMenu = false
-                                    }
+                                    onClick = { onFilterChange("Month:$monthLabel"); showMonthMenu = false }
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("All Months") },
-                                onClick = {
-                                    onFilterChange("All")
-                                    showMonthMenu = false
-                                }
-                            )
                         }
                     }
                 }
 
-                // Year dropdown
                 if (filterOption.name == "Year") {
-                    DropdownMenu(
-                        expanded = showYearMenu,
-                        onDismissRequest = { showYearMenu = false }
-                    ) {
+                    DropdownMenu(expanded = showYearMenu, onDismissRequest = { showYearMenu = false }) {
                         if (availableYears.isEmpty()) {
                             DropdownMenuItem(
                                 text = { Text("No years available") },
@@ -790,19 +1029,9 @@ fun ProfessionalFilterChips(
                             availableYears.forEach { year ->
                                 DropdownMenuItem(
                                     text = { Text(year.toString()) },
-                                    onClick = {
-                                        onFilterChange("Year:${year}")
-                                        showYearMenu = false
-                                    }
+                                    onClick = { onFilterChange("Year:$year"); showYearMenu = false }
                                 )
                             }
-                            DropdownMenuItem(
-                                text = { Text("All Years") },
-                                onClick = {
-                                    onFilterChange("All")
-                                    showYearMenu = false
-                                }
-                            )
                         }
                     }
                 }
@@ -811,183 +1040,127 @@ fun ProfessionalFilterChips(
     }
 }
 
+/* ---------------- TRANSACTION CARD ---------------- */
 @Composable
-fun FilteredOverviewCard(
-    filter: String,
-    income: Double,
-    expense: Double,
-    balance: Double,
-    currency: String,
-    walletColor: Color
+fun EnhancedTransactionCard(
+    transaction: Transaction,
+    onClick: () -> Unit
 ) {
+    val isIncome = transaction.type == "income"
+    val amountColor = if (isIncome) Color(0xFF4CAF50) else Color(0xFFFF5252)
+    val icon = getTransactionIcon(transaction.category)
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .shadow(4.dp, RoundedCornerShape(20.dp)),
+            .shadow(3.dp, RoundedCornerShape(20.dp), spotColor = amountColor.copy(alpha = 0.2f)),
+        onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        )
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
         Box(
             modifier = Modifier.background(
-                Brush.verticalGradient(
+                Brush.horizontalGradient(
                     colors = listOf(
-                        walletColor.copy(alpha = 0.12f),
-                        walletColor.copy(alpha = 0.04f)
+                        amountColor.copy(alpha = 0.08f),
+                        amountColor.copy(alpha = 0.03f)
                     )
                 )
             )
         ) {
-            Column(modifier = Modifier.padding(20.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .shadow(3.dp, CircleShape)
+                        .background(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    amountColor.copy(alpha = 0.25f),
+                                    amountColor.copy(alpha = 0.15f)
+                                )
+                            ),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = when (filter) {
-                            "Month" -> "This Month"
-                            "Year" -> "This Year"
-                            else -> filter
-                        },
-                        fontWeight = FontWeight.ExtraBold,
-                        style = MaterialTheme.typography.titleLarge,
-                        color = walletColor
-                    )
+                    Icon(icon, null, tint = amountColor, modifier = Modifier.size(28.dp))
+                }
 
-                    if (filter != "All") {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = walletColor.copy(alpha = 0.15f)
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.FilterList,
-                                    contentDescription = null,
-                                    tint = walletColor,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = "Filtered",
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = walletColor
-                                )
-                            }
-                        }
+                Spacer(modifier = Modifier.width(14.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = transaction.category,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            Icons.Default.CalendarToday,
+                            null,
+                            modifier = Modifier.size(12.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = transaction.date.ifEmpty { txnToDisplayDate(transaction) },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (transaction.note.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = transaction.note,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(
-                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                            RoundedCornerShape(16.dp)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = (if (isIncome) "+" else "-") + formatTransactionAmount(transaction.amount, transaction.currency),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = amountColor,
+                        fontSize = 17.sp
+                    )
+                    transaction.source?.let {
+                        Text(
+                            text = it,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
-                ) {
-                    OverviewRow(
-                        label = "Income",
-                        amount = income,
-                        currency = currency,
-                        color = Color(0xFF4CAF50),
-                        icon = Icons.Default.ArrowUpward
-                    )
-
-                    OverviewRow(
-                        label = "Expense",
-                        amount = expense,
-                        currency = currency,
-                        color = Color(0xFFE53935),
-                        icon = Icons.Default.ArrowDownward
-                    )
-
-                    HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.15f)
-                    )
-
-                    OverviewRow(
-                        label = if (filter == "All") "Net Balance" else "Net",
-                        amount = balance,
-                        currency = currency,
-                        color = if (balance >= 0) Color(0xFF4CAF50) else Color(0xFFE53935),
-                        icon = Icons.Default.AccountBalanceWallet,
-                        isTotal = true
-                    )
+                    }
                 }
             }
         }
     }
 }
 
+/* ---------------- DATE HEADER ---------------- */
 @Composable
-fun OverviewRow(
-    label: String,
-    amount: Double,
-    currency: String,
-    color: Color,
-    icon: ImageVector,
-    isTotal: Boolean = false
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(CircleShape)
-                    .background(color.copy(alpha = 0.15f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = color,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
-            Text(
-                text = label,
-                style = if (isTotal) MaterialTheme.typography.titleMedium
-                else MaterialTheme.typography.bodyLarge,
-                fontWeight = if (isTotal) FontWeight.Bold else FontWeight.Medium,
-                color = if (isTotal) MaterialTheme.colorScheme.onSurface
-                else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        Text(
-            text = formatCurrency(amount, currency),
-            style = if (isTotal) MaterialTheme.typography.titleLarge
-            else MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold,
-            color = color
-        )
-    }
-}
-
-@Composable
-fun DateHeader(date: String) {
+fun TransactionDateHeader(date: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         HorizontalDivider(
@@ -999,7 +1172,7 @@ fun DateHeader(date: String) {
             text = date,
             modifier = Modifier.padding(horizontal = 12.dp),
             style = MaterialTheme.typography.labelLarge,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
         HorizontalDivider(
@@ -1010,170 +1183,83 @@ fun DateHeader(date: String) {
     }
 }
 
+/* ---------------- EMPTY STATE ---------------- */
 @Composable
-fun ModernTransactionCard(
-    transaction: Transaction,
-    onClick: () -> Unit
-) {
-    val isIncome = transaction.type == "income"
-    val amountColor = if (isIncome) Color(0xFF4CAF50) else Color(0xFFFF5252)
-    val icon = getCategoryIcon(transaction.category)
-
+fun TransactionEmptyState(filter: String, walletColor: Color) {
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .clickable { onClick() },
-        shape = RoundedCornerShape(16.dp),
+            .padding(horizontal = 16.dp, vertical = 32.dp),
+        shape = RoundedCornerShape(24.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(amountColor.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = amountColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            Spacer(modifier = Modifier.width(14.dp))
-
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = transaction.category,
-                    style = MaterialTheme.typography.bodyLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    Icon(
-                        Icons.Default.Schedule,
-                        contentDescription = null,
-                        modifier = Modifier.size(12.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    // SHOW saved date (transaction.date) instead of time
-                    Text(
-                        text = transaction.date.ifEmpty { txnToDisplayDate(transaction) },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                if (transaction.note.isNotEmpty()) {
-                    Text(
-                        text = transaction.note,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-            }
-
-            Column(
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(
-                    text = (if (isIncome) "+" else "-") + formatCurrency(transaction.amount, transaction.currency),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = amountColor
-                )
-                transaction.source?.let {
-                    Text(
-                        text = it,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-fun EmptyState(filter: String, walletColor: Color) {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(32.dp),
-        contentAlignment = Alignment.Center
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        )
     ) {
         Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Box(
                 modifier = Modifier
-                    .size(120.dp)
-                    .clip(CircleShape)
-                    .background(walletColor.copy(alpha = 0.1f)),
+                    .size(100.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                walletColor.copy(alpha = 0.15f),
+                                walletColor.copy(alpha = 0.05f),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = when (filter) {
                         "Income" -> Icons.Default.TrendingUp
                         "Expense" -> Icons.Default.TrendingDown
-                        "Month" -> Icons.Default.CalendarMonth
-                        "Year" -> Icons.Default.CalendarToday
                         else -> Icons.Outlined.Receipt
                     },
                     contentDescription = null,
-                    modifier = Modifier.size(60.dp),
-                    tint = walletColor.copy(alpha = 0.5f)
+                    modifier = Modifier.size(50.dp),
+                    tint = walletColor
                 )
             }
+
             Text(
                 text = when (filter) {
                     "Income" -> "No Income Transactions"
                     "Expense" -> "No Expense Transactions"
-                    "Month" -> "No Transactions This Month"
-                    "Year" -> "No Transactions This Year"
                     else -> "No Transactions Yet"
                 },
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
+
             Text(
                 text = when (filter) {
                     "Income" -> "Add your first income to start tracking"
                     "Expense" -> "Add your first expense to start tracking"
-                    "Month" -> "Start adding transactions for this month"
-                    "Year" -> "Start adding transactions for this year"
                     else -> "Your transactions will appear here"
                 },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                textAlign = TextAlign.Center,
+                lineHeight = 20.sp
             )
         }
     }
 }
 
+/* ---------------- TRANSACTION DETAILS DIALOG ---------------- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ModernTransactionDialog(
+fun TransactionDetailsDialog(
     transaction: Transaction,
     onDismiss: () -> Unit,
     onEdit: () -> Unit,
@@ -1182,17 +1268,12 @@ fun ModernTransactionDialog(
     val isIncome = transaction.type == "income"
     val amountColor = if (isIncome) Color(0xFF4CAF50) else Color(0xFFFF5252)
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        modifier = Modifier.clip(RoundedCornerShape(28.dp))
-    ) {
-        Surface(
+    AlertDialog(onDismissRequest = onDismiss) {
+        Card(
             shape = RoundedCornerShape(28.dp),
-            color = MaterialTheme.colorScheme.surface
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp)
-            ) {
+            Column(modifier = Modifier.padding(24.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1201,16 +1282,15 @@ fun ModernTransactionDialog(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
-                                .clip(CircleShape)
-                                .background(amountColor.copy(alpha = 0.1f)),
+                                .size(48.dp)
+                                .background(amountColor.copy(alpha = 0.12f), CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = getCategoryIcon(transaction.category),
-                                contentDescription = null,
+                                getTransactionIcon(transaction.category),
+                                null,
                                 tint = amountColor,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(24.dp)
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
@@ -1220,15 +1300,8 @@ fun ModernTransactionDialog(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    IconButton(
-                        onClick = onDismiss,
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Icon(
-                            Icons.Default.Close,
-                            contentDescription = "Close",
-                            modifier = Modifier.size(20.dp)
-                        )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+                        Icon(Icons.Default.Close, "Close", modifier = Modifier.size(20.dp))
                     }
                 }
 
@@ -1237,18 +1310,14 @@ fun ModernTransactionDialog(
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(
-                        containerColor = amountColor.copy(alpha = 0.1f)
-                    )
+                    colors = CardDefaults.cardColors(containerColor = amountColor.copy(alpha = 0.1f))
                 ) {
                     Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = (if (isIncome) "+" else "-") + formatCurrency(transaction.amount, transaction.currency),
+                            text = (if (isIncome) "+" else "-") + formatTransactionAmount(transaction.amount, transaction.currency),
                             style = MaterialTheme.typography.headlineMedium,
                             fontWeight = FontWeight.Bold,
                             color = amountColor
@@ -1259,48 +1328,20 @@ fun ModernTransactionDialog(
                 Spacer(modifier = Modifier.height(20.dp))
 
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    DetailRow(
-                        icon = Icons.Default.CalendarToday,
-                        label = "Date",
-                        value = transaction.date.ifEmpty { txnToDisplayDate(transaction) }
-                    )
-
+                    TransactionDetailRow(Icons.Default.CalendarToday, "Date", transaction.date.ifEmpty { txnToDisplayDate(transaction) })
                     if (transaction.time.isNotEmpty()) {
-                        DetailRow(
-                            icon = Icons.Default.Schedule,
-                            label = "Time",
-                            value = transaction.time
-                        )
+                        TransactionDetailRow(Icons.Default.Schedule, "Time", transaction.time)
                     }
-
                     transaction.source?.let {
-                        DetailRow(
-                            icon = Icons.Default.AccountBalanceWallet,
-                            label = "Source",
-                            value = it
-                        )
+                        TransactionDetailRow(Icons.Default.AccountBalanceWallet, "Source", it)
                     }
-
                     if (transaction.note.isNotEmpty()) {
-                        DetailRow(
-                            icon = Icons.Default.Notes,
-                            label = "Note",
-                            value = transaction.note
-                        )
+                        TransactionDetailRow(Icons.Default.Notes, "Note", transaction.note)
                     }
-
-                    transaction.receiptUrl?.let {
-                        DetailRow(
-                            icon = Icons.Default.Image,
-                            label = "Receipt",
-                            value = "Attached"
-                        )
-                    }
-
-                    DetailRow(
-                        icon = if (isIncome) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
-                        label = "Type",
-                        value = transaction.type.replaceFirstChar { it.uppercase() }
+                    TransactionDetailRow(
+                        if (isIncome) Icons.Default.ArrowUpward else Icons.Default.ArrowDownward,
+                        "Type",
+                        transaction.type.replaceFirstChar { it.uppercase() }
                     )
                 }
 
@@ -1314,11 +1355,9 @@ fun ModernTransactionDialog(
                         onClick = onEdit,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary
-                        )
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Icon(Icons.Default.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Edit, null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Edit")
                     }
@@ -1326,11 +1365,9 @@ fun ModernTransactionDialog(
                         onClick = onDelete,
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error
-                        )
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Icon(Icons.Default.Delete, null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Delete")
                     }
@@ -1341,21 +1378,12 @@ fun ModernTransactionDialog(
 }
 
 @Composable
-fun DetailRow(
-    icon: ImageVector,
-    label: String,
-    value: String
-) {
+fun TransactionDetailRow(icon: ImageVector, label: String, value: String) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.Top
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        Icon(icon, null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.width(12.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
@@ -1372,7 +1400,9 @@ fun DetailRow(
     }
 }
 
-fun getCategoryIcon(category: String): ImageVector {
+/* ---------------- HELPER FUNCTIONS ---------------- */
+
+fun getTransactionIcon(category: String): ImageVector {
     return when (category.lowercase(Locale.getDefault())) {
         "food", "food & dining" -> Icons.Default.Restaurant
         "transport", "transportation" -> Icons.Default.DirectionsCar
@@ -1387,33 +1417,22 @@ fun getCategoryIcon(category: String): ImageVector {
         "investment" -> Icons.Default.TrendingUp
         "rent", "housing" -> Icons.Default.Home
         "gift", "gifts" -> Icons.Default.CardGiftcard
+        "groceries" -> Icons.Default.ShoppingBasket
+        "fuel", "gas" -> Icons.Default.LocalGasStation
+        "clothing" -> Icons.Default.Checkroom
+        "personal care" -> Icons.Default.Face
+        "insurance" -> Icons.Default.Security
+        "fitness", "gym" -> Icons.Default.FitnessCenter
+        "pet" -> Icons.Default.Pets
+        "charity", "donation" -> Icons.Default.VolunteerActivism
+        "subscription" -> Icons.Default.Subscriptions
+        "maintenance" -> Icons.Default.Build
+        "taxes" -> Icons.Default.Gavel
+        "dining out", "restaurant" -> Icons.Default.Restaurant
+        "coffee", "cafe" -> Icons.Default.LocalCafe
+        "mobile", "phone" -> Icons.Default.PhoneAndroid
+        "internet" -> Icons.Default.Wifi
+        "water" -> Icons.Default.WaterDrop
         else -> Icons.Default.Category
-    }
-}
-
-data class Transaction(
-    val id: String,
-    val amount: Double,
-    val category: String,
-    val createdAt: Long,
-    val currency: String,
-    val date: String,
-    val time: String,
-    val note: String,
-    val type: String,
-    val source: String? = null,
-    val receiptUrl: String? = null
-) : Serializable
-
-data class FilterOption(
-    val name: String,
-    val icon: ImageVector
-)
-
-private fun formatCurrency(amount: Double, currency: String): String {
-    return if (amount % 1.0 < 0.001) {
-        String.format(Locale.getDefault(), "$currency%,.0f", amount)
-    } else {
-        String.format(Locale.getDefault(), "$currency%,.2f", amount)
     }
 }

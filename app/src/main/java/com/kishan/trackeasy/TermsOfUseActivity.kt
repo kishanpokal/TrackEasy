@@ -2,10 +2,8 @@ package com.kishan.trackeasy
 
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -41,22 +40,15 @@ import java.time.format.DateTimeFormatter
 class TermsOfUseActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
-        // Let Compose handle window insets
         WindowCompat.setDecorFitsSystemWindows(window, false)
-
-        // Try to hide the system navigation bar while this Activity is visible.
         try {
             val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.navigationBars())
         } catch (e: Exception) {
             Log.w("TermsOfUseActivity", "Could not hide navigation bar: ${e.message}")
         }
-
         enableEdgeToEdge()
-
         setContent {
             TrackEasyTheme {
                 Surface(
@@ -71,7 +63,6 @@ class TermsOfUseActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        // Restore the system navigation bar when leaving this Activity
         try {
             val controller = WindowInsetsControllerCompat(window, window.decorView)
             controller.show(WindowInsetsCompat.Type.navigationBars())
@@ -86,564 +77,519 @@ class TermsOfUseActivity : ComponentActivity() {
 fun TermsOfUseScreen() {
     val scrollState = rememberScrollState()
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
     var expandedSections by remember { mutableStateOf(setOf<Int>()) }
 
-    val effectiveDate = remember {
-        LocalDate.of(2025, 12, 5)
-            .format(DateTimeFormatter.ofPattern("MMMM dd, yyyy"))
+    val screenWidth = configuration.screenWidthDp.dp
+    val isTablet = screenWidth >= 600.dp
+    val isLargeScreen = screenWidth >= 840.dp
+    val contentMaxWidth = when {
+        isLargeScreen -> 900.dp
+        isTablet -> 700.dp
+        else -> screenWidth
+    }
+    val horizontalPadding = when {
+        isLargeScreen -> 48.dp
+        isTablet -> 32.dp
+        else -> 20.dp
+    }
+    val titleSize = when {
+        isLargeScreen -> 32.sp
+        isTablet -> 28.sp
+        else -> 24.sp
+    }
+    val bodySize = when {
+        isLargeScreen -> 17.sp
+        isTablet -> 16.sp
+        else -> 15.sp
     }
 
-    val termsUrl = "#"
+    val effectiveDate = remember { LocalDate.of(2026, 1, 26).format(DateTimeFormatter.ofPattern("MMMM dd, yyyy")) }
+    val termsUrl = "https://trackeasycare.github.io/trackeasy-legal/terms"
     val supportEmail = "trackeasycare@gmail.com"
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Text(
-                        "Terms of Use",
-                        fontWeight = FontWeight.SemiBold
-                    )
-                },
+                title = { Text(text = "Terms & Conditions", fontWeight = FontWeight.SemiBold, fontSize = if (isTablet) 22.sp else 20.sp) },
                 navigationIcon = {
-                    IconButton(onClick = {
-                        (context as? ComponentActivity)?.finish()
-                    }) {
-                        Icon(
-                            Icons.Filled.ArrowBack,
-                            contentDescription = "Back",
-                            tint = MaterialTheme.colorScheme.onSurface
-                        )
+                    IconButton(onClick = { (context as? ComponentActivity)?.finish() }) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back", tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 actions = {
-                    FilledTonalIconButton(
-                        onClick = {
-                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(termsUrl))
-                            context.startActivity(intent)
-                        }
-                    ) {
-                        Icon(
-                            Icons.Filled.OpenInNew,
-                            contentDescription = "Open online"
-                        )
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                )
-            )
-        },
-        modifier = Modifier.fillMaxSize()
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(scrollState)
-                .padding(horizontal = 20.dp, vertical = 16.dp)
-        ) {
-            // Hero Section with Gradient
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(
-                        Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.secondaryContainer
-                            )
-                        )
-                    )
-                    .padding(24.dp)
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(
-                        Icons.Filled.Description,
-                        contentDescription = null,
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f))
-                            .padding(12.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "Terms of Use",
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "Effective Date: $effectiveDate",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    Text(
-                        text = "Welcome to TrackEasy. These Terms govern your access to and use of the TrackEasy mobile application. By using the App, you agree to these Terms.",
-                        fontSize = 15.sp,
-                        lineHeight = 22.sp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Quick Actions
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                QuickActionCard(
-                    icon = Icons.Filled.Email,
-                    label = "Contact Us",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
-                        val subject = Uri.encode("TrackEasy - Terms of Use Inquiry")
-                        val body = Uri.encode("Hello TrackEasy team,\n\nI have a question about the Terms of Use:\n\n")
-                        val mailUri = Uri.parse("mailto:$supportEmail?subject=$subject&body=$body")
-                        val intent = Intent(Intent.ACTION_SENDTO, mailUri)
-                        context.startActivity(intent)
-                    }
-                )
-
-                QuickActionCard(
-                    icon = Icons.Filled.Language,
-                    label = "View Online",
-                    modifier = Modifier.weight(1f),
-                    onClick = {
+                    FilledTonalIconButton(onClick = {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(termsUrl))
                         context.startActivity(intent)
+                    }) {
+                        Icon(Icons.Filled.OpenInNew, contentDescription = "Open online")
                     }
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Terms Sections
-            ExpandableSection(
-                index = 1,
-                icon = Icons.Filled.Gavel,
-                title = "Acceptance of Terms",
-                expanded = expandedSections.contains(1),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(1)) {
-                        expandedSections - 1
-                    } else {
-                        expandedSections + 1
-                    }
-                }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+            )
+        }
+    ) { paddingValues ->
+        Box(modifier = Modifier.fillMaxSize().padding(paddingValues), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = contentMaxWidth)
+                    .fillMaxWidth()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = horizontalPadding, vertical = if (isTablet) 24.dp else 16.dp)
             ) {
-                Text(
-                    text = "By using the App you agree to these Terms and our Privacy Policy. If you use the App on behalf of an organization, you represent that you have the authority to bind that organization to these Terms.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 2,
-                icon = Icons.Filled.Update,
-                title = "Changes to These Terms",
-                expanded = expandedSections.contains(2),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(2)) {
-                        expandedSections - 2
-                    } else {
-                        expandedSections + 2
-                    }
-                }
-            ) {
-                Text(
-                    text = "We may modify these Terms from time to time. If we make material changes, we will update the Effective Date and provide notice within the App or by other means. Continued use after changes means you accept the updated Terms.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 3,
-                icon = Icons.Filled.PhoneAndroid,
-                title = "Using the App",
-                expanded = expandedSections.contains(3),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(3)) {
-                        expandedSections - 3
-                    } else {
-                        expandedSections + 3
-                    }
-                }
-            ) {
-                BulletPoint("You must follow all applicable laws and these Terms when using the App.")
-                BulletPoint("You are responsible for maintaining the confidentiality of your account credentials and for all activity under your account.")
-                BulletPoint("You must be at least the minimum age required in your jurisdiction to use the App (commonly 13 or older).")
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 4,
-                icon = Icons.Filled.Cloud,
-                title = "User Content",
-                expanded = expandedSections.contains(4),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(4)) {
-                        expandedSections - 4
-                    } else {
-                        expandedSections + 4
-                    }
-                }
-            ) {
-                Text(
-                    text = "If the App allows you to submit, upload, or post content (\"User Content\"), you retain ownership of your User Content but give the App a license to use it to operate the service (e.g., store, display, transmit). You agree not to post illegal, infringing, or harmful content.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 5,
-                icon = Icons.Filled.Block,
-                title = "Prohibited Conduct",
-                expanded = expandedSections.contains(5),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(5)) {
-                        expandedSections - 5
-                    } else {
-                        expandedSections + 5
-                    }
-                }
-            ) {
-                BulletPoint("Impersonating others or creating multiple accounts to abuse the service.")
-                BulletPoint("Using the App to harass, spam, or harm other users.")
-                BulletPoint("Reverse engineering, modifying, or attempting to extract source code from the App.")
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 6,
-                icon = Icons.Filled.AccountCircle,
-                title = "Accounts and Termination",
-                expanded = expandedSections.contains(6),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(6)) {
-                        expandedSections - 6
-                    } else {
-                        expandedSections + 6
-                    }
-                }
-            ) {
-                Text(
-                    text = "We may suspend or terminate your access for violations of these Terms or for other lawful reasons. On termination, your right to use the App ends but any accrued rights and obligations remain enforceable.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 7,
-                icon = Icons.Filled.Copyright,
-                title = "Intellectual Property",
-                expanded = expandedSections.contains(7),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(7)) {
-                        expandedSections - 7
-                    } else {
-                        expandedSections + 7
-                    }
-                }
-            ) {
-                Text(
-                    text = "The App and its original content, features, and functionality are and will remain the exclusive property of TrackEasy or its licensors. You may not copy, modify, or distribute the App except as expressly permitted in writing.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 8,
-                icon = Icons.Filled.Handshake,
-                title = "Third-Party Services",
-                expanded = expandedSections.contains(8),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(8)) {
-                        expandedSections - 8
-                    } else {
-                        expandedSections + 8
-                    }
-                }
-            ) {
-                Text(
-                    text = "The App may display or link to third-party services (e.g., payment providers, analytics). Your use of those services is governed by their terms and privacy policies. We are not responsible for third-party content or practices.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 9,
-                icon = Icons.Filled.Warning,
-                title = "Disclaimer of Warranties",
-                expanded = expandedSections.contains(9),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(9)) {
-                        expandedSections - 9
-                    } else {
-                        expandedSections + 9
-                    }
-                }
-            ) {
-                Text(
-                    text = "THE APP IS PROVIDED \"AS IS\" AND \"AS AVAILABLE\" WITHOUT WARRANTIES OF ANY KIND, EITHER EXPRESS OR IMPLIED. TO THE MAXIMUM EXTENT PERMITTED BY LAW, WE DISCLAIM ALL WARRANTIES, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NON-INFRINGEMENT.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 10,
-                icon = Icons.Filled.Shield,
-                title = "Limitation of Liability",
-                expanded = expandedSections.contains(10),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(10)) {
-                        expandedSections - 10
-                    } else {
-                        expandedSections + 10
-                    }
-                }
-            ) {
-                Text(
-                    text = "TO THE MAXIMUM EXTENT PERMITTED BY LAW, IN NO EVENT WILL TRACKEASY OR ITS AFFILIATES BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL OR PUNITIVE DAMAGES ARISING OUT OF OR RELATED TO YOUR USE OF THE APP. OUR AGGREGATE LIABILITY FOR DIRECT DAMAGES WILL NOT EXCEED THE AMOUNT YOU PAID US (IF ANY) IN THE PRIOR TWELVE MONTHS.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 11,
-                icon = Icons.Filled.Balance,
-                title = "Indemnification",
-                expanded = expandedSections.contains(11),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(11)) {
-                        expandedSections - 11
-                    } else {
-                        expandedSections + 11
-                    }
-                }
-            ) {
-                Text(
-                    text = "You agree to indemnify, defend, and hold harmless TrackEasy and its affiliates from any claims, liabilities, damages, losses, and expenses arising from your use of the App or violation of these Terms.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            ExpandableSection(
-                index = 12,
-                icon = Icons.Filled.Gavel,
-                title = "Governing Law",
-                expanded = expandedSections.contains(12),
-                onToggle = {
-                    expandedSections = if (expandedSections.contains(12)) {
-                        expandedSections - 12
-                    } else {
-                        expandedSections + 12
-                    }
-                }
-            ) {
-                Text(
-                    text = "These Terms are governed by the laws of the India. Any disputes will be resolved in the courts of the applicable jurisdiction unless otherwise agreed.",
-                    fontSize = 15.sp,
-                    lineHeight = 22.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Contact Section
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-            ) {
-                Column(
-                    modifier = Modifier.padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                // Hero Section
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(if (isTablet) 28.dp else 24.dp))
+                        .background(Brush.verticalGradient(listOf(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.secondaryContainer)))
+                        .padding(if (isTablet) 32.dp else 24.dp)
                 ) {
-                    Icon(
-                        Icons.Filled.Support,
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    Text(
-                        text = "Questions or Concerns?",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "If you have questions about these Terms, please contact us:",
-                        fontSize = 14.sp,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
-                        textAlign = TextAlign.Center
-                    )
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedButton(
-                        onClick = {
-                            val subject = Uri.encode("TrackEasy - Terms of Use Inquiry")
-                            val body = Uri.encode("Hello TrackEasy team,\n\nI have a question about the Terms of Use:\n\n")
-                            val mailUri = Uri.parse("mailto:$supportEmail?subject=$subject&body=$body")
-                            val intent = Intent(Intent.ACTION_SENDTO, mailUri)
-                            context.startActivity(intent)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                    ) {
-                        Icon(
-                            Icons.Filled.Email,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(supportEmail)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Icon(Icons.Filled.Gavel, contentDescription = null, modifier = Modifier.size(if (isTablet) 72.dp else 56.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)).padding(if (isTablet) 16.dp else 12.dp), tint = MaterialTheme.colorScheme.primary)
+                        Spacer(Modifier.height(if (isTablet) 20.dp else 16.dp))
+                        Text(text = "Terms & Conditions for TrackEasy", fontSize = titleSize, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(if (isTablet) 12.dp else 8.dp))
+                        Text(text = "Last Updated: $effectiveDate", fontSize = if (isTablet) 16.sp else 14.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f), textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(if (isTablet) 20.dp else 16.dp))
+                        Text(text = "By downloading, installing, or using TrackEasy, you agree to be bound by these Terms & Conditions. If you do not agree, you must stop using the app.", fontSize = bodySize, lineHeight = if (isTablet) 26.sp else 22.sp, color = MaterialTheme.colorScheme.onPrimaryContainer, textAlign = TextAlign.Center)
                     }
+                }
+                Spacer(Modifier.height(if (isTablet) 32.dp else 24.dp))
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                // Quick Actions
+                if (isTablet) {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(16.dp)) {
+                        TermsQuickActionCard(Icons.Filled.Email, "Contact Support", Modifier.weight(1f), isTablet) {
+                            val mail = Intent(Intent.ACTION_SENDTO)
+                            mail.data = Uri.parse("mailto:$supportEmail")
+                            mail.putExtra(Intent.EXTRA_SUBJECT, "Terms & Conditions Inquiry")
+                            context.startActivity(Intent.createChooser(mail, "Send email"))
+                        }
+                        TermsQuickActionCard(Icons.Filled.Language, "View Online", Modifier.weight(1f), isTablet) {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(termsUrl)))
+                        }
+                        TermsQuickActionCard(Icons.Filled.Share, "Share Terms", Modifier.weight(1f), isTablet) {
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_SUBJECT, "TrackEasy Terms & Conditions")
+                                putExtra(Intent.EXTRA_TEXT, termsUrl)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Share via"))
+                        }
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(12.dp)) {
+                        TermsQuickActionCard(Icons.Filled.Email, "Contact Us", Modifier.weight(1f), isTablet) {
+                            val mail = Intent(Intent.ACTION_SENDTO)
+                            mail.data = Uri.parse("mailto:$supportEmail")
+                            mail.putExtra(Intent.EXTRA_SUBJECT, "Terms & Conditions Inquiry")
+                            context.startActivity(Intent.createChooser(mail, "Send email"))
+                        }
+                        TermsQuickActionCard(Icons.Filled.Language, "View Online", Modifier.weight(1f), isTablet) {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(termsUrl)))
+                        }
+                    }
+                }
+                Spacer(Modifier.height(if (isTablet) 32.dp else 24.dp))
 
+                // Acceptance of Terms - Non-expandable
+                TermsInfoCard(
+                    title = "1. Acceptance of Terms",
+                    icon = Icons.Filled.CheckCircle,
+                    isTablet = isTablet,
+                    bodySize = bodySize
+                ) {
                     Text(
-                        text = "Governed by the laws of the United States",
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.6f),
-                        textAlign = TextAlign.Center
+                        text = "By downloading, installing, or using TrackEasy (\"the app\"), you agree to be bound by these Terms & Conditions. If you do not agree, you must stop using the app.",
+                        fontSize = bodySize,
+                        lineHeight = if (isTablet) 26.sp else 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
 
-            Spacer(modifier = Modifier.height(40.dp))
+                // Description of Service
+                TermsExpandableSection(
+                    index = 2,
+                    icon = Icons.Filled.Description,
+                    title = "2. Description of Service",
+                    expanded = expandedSections.contains(2),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(2)) {
+                            expandedSections - 2
+                        } else {
+                            expandedSections + 2
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "TrackEasy is a personal expense and finance tracking application that allows users to record income, expenses, budgets, and goals for personal use only.",
+                        fontSize = bodySize,
+                        lineHeight = if (isTablet) 26.sp else 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Eligibility
+                TermsExpandableSection(
+                    index = 3,
+                    icon = Icons.Filled.PersonOutline,
+                    title = "3. Eligibility",
+                    expanded = expandedSections.contains(3),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(3)) {
+                            expandedSections - 3
+                        } else {
+                            expandedSections + 3
+                        }
+                    }
+                ) {
+                    TermsBulletPoint("You must be at least 13 years old to use this app.", bodySize)
+                    TermsBulletPoint("By using the app, you confirm that you meet this requirement.", bodySize)
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // User Responsibilities
+                TermsExpandableSection(
+                    index = 4,
+                    icon = Icons.Filled.Assignment,
+                    title = "4. User Responsibilities",
+                    expanded = expandedSections.contains(4),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(4)) {
+                            expandedSections - 4
+                        } else {
+                            expandedSections + 4
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "You agree to:",
+                        fontSize = bodySize,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TermsBulletPoint("Provide accurate information", bodySize)
+                    TermsBulletPoint("Use the app only for lawful purposes", bodySize)
+                    TermsBulletPoint("Keep your login credentials secure", bodySize)
+                    TermsBulletPoint("Be responsible for all activity under your account", bodySize)
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Data Accuracy Disclaimer
+                TermsExpandableSection(
+                    index = 5,
+                    icon = Icons.Filled.Warning,
+                    title = "5. Data Accuracy Disclaimer",
+                    expanded = expandedSections.contains(5),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(5)) {
+                            expandedSections - 5
+                        } else {
+                            expandedSections + 5
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "All data entered into the app is provided by the user. TrackEasy does not verify the accuracy of user-entered information and is not responsible for incorrect data or results.",
+                        fontSize = bodySize,
+                        lineHeight = if (isTablet) 26.sp else 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Financial Disclaimer
+                TermsExpandableSection(
+                    index = 6,
+                    icon = Icons.Filled.AttachMoney,
+                    title = "6. Financial Disclaimer",
+                    expanded = expandedSections.contains(6),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(6)) {
+                            expandedSections - 6
+                        } else {
+                            expandedSections + 6
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "TrackEasy does not provide financial, investment, tax, or professional advice. All insights are for informational and personal tracking purposes only.",
+                        fontSize = bodySize,
+                        lineHeight = if (isTablet) 26.sp else 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Intellectual Property
+                TermsExpandableSection(
+                    index = 7,
+                    icon = Icons.Filled.Copyright,
+                    title = "7. Intellectual Property",
+                    expanded = expandedSections.contains(7),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(7)) {
+                            expandedSections - 7
+                        } else {
+                            expandedSections + 7
+                        }
+                    }
+                ) {
+                    TermsBulletPoint("All content, design, source code, logos, and features belong to TrackEasy.", bodySize)
+                    TermsBulletPoint("You may not copy, modify, distribute, or reverse engineer the app without permission.", bodySize)
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Service Availability
+                TermsExpandableSection(
+                    index = 8,
+                    icon = Icons.Filled.CloudQueue,
+                    title = "8. Service Availability",
+                    expanded = expandedSections.contains(8),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(8)) {
+                            expandedSections - 8
+                        } else {
+                            expandedSections + 8
+                        }
+                    }
+                ) {
+                    TermsBulletPoint("We aim to keep the app available but do not guarantee uninterrupted access.", bodySize)
+                    TermsBulletPoint("Features may be updated, modified, or discontinued without prior notice.", bodySize)
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Limitation of Liability
+                TermsExpandableSection(
+                    index = 9,
+                    icon = Icons.Filled.Shield,
+                    title = "9. Limitation of Liability",
+                    expanded = expandedSections.contains(9),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(9)) {
+                            expandedSections - 9
+                        } else {
+                            expandedSections + 9
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "TrackEasy shall not be liable for:",
+                        fontSize = bodySize,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TermsBulletPoint("Data loss due to device failure or user actions", bodySize)
+                    TermsBulletPoint("Financial or personal decisions made using the app", bodySize)
+                    TermsBulletPoint("Indirect or consequential damages", bodySize)
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = "Use of the app is at your own risk.",
+                        fontSize = bodySize,
+                        lineHeight = if (isTablet) 26.sp else 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Account Suspension or Termination
+                TermsExpandableSection(
+                    index = 10,
+                    icon = Icons.Filled.Block,
+                    title = "10. Account Suspension or Termination",
+                    expanded = expandedSections.contains(10),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(10)) {
+                            expandedSections - 10
+                        } else {
+                            expandedSections + 10
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "We reserve the right to suspend or terminate accounts if:",
+                        fontSize = bodySize,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TermsBulletPoint("These terms are violated", bodySize)
+                    TermsBulletPoint("The app is misused or abused", bodySize)
+                    TermsBulletPoint("Required by law or policy enforcement", bodySize)
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Third-Party Services
+                TermsExpandableSection(
+                    index = 11,
+                    icon = Icons.Filled.Handshake,
+                    title = "11. Third-Party Services",
+                    expanded = expandedSections.contains(11),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(11)) {
+                            expandedSections - 11
+                        } else {
+                            expandedSections + 11
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "The app uses third-party services such as Google Firebase and Google Play Services. Their usage is governed by their respective terms and policies.",
+                        fontSize = bodySize,
+                        lineHeight = if (isTablet) 26.sp else 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Changes to Terms
+                TermsExpandableSection(
+                    index = 12,
+                    icon = Icons.Filled.Update,
+                    title = "12. Changes to Terms",
+                    expanded = expandedSections.contains(12),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(12)) {
+                            expandedSections - 12
+                        } else {
+                            expandedSections + 12
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "We may update these Terms & Conditions at any time. Continued use of the app constitutes acceptance of the updated terms.",
+                        fontSize = bodySize,
+                        lineHeight = if (isTablet) 26.sp else 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+
+                // Governing Law
+                TermsExpandableSection(
+                    index = 13,
+                    icon = Icons.Filled.Gavel,
+                    title = "13. Governing Law",
+                    expanded = expandedSections.contains(13),
+                    isTablet = isTablet,
+                    bodySize = bodySize,
+                    onToggle = {
+                        expandedSections = if (expandedSections.contains(13)) {
+                            expandedSections - 13
+                        } else {
+                            expandedSections + 13
+                        }
+                    }
+                ) {
+                    Text(
+                        text = "These Terms & Conditions are governed by the laws of India.",
+                        fontSize = bodySize,
+                        lineHeight = if (isTablet) 26.sp else 22.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Spacer(Modifier.height(if (isTablet) 32.dp else 24.dp))
+
+                // Contact Section
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(if (isTablet) 24.dp else 20.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(if (isTablet) 28.dp else 20.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Icon(Icons.Filled.Support, contentDescription = null, modifier = Modifier.size(if (isTablet) 52.dp else 40.dp), tint = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+                        Text(text = "14. Contact Information", fontSize = if (isTablet) 22.sp else 18.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onTertiaryContainer)
+                        Spacer(Modifier.height(if (isTablet) 12.dp else 8.dp))
+                        Text(text = "If you have questions about these Terms & Conditions, contact us at:", fontSize = bodySize, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f), textAlign = TextAlign.Center, lineHeight = if (isTablet) 26.sp else 22.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text(text = supportEmail, fontSize = if (isTablet) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+                        Spacer(Modifier.height(if (isTablet) 16.dp else 12.dp))
+                        Divider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.2f))
+                        Spacer(Modifier.height(8.dp))
+                        Text(text = "Governed by the laws of India", fontSize = if (isTablet) 15.sp else 13.sp, color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.6f), textAlign = TextAlign.Center)
+                    }
+                }
+                Spacer(Modifier.height(if (isTablet) 48.dp else 40.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun QuickActionCard(
+private fun TermsQuickActionCard(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
+    isTablet: Boolean,
     onClick: () -> Unit
 ) {
     ElevatedCard(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 2.dp)
+        shape = RoundedCornerShape(if (isTablet) 20.dp else 16.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isTablet) 3.dp else 2.dp)
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
+            modifier = Modifier.fillMaxWidth().padding(if (isTablet) 20.dp else 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp),
-                tint = MaterialTheme.colorScheme.primary
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = label,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
+            Icon(icon, contentDescription = null, modifier = Modifier.size(if (isTablet) 40.dp else 32.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(if (isTablet) 12.dp else 8.dp))
+            Text(text = label, fontSize = if (isTablet) 16.sp else 14.sp, fontWeight = FontWeight.Medium, textAlign = TextAlign.Center)
         }
     }
 }
 
 @Composable
-private fun ExpandableSection(
-    index: Int,
-    icon: ImageVector,
+private fun TermsInfoCard(
     title: String,
-    expanded: Boolean,
-    onToggle: () -> Unit,
+    icon: ImageVector,
+    isTablet: Boolean,
+    bodySize: androidx.compose.ui.unit.TextUnit,
     content: @Composable ColumnScope.() -> Unit
 ) {
     ElevatedCard(
-        onClick = onToggle,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        elevation = CardDefaults.elevatedCardElevation(
-            defaultElevation = if (expanded) 4.dp else 2.dp
-        )
+        shape = RoundedCornerShape(if (isTablet) 20.dp else 16.dp),
+        elevation = CardDefaults.elevatedCardElevation(defaultElevation = if (isTablet) 3.dp else 2.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp)
+                .padding(if (isTablet) 24.dp else 20.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -653,38 +599,86 @@ private fun ExpandableSection(
                     icon,
                     contentDescription = null,
                     modifier = Modifier
-                        .size(24.dp)
+                        .size(if (isTablet) 28.dp else 24.dp)
                         .clip(CircleShape)
                         .background(MaterialTheme.colorScheme.primaryContainer)
-                        .padding(4.dp),
+                        .padding(if (isTablet) 6.dp else 4.dp),
                     tint = MaterialTheme.colorScheme.primary
                 )
-
-                Spacer(modifier = Modifier.width(12.dp))
-
+                Spacer(modifier = Modifier.width(if (isTablet) 16.dp else 12.dp))
                 Text(
                     text = title,
-                    fontSize = 16.sp,
+                    fontSize = if (isTablet) 19.sp else 16.sp,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.weight(1f),
                     color = MaterialTheme.colorScheme.onSurface
                 )
+            }
+            Spacer(modifier = Modifier.height(if (isTablet) 20.dp else 16.dp))
+            content()
+        }
+    }
+}
 
+@Composable
+private fun TermsExpandableSection(
+    index: Int,
+    icon: ImageVector,
+    title: String,
+    expanded: Boolean,
+    isTablet: Boolean,
+    bodySize: androidx.compose.ui.unit.TextUnit,
+    onToggle: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    ElevatedCard(
+        onClick = onToggle,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(if (isTablet) 20.dp else 16.dp),
+        elevation = CardDefaults.elevatedCardElevation(
+            defaultElevation = if (expanded) { if (isTablet) 5.dp else 4.dp } else { if (isTablet) 3.dp else 2.dp }
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(if (isTablet) 24.dp else 20.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(if (isTablet) 28.dp else 24.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer)
+                        .padding(if (isTablet) 6.dp else 4.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(modifier = Modifier.width(if (isTablet) 16.dp else 12.dp))
+                Text(
+                    text = title,
+                    fontSize = if (isTablet) 19.sp else 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
                 Icon(
                     if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     contentDescription = if (expanded) "Collapse" else "Expand",
+                    modifier = Modifier.size(if (isTablet) 28.dp else 24.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
             AnimatedVisibility(
                 visible = expanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
+                enter = expandVertically(tween(300, easing = FastOutSlowInEasing)) + fadeIn(tween(300)),
+                exit = shrinkVertically(tween(300, easing = FastOutSlowInEasing)) + fadeOut(tween(300))
             ) {
-                Column(
-                    modifier = Modifier.padding(top = 16.dp)
-                ) {
+                Column(Modifier.padding(top = if (isTablet) 20.dp else 16.dp)) {
                     content()
                 }
             }
@@ -693,29 +687,10 @@ private fun ExpandableSection(
 }
 
 @Composable
-private fun BulletPoint(text: String) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(6.dp)
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primary)
-                .align(Alignment.Top)
-                .offset(y = 8.dp)
-        )
-
-        Spacer(modifier = Modifier.width(12.dp))
-
-        Text(
-            text = text,
-            fontSize = 15.sp,
-            lineHeight = 22.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f)
-        )
+private fun TermsBulletPoint(text: String, bodySize: androidx.compose.ui.unit.TextUnit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+        Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary).align(Alignment.Top).offset(y = 9.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(text = text, fontSize = bodySize, lineHeight = (bodySize.value * 1.5).sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
     }
 }

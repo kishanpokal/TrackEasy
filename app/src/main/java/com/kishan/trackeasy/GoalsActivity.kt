@@ -7,7 +7,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -22,13 +23,13 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,7 +43,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.foundation.layout.imePadding
 import androidx.core.graphics.toColorInt
 import com.google.firebase.auth.FirebaseAuth
@@ -89,6 +89,13 @@ data class Goal(
     val createdAt: Long = System.currentTimeMillis(),
     val achievedAt: Long? = null
 )
+
+// Goal Status Enum
+enum class GoalStatus {
+    ACTIVE,    // On track - not complete and not overdue
+    OVERDUE,   // Past deadline but not complete
+    COMPLETE   // Target amount reached
+}
 
 /* ---------------- ACTIVITY ---------------- */
 class GoalsActivity : ComponentActivity() {
@@ -259,7 +266,7 @@ class GoalReminderWorker(appContext: Context, params: WorkerParameters) :
 }
 
 /* ---------------- UTILITY FUNCTIONS ---------------- */
-private fun formatCurrency(amount: Double, currency: String): String {
+private fun formatCurrency2(amount: Double, currency: String): String {
     return if (amount % 1.0 < 0.001) {
         String.format(Locale.getDefault(), "%s%,.0f", currency, amount)
     } else {
@@ -267,7 +274,33 @@ private fun formatCurrency(amount: Double, currency: String): String {
     }
 }
 
-/* ---------------- GOAL SCREEN - MAIN UI WITH RESPONSIVE LAYOUT ---------------- */
+// Helper function to determine goal status - FIX FOR UI BUG
+private fun getGoalStatus(goal: Goal): GoalStatus {
+    val progress = if (goal.targetAmount > 0) {
+        goal.currentAmount / goal.targetAmount
+    } else 0.0
+
+    // First check if complete (this takes priority over date)
+    if (progress >= 1.0) {
+        return GoalStatus.COMPLETE
+    }
+
+    // Then check if overdue
+    val isOverdue = goal.targetDate > 0 && goal.targetDate < System.currentTimeMillis()
+    if (isOverdue) {
+        return GoalStatus.OVERDUE
+    }
+
+    // Otherwise it's active
+    return GoalStatus.ACTIVE
+}
+
+// Helper function to categorize goals
+private fun categorizeGoals(goals: List<Goal>): Map<GoalStatus, List<Goal>> {
+    return goals.groupBy { getGoalStatus(it) }
+}
+
+/* ---------------- GOAL SCREEN - MAIN UI WITH SECTIONS ---------------- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GoalScreen(
@@ -295,7 +328,12 @@ fun GoalScreen(
 
     val goalsRef = db.collection("users").document(uid).collection("goals")
     val contributionsRef = db.collection("users").document(uid).collection("contributions")
-    var latestContributionForGoal by remember { mutableStateOf(mapOf<String, Long>()) }
+
+    // Categorized goals
+    val categorizedGoals = remember(goals) { categorizeGoals(goals) }
+    val activeGoals = categorizedGoals[GoalStatus.ACTIVE] ?: emptyList()
+    val overdueGoals = categorizedGoals[GoalStatus.OVERDUE] ?: emptyList()
+    val completedGoals = categorizedGoals[GoalStatus.COMPLETE] ?: emptyList()
 
     // Firebase listeners
     LaunchedEffect(uid) {
@@ -330,36 +368,27 @@ fun GoalScreen(
             .whereEqualTo("ownerId", uid)
             .addSnapshotListener { snap, _ ->
                 val sumMap = mutableMapOf<String, Double>()
-                val latestMap = mutableMapOf<String, Long>()
 
                 snap?.documents?.forEach { doc ->
                     val goalId = doc.getString("goalId") ?: return@forEach
                     val amt = doc.getDouble("amount") ?: 0.0
-                    val date = doc.getLong("date")
-                        ?: (doc.get("createdAt") as? Long ?: System.currentTimeMillis())
-
                     sumMap[goalId] = (sumMap[goalId] ?: 0.0) + amt
-                    latestMap[goalId] = maxOf(latestMap[goalId] ?: 0L, date)
                 }
 
                 goals = goals.map { it.copy(currentAmount = sumMap[it.id] ?: 0.0) }
                 totalSaved = goals.sumOf { it.currentAmount }
-                latestContributionForGoal = latestMap.toMap()
             }
     }
 
     Scaffold(
         topBar = {
-            /* ---------------- ENHANCED TOP APP BAR ---------------- */
             CenterAlignedTopAppBar(
                 title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            "Goal Tracker",
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.titleLarge
-                        )
-                    }
+                    Text(
+                        "Goal Tracker",
+                        fontWeight = FontWeight.Bold,
+                        style = MaterialTheme.typography.titleLarge
+                    )
                 },
                 navigationIcon = {
                     IconButton(
@@ -468,513 +497,134 @@ fun GoalScreen(
                         .padding(horizontal = 16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    /* ---------------- ENHANCED OVERALL PROGRESS CARD ---------------- */
+                    /* ---------------- OVERALL PROGRESS CARD ---------------- */
                     item {
                         Spacer(modifier = Modifier.height(8.dp))
-                        val progress = if (totalTarget > 0) {
-                            (totalSaved / totalTarget).coerceAtMost(1.0)
-                        } else 0.0
-
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .shadow(
-                                    elevation = 12.dp,
-                                    shape = RoundedCornerShape(24.dp),
-                                    spotColor = walletColor.copy(alpha = 0.3f)
-                                ),
-                            shape = RoundedCornerShape(24.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surface
-                            )
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(
-                                        brush = Brush.verticalGradient(
-                                            colors = listOf(
-                                                walletColor.copy(alpha = 0.15f),
-                                                walletColor.copy(alpha = 0.08f),
-                                                walletColor.copy(alpha = 0.03f)
-                                            )
-                                        )
-                                    )
-                            ) {
-                                // Decorative circles
-                                Canvas(modifier = Modifier.matchParentSize()) {
-                                    drawCircle(
-                                        color = walletColor.copy(alpha = 0.08f),
-                                        radius = size.width * 0.35f,
-                                        center = Offset(size.width * 1.15f, -size.height * 0.2f)
-                                    )
-                                    drawCircle(
-                                        color = walletColor.copy(alpha = 0.06f),
-                                        radius = size.width * 0.25f,
-                                        center = Offset(-size.width * 0.1f, size.height * 0.9f)
-                                    )
-                                }
-
-                                Column(modifier = Modifier.padding(24.dp)) {
-                                    // Header
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Top
-                                    ) {
-                                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                            ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(40.dp)
-                                                        .background(
-                                                            walletColor.copy(alpha = 0.15f),
-                                                            CircleShape
-                                                        ),
-                                                    contentAlignment = Alignment.Center
-                                                ) {
-                                                    Icon(
-                                                        Icons.Filled.TrendingUp,
-                                                        contentDescription = null,
-                                                        tint = walletColor,
-                                                        modifier = Modifier.size(22.dp)
-                                                    )
-                                                }
-
-                                                Column {
-                                                    Text(
-                                                        "Overall Progress",
-                                                        fontWeight = FontWeight.ExtraBold,
-                                                        fontSize = 20.sp,
-                                                        color = MaterialTheme.colorScheme.onSurface
-                                                    )
-                                                    Text(
-                                                        "${goals.size} active ${if (goals.size == 1) "goal" else "goals"}",
-                                                        fontSize = 13.sp,
-                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                    )
-                                                }
-                                            }
-                                        }
-
-                                        IconButton(
-                                            onClick = { showOverallDialog = true },
-                                            modifier = Modifier
-                                                .size(40.dp)
-                                                .background(
-                                                    walletColor.copy(alpha = 0.12f),
-                                                    CircleShape
-                                                )
-                                        ) {
-                                            Icon(
-                                                Icons.Filled.Visibility,
-                                                contentDescription = "View Details",
-                                                tint = walletColor,
-                                                modifier = Modifier.size(20.dp)
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(24.dp))
-
-                                    // Amount Display - Responsive sizing
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Bottom
-                                    ) {
-                                        Column(
-                                            modifier = Modifier.weight(1f, fill = false),
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                "Total Saved",
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            Text(
-                                                formatCurrency(totalSaved, currency),
-                                                fontSize = 28.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                color = walletColor,
-                                                letterSpacing = (-1).sp,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-
-                                        Spacer(modifier = Modifier.width(8.dp))
-
-                                        Column(
-                                            horizontalAlignment = Alignment.End,
-                                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Text(
-                                                "Target",
-                                                fontSize = 12.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                            Text(
-                                                formatCurrency(totalTarget, currency),
-                                                fontSize = 16.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                        }
-                                    }
-
-                                    Spacer(modifier = Modifier.height(20.dp))
-
-                                    // Progress Section
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(16.dp))
-                                            .background(
-                                                MaterialTheme.colorScheme.surface.copy(alpha = 0.6f)
-                                            )
-                                            .padding(16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Text(
-                                                "Progress",
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.SemiBold,
-                                                color = MaterialTheme.colorScheme.onSurface
-                                            )
-                                            Text(
-                                                "${(progress * 100).toInt()}%",
-                                                style = MaterialTheme.typography.titleMedium,
-                                                fontWeight = FontWeight.Bold,
-                                                color = when {
-                                                    progress >= 1.0 -> Color(0xFF4CAF50)
-                                                    progress >= 0.7 -> Color(0xFFFFA726)
-                                                    else -> walletColor
-                                                }
-                                            )
-                                        }
-
-                                        // Enhanced Progress Bar
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .height(12.dp)
-                                                .clip(RoundedCornerShape(50))
-                                                .background(MaterialTheme.colorScheme.surfaceVariant)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxWidth(progress.toFloat().coerceIn(0f, 1f))
-                                                    .fillMaxHeight()
-                                                    .clip(RoundedCornerShape(50))
-                                                    .background(
-                                                        brush = Brush.horizontalGradient(
-                                                            colors = when {
-                                                                progress >= 1.0 -> listOf(
-                                                                    Color(0xFF4CAF50),
-                                                                    Color(0xFF66BB6A)
-                                                                )
-                                                                progress >= 0.7 -> listOf(
-                                                                    Color(0xFFFFA726),
-                                                                    Color(0xFFFFB74D)
-                                                                )
-                                                                else -> listOf(
-                                                                    walletColor,
-                                                                    walletColor.copy(alpha = 0.8f)
-                                                                )
-                                                            }
-                                                        )
-                                                    )
-                                            )
-                                        }
-
-                                        // Stats Row - Responsive layout
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                            Column(modifier = Modifier.weight(1f)) {
-                                                Text(
-                                                    "Remaining",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Text(
-                                                    formatCurrency(
-                                                        (totalTarget - totalSaved).coerceAtLeast(0.0),
-                                                        currency
-                                                    ),
-                                                    style = MaterialTheme.typography.bodyLarge,
-                                                    fontWeight = FontWeight.Bold,
-                                                    color = if (totalTarget - totalSaved > 0)
-                                                        MaterialTheme.colorScheme.error
-                                                    else
-                                                        Color(0xFF4CAF50),
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                            }
-
-                                            Spacer(modifier = Modifier.width(8.dp))
-
-                                            Column(
-                                                modifier = Modifier.weight(1f),
-                                                horizontalAlignment = Alignment.End
-                                            ) {
-                                                Text(
-                                                    "Achievement",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                                )
-                                                Row(
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                ) {
-                                                    if (progress >= 1.0) {
-                                                        Icon(
-                                                            Icons.Filled.CheckCircle,
-                                                            contentDescription = null,
-                                                            tint = Color(0xFF4CAF50),
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                    Text(
-                                                        if (progress >= 1.0) "Complete!" else "In Progress",
-                                                        style = MaterialTheme.typography.bodyLarge,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color = if (progress >= 1.0)
-                                                            Color(0xFF4CAF50)
-                                                        else
-                                                            walletColor
-                                                    )
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        OverallProgressCard(
+                            totalSaved = totalSaved,
+                            totalTarget = totalTarget,
+                            goalsCount = goals.size,
+                            currency = currency,
+                            walletColor = walletColor,
+                            onViewDetails = { showOverallDialog = true }
+                        )
                     }
-                    /* ---------------- GOALS HEADER CARD ---------------- */
+
+                    /* ---------------- ADD GOAL BUTTON CARD ---------------- */
                     item {
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        Card(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Row(
-                                    modifier = Modifier.weight(1f, fill = false),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                ) {
-                                    // Icon
-                                    Box(
-                                        modifier = Modifier
-                                            .size(48.dp)
-                                            .background(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        walletColor.copy(alpha = 0.2f),
-                                                        walletColor.copy(alpha = 0.1f)
-                                                    )
-                                                ),
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Flag,
-                                            contentDescription = null,
-                                            tint = walletColor,
-                                            modifier = Modifier.size(24.dp)
-                                        )
-                                    }
-
-                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                        Text(
-                                            "My Goals",
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 18.sp,
-                                            color = MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(6.dp)
-                                                    .background(
-                                                        if (goals.isEmpty())
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        else
-                                                            walletColor,
-                                                        CircleShape
-                                                    )
-                                            )
-                                            Text(
-                                                "${goals.size} ${if (goals.size == 1) "goal" else "goals"} in progress",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                fontWeight = FontWeight.Medium
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Spacer(modifier = Modifier.width(8.dp))
-
-                                // Add Goal Button - Responsive
-                                Button(
-                                    onClick = { editGoal = Goal(category = "Vacation") },
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = walletColor
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                                    modifier = Modifier.wrapContentWidth()
-                                ) {
-                                    Icon(
-                                        Icons.Filled.Add,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        "Add Goal",
-                                        fontWeight = FontWeight.SemiBold,
-                                        fontSize = 14.sp
-                                    )
-                                }
-                            }
-                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        AddGoalButtonCard(
+                            goalsCount = goals.size,
+                            walletColor = walletColor,
+                            onAddGoal = { editGoal = Goal(category = "Vacation") }
+                        )
                     }
 
-                    /* ---------------- EMPTY STATE OR GOALS LIST ---------------- */
+                    /* ---------------- EMPTY STATE ---------------- */
                     if (goals.isEmpty()) {
                         item {
-                            Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(vertical = 32.dp),
-                                shape = RoundedCornerShape(24.dp),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
-                                )
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp, vertical = 40.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                    // Animated Icon
-                                    Box(
-                                        modifier = Modifier
-                                            .size(96.dp)
-                                            .background(
-                                                brush = Brush.radialGradient(
-                                                    colors = listOf(
-                                                        walletColor.copy(alpha = 0.15f),
-                                                        walletColor.copy(alpha = 0.05f),
-                                                        Color.Transparent
-                                                    )
-                                                ),
-                                                shape = CircleShape
-                                            ),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Flag,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(48.dp),
-                                            tint = walletColor
-                                        )
-                                    }
-
-                                    Text(
-                                        "No Goals Yet",
-                                        style = MaterialTheme.typography.headlineSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = MaterialTheme.colorScheme.onSurface
-                                    )
-
-                                    Text(
-                                        "Start your savings journey by creating your first financial goal",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                        lineHeight = 20.sp
-                                    )
-
-                                    Spacer(modifier = Modifier.height(8.dp))
-
-                                    Button(
-                                        onClick = { editGoal = Goal(category = "Vacation") },
-                                        modifier = Modifier
-                                            .fillMaxWidth(0.8f)
-                                            .height(48.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = walletColor
-                                        )
-                                    ) {
-                                        Icon(
-                                            Icons.Filled.Add,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Text(
-                                            "Create Your First Goal",
-                                            fontSize = 15.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                    }
-                                }
-                            }
+                            EmptyGoalsState(
+                                walletColor = walletColor,
+                                onCreateGoal = { editGoal = Goal(category = "Vacation") }
+                            )
                         }
                     } else {
-                        items(goals) { goal ->
-                            val prog = if (goal.targetAmount > 0) {
-                                (goal.currentAmount / goal.targetAmount).coerceAtMost(1.0)
-                            } else 0.0
+                        /* ---------------- ACTIVE GOALS SECTION ---------------- */
+                        if (activeGoals.isNotEmpty()) {
+                            item {
+                                GoalSectionHeader(
+                                    title = "Active Goals",
+                                    count = activeGoals.size,
+                                    icon = Icons.Filled.TrendingUp,
+                                    color = Color(0xFF4CAF50)
+                                )
+                            }
 
-                            EnhancedGoalCard(
-                                goal = goal,
-                                progress = prog,
-                                currency = currency,
-                                walletColor = walletColor,
-                                onClick = { editGoal = goal },
-                                onDelete = { goalToDelete = goal },
-                                onAddContribution = {
-                                    selectedGoalForContribution = goal
-                                    showAddContribution = true
-                                }
-                            )
+                            items(activeGoals) { goal ->
+                                val progress = if (goal.targetAmount > 0) {
+                                    (goal.currentAmount / goal.targetAmount).coerceAtMost(1.0)
+                                } else 0.0
+
+                                EnhancedGoalCard(
+                                    goal = goal,
+                                    progress = progress,
+                                    currency = currency,
+                                    walletColor = walletColor,
+                                    status = GoalStatus.ACTIVE,
+                                    onClick = { editGoal = goal },
+                                    onDelete = { goalToDelete = goal },
+                                    onAddContribution = {
+                                        selectedGoalForContribution = goal
+                                        showAddContribution = true
+                                    }
+                                )
+                            }
+                        }
+
+                        /* ---------------- OVERDUE GOALS SECTION ---------------- */
+                        if (overdueGoals.isNotEmpty()) {
+                            item {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                GoalSectionHeader(
+                                    title = "Overdue Goals",
+                                    count = overdueGoals.size,
+                                    icon = Icons.Filled.Warning,
+                                    color = Color(0xFFFF9800)
+                                )
+                            }
+
+                            items(overdueGoals) { goal ->
+                                val progress = if (goal.targetAmount > 0) {
+                                    (goal.currentAmount / goal.targetAmount).coerceAtMost(1.0)
+                                } else 0.0
+
+                                EnhancedGoalCard(
+                                    goal = goal,
+                                    progress = progress,
+                                    currency = currency,
+                                    walletColor = walletColor,
+                                    status = GoalStatus.OVERDUE,
+                                    onClick = { editGoal = goal },
+                                    onDelete = { goalToDelete = goal },
+                                    onAddContribution = {
+                                        selectedGoalForContribution = goal
+                                        showAddContribution = true
+                                    }
+                                )
+                            }
+                        }
+
+                        /* ---------------- COMPLETED GOALS SECTION ---------------- */
+                        if (completedGoals.isNotEmpty()) {
+                            item {
+                                Spacer(modifier = Modifier.height(8.dp))
+                                GoalSectionHeader(
+                                    title = "Completed Goals",
+                                    count = completedGoals.size,
+                                    icon = Icons.Filled.CheckCircle,
+                                    color = Color(0xFF4CAF50)
+                                )
+                            }
+
+                            items(completedGoals) { goal ->
+                                val progress = if (goal.targetAmount > 0) {
+                                    (goal.currentAmount / goal.targetAmount).coerceAtMost(1.0)
+                                } else 0.0
+
+                                EnhancedGoalCard(
+                                    goal = goal,
+                                    progress = progress,
+                                    currency = currency,
+                                    walletColor = walletColor,
+                                    status = GoalStatus.COMPLETE,
+                                    onClick = { editGoal = goal },
+                                    onDelete = { goalToDelete = goal },
+                                    onAddContribution = {
+                                        selectedGoalForContribution = goal
+                                        showAddContribution = true
+                                    }
+                                )
+                            }
                         }
                     }
 
@@ -985,216 +635,637 @@ fun GoalScreen(
     }
 
     /* ---------------- DIALOGS ---------------- */
-
-    // Delete Goal Dialog
-    goalToDelete?.let { goal ->
-        AlertDialog(
-            onDismissRequest = { goalToDelete = null },
-            title = { Text("Delete Goal") },
-            text = { Text("Delete '${goal.name}' permanently?") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            try {
-                                val docSnap = goalsRef.document(goal.id).get().await()
-                                val owner = docSnap.getString("ownerId")
-                                if (owner == uid) {
-                                    goalsRef.document(goal.id).delete().await()
-                                    contributionsRef
-                                        .whereEqualTo("goalId", goal.id)
-                                        .whereEqualTo("ownerId", uid)
-                                        .get()
-                                        .await()
-                                        .documents
-                                        .forEach { it.reference.delete() }
-
-                                    WorkManager.getInstance(context)
-                                        .cancelAllWorkByTag("goal_${goal.id}")
-
-                                    Toast.makeText(context, "Goal deleted", Toast.LENGTH_SHORT).show()
-                                } else {
-                                    Toast.makeText(context, "Not authorized", Toast.LENGTH_SHORT).show()
-                                }
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                            }
-                        }
-                        goalToDelete = null
+    HandleDialogs(
+        editGoal = editGoal,
+        goalToDelete = goalToDelete,
+        showOverallDialog = showOverallDialog,
+        showAddContribution = showAddContribution,
+        selectedGoalForContribution = selectedGoalForContribution,
+        showCategoryPicker = showCategoryPicker,
+        currency = currency,
+        walletColor = walletColor,
+        totalSaved = totalSaved,
+        totalTarget = totalTarget,
+        onEditGoalDismiss = { editGoal = null; showCategoryPicker = false },
+        onGoalToDeleteDismiss = { goalToDelete = null },
+        onOverallDialogDismiss = { showOverallDialog = false },
+        onAddContributionDismiss = { showAddContribution = false; selectedGoalForContribution = null },
+        onCategoryPickerDismiss = { showCategoryPicker = false },
+        onCategoryClick = { showCategoryPicker = true },
+        onCategorySelected = { cat -> editGoal = editGoal?.copy(category = cat); showCategoryPicker = false },
+        onSaveGoal = { updated ->
+            scope.launch {
+                try {
+                    val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                    if (currentUid == null) {
+                        Toast.makeText(context, "Not signed in", Toast.LENGTH_SHORT).show()
+                        return@launch
                     }
-                ) {
-                    Text("Delete", color = MaterialTheme.colorScheme.error)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { goalToDelete = null }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
 
-    // Overall Progress Dialog
-    if (showOverallDialog) {
-        EditOverallGoalDialog(totalSaved, totalTarget, currency, walletColor) {
-            showOverallDialog = false
-        }
-    }
+                    val data = hashMapOf(
+                        "name" to updated.name,
+                        "category" to updated.category,
+                        "targetAmount" to updated.targetAmount,
+                        "targetDate" to updated.targetDate,
+                        "priority" to updated.priority,
+                        "ownerId" to currentUid,
+                        "createdAt" to (if (updated.id.isEmpty()) System.currentTimeMillis() else updated.createdAt)
+                    )
 
-    // Edit/Create Goal Dialog
-    editGoal?.let { goal ->
-        EnhancedEditGoalDialog(
-            initial = goal,
-            currency = currency,
-            walletColor = walletColor,
-            onDismiss = {
-                editGoal = null
-                showCategoryPicker = false
-            },
-            onSave = { updated ->
-                scope.launch {
-                    try {
-                        val currentUid = FirebaseAuth.getInstance().currentUser?.uid
-                        if (currentUid == null) {
-                            Toast.makeText(context, "Not signed in", Toast.LENGTH_SHORT).show()
-                            return@launch
-                        }
-
-                        val data = hashMapOf(
-                            "name" to updated.name,
-                            "category" to updated.category,
-                            "targetAmount" to updated.targetAmount,
-                            "targetDate" to updated.targetDate,
-                            "priority" to updated.priority,
-                            "ownerId" to currentUid,
-                            "createdAt" to (if (updated.id.isEmpty())
-                                System.currentTimeMillis()
-                            else
-                                updated.createdAt)
-                        )
-
-                        val goalsCollection = db.collection("users")
-                            .document(currentUid)
-                            .collection("goals")
-
-                        val ref = if (updated.id.isEmpty()) {
-                            goalsCollection.document()
-                        } else {
-                            goalsCollection.document(updated.id)
-                        }
-
-                        ref.set(data).await()
-
-                        // Add initial contribution if creating new goal
-                        if (updated.id.isEmpty() && updated.currentAmount > 0) {
-                            val contributionData = hashMapOf(
-                                "goalId" to ref.id,
-                                "amount" to updated.currentAmount,
-                                "date" to System.currentTimeMillis(),
-                                "note" to "Initial savings",
-                                "ownerId" to currentUid
-                            )
-
-                            db.collection("users")
-                                .document(currentUid)
-                                .collection("contributions")
-                                .add(contributionData)
-                                .await()
-                        }
-
-                        // Schedule deadline reminders
-                        scheduleGoalDeadlineReminders(
-                            context.applicationContext,
-                            ref.id,
-                            updated.name,
-                            updated.targetDate
-                        )
-
-                        Toast.makeText(context, "Goal saved!", Toast.LENGTH_SHORT).show()
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
+                    val ref = if (updated.id.isEmpty()) {
+                        goalsRef.document()
+                    } else {
+                        goalsRef.document(updated.id)
                     }
-                }
-                editGoal = null
-                showCategoryPicker = false
-            },
-            onCategoryClick = { showCategoryPicker = true },
-            showCategoryPicker = showCategoryPicker,
-            onCategorySelected = { selectedCat ->
-                editGoal = editGoal?.copy(category = selectedCat)
-                showCategoryPicker = false
-            },
-            onCategoryDismiss = { showCategoryPicker = false }
-        )
-    }
 
-    // Add Contribution Dialog
-    if (showAddContribution && selectedGoalForContribution != null) {
-        AddContributionDialog(
-            goal = selectedGoalForContribution!!,
-            currency = currency,
-            onDismiss = {
-                showAddContribution = false
-                selectedGoalForContribution = null
-            },
-            onSave = { amount ->
-                scope.launch {
-                    try {
-                        val currentUid = FirebaseAuth.getInstance().currentUser?.uid
-                        if (currentUid == null) {
-                            Toast.makeText(context, "Not signed in", Toast.LENGTH_SHORT).show()
-                            showAddContribution = false
-                            selectedGoalForContribution = null
-                            return@launch
-                        }
+                    ref.set(data).await()
 
-                        // Verify goal exists
-                        val goalDoc = db.collection("users")
-                            .document(currentUid)
-                            .collection("goals")
-                            .document(selectedGoalForContribution!!.id)
-                            .get()
-                            .await()
-
-                        if (!goalDoc.exists() || goalDoc.getString("ownerId") != currentUid) {
-                            Toast.makeText(context, "Goal not found or access denied", Toast.LENGTH_SHORT).show()
-                            showAddContribution = false
-                            selectedGoalForContribution = null
-                            return@launch
-                        }
-
-                        // Add contribution
+                    if (updated.id.isEmpty() && updated.currentAmount > 0) {
                         val contributionData = hashMapOf(
-                            "goalId" to selectedGoalForContribution!!.id,
-                            "amount" to amount,
+                            "goalId" to ref.id,
+                            "amount" to updated.currentAmount,
                             "date" to System.currentTimeMillis(),
-                            "note" to "Added manually",
+                            "note" to "Initial savings",
                             "ownerId" to currentUid
                         )
-
-                        db.collection("users")
-                            .document(currentUid)
-                            .collection("contributions")
-                            .add(contributionData)
-                            .await()
-
-                        Toast.makeText(
-                            context,
-                            "$currency${String.format("%.2f", amount)} added!",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    } catch (e: Exception) {
-                        Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                        contributionsRef.add(contributionData).await()
                     }
-                    showAddContribution = false
-                    selectedGoalForContribution = null
+
+                    scheduleGoalDeadlineReminders(context.applicationContext, ref.id, updated.name, updated.targetDate)
+                    Toast.makeText(context, "Goal saved!", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
                 }
             }
-        )
+            editGoal = null
+            showCategoryPicker = false
+        },
+        onDeleteGoal = { goal ->
+            scope.launch {
+                try {
+                    val docSnap = goalsRef.document(goal.id).get().await()
+                    val owner = docSnap.getString("ownerId")
+                    if (owner == uid) {
+                        goalsRef.document(goal.id).delete().await()
+                        contributionsRef.whereEqualTo("goalId", goal.id).whereEqualTo("ownerId", uid)
+                            .get().await().documents.forEach { it.reference.delete() }
+                        WorkManager.getInstance(context).cancelAllWorkByTag("goal_${goal.id}")
+                        Toast.makeText(context, "Goal deleted", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(context, "Not authorized", Toast.LENGTH_SHORT).show()
+                    }
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+            }
+            goalToDelete = null
+        },
+        onSaveContribution = { amount ->
+            scope.launch {
+                try {
+                    val currentUid = FirebaseAuth.getInstance().currentUser?.uid
+                    if (currentUid == null) {
+                        Toast.makeText(context, "Not signed in", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+
+                    val goalDoc = goalsRef.document(selectedGoalForContribution!!.id).get().await()
+                    if (!goalDoc.exists() || goalDoc.getString("ownerId") != currentUid) {
+                        Toast.makeText(context, "Goal not found", Toast.LENGTH_SHORT).show()
+                        return@launch
+                    }
+
+                    val contributionData = hashMapOf(
+                        "goalId" to selectedGoalForContribution!!.id,
+                        "amount" to amount,
+                        "date" to System.currentTimeMillis(),
+                        "note" to "Added manually",
+                        "ownerId" to currentUid
+                    )
+                    contributionsRef.add(contributionData).await()
+                    Toast.makeText(context, "$currency${String.format("%.2f", amount)} added!", Toast.LENGTH_SHORT).show()
+                } catch (e: Exception) {
+                    Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                }
+                showAddContribution = false
+                selectedGoalForContribution = null
+            }
+        }
+    )
+}
+
+/* ---------------- UI COMPONENTS ---------------- */
+
+@Composable
+fun OverallProgressCard(
+    totalSaved: Double,
+    totalTarget: Double,
+    goalsCount: Int,
+    currency: String,
+    walletColor: Color,
+    onViewDetails: () -> Unit
+) {
+    val progress = if (totalTarget > 0) (totalSaved / totalTarget).coerceAtMost(1.0) else 0.0
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = 8.dp,
+                shape = RoundedCornerShape(24.dp),
+                spotColor = walletColor.copy(alpha = 0.3f)
+            ),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            walletColor.copy(alpha = 0.12f),
+                            walletColor.copy(alpha = 0.06f),
+                            walletColor.copy(alpha = 0.02f)
+                        )
+                    )
+                )
+        ) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawCircle(
+                    color = walletColor.copy(alpha = 0.06f),
+                    radius = size.width * 0.3f,
+                    center = Offset(size.width * 1.1f, -size.height * 0.15f)
+                )
+                drawCircle(
+                    color = walletColor.copy(alpha = 0.04f),
+                    radius = size.width * 0.2f,
+                    center = Offset(-size.width * 0.05f, size.height * 0.85f)
+                )
+            }
+
+            Column(modifier = Modifier.padding(20.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(44.dp)
+                                .background(walletColor.copy(alpha = 0.15f), CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Filled.TrendingUp,
+                                contentDescription = null,
+                                tint = walletColor,
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+
+                        Column {
+                            Text(
+                                "Overall Progress",
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 19.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            Text(
+                                "$goalsCount ${if (goalsCount == 1) "goal" else "goals"}",
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onViewDetails,
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(walletColor.copy(alpha = 0.12f), CircleShape)
+                    ) {
+                        Icon(
+                            Icons.Filled.Visibility,
+                            contentDescription = "View Details",
+                            tint = walletColor,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    Column(modifier = Modifier.weight(1f, fill = false)) {
+                        Text(
+                            "Total Saved",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            formatCurrency2(totalSaved, currency),
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = walletColor,
+                            letterSpacing = (-0.5).sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.width(12.dp))
+
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text(
+                            "Target",
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            formatCurrency2(totalTarget, currency),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                        .padding(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            "Progress",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "${(progress * 100).toInt()}%",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                progress >= 1.0 -> Color(0xFF4CAF50)
+                                progress >= 0.7 -> Color(0xFFFFA726)
+                                else -> walletColor
+                            }
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(progress.toFloat().coerceIn(0f, 1f))
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    brush = Brush.horizontalGradient(
+                                        colors = when {
+                                            progress >= 1.0 -> listOf(Color(0xFF4CAF50), Color(0xFF66BB6A))
+                                            progress >= 0.7 -> listOf(Color(0xFFFFA726), Color(0xFFFFB74D))
+                                            else -> listOf(walletColor, walletColor.copy(alpha = 0.8f))
+                                        }
+                                    )
+                                )
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "Remaining",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                formatCurrency2((totalTarget - totalSaved).coerceAtLeast(0.0), currency),
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = if (totalTarget - totalSaved > 0)
+                                    MaterialTheme.colorScheme.error
+                                else
+                                    Color(0xFF4CAF50),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "Status",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (progress >= 1.0) {
+                                    Icon(
+                                        Icons.Filled.CheckCircle,
+                                        contentDescription = null,
+                                        tint = Color(0xFF4CAF50),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
+                                Text(
+                                    if (progress >= 1.0) "Complete" else "In Progress",
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (progress >= 1.0) Color(0xFF4CAF50) else walletColor
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
-/* ---------------- ENHANCED GOAL CARD - RESPONSIVE DESIGN ---------------- */
+@Composable
+fun AddGoalButtonCard(
+    goalsCount: Int,
+    walletColor: Color,
+    onAddGoal: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                modifier = Modifier.weight(1f, fill = false),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .background(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    walletColor.copy(alpha = 0.2f),
+                                    walletColor.copy(alpha = 0.1f)
+                                )
+                            ),
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Flag,
+                        contentDescription = null,
+                        tint = walletColor,
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
+
+                Column {
+                    Text(
+                        "My Goals",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 17.sp,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(6.dp)
+                                .background(
+                                    if (goalsCount == 0) MaterialTheme.colorScheme.onSurfaceVariant else walletColor,
+                                    CircleShape
+                                )
+                        )
+                        Text(
+                            "$goalsCount ${if (goalsCount == 1) "goal" else "goals"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            Button(
+                onClick = onAddGoal,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = walletColor),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
+            ) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Add Goal", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+@Composable
+fun GoalSectionHeader(
+    title: String,
+    count: Int,
+    icon: ImageVector,
+    color: Color
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = color.copy(alpha = 0.08f)
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .background(color.copy(alpha = 0.15f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = color,
+                    modifier = Modifier.size(22.dp)
+                )
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    title,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 16.sp,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Text(
+                    "$count ${if (count == 1) "goal" else "goals"}",
+                    fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            Surface(
+                shape = CircleShape,
+                color = color.copy(alpha = 0.15f),
+                modifier = Modifier.size(32.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        "$count",
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 14.sp,
+                        color = color
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EmptyGoalsState(
+    walletColor: Color,
+    onCreateGoal: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 32.dp),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(32.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(100.dp)
+                    .background(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                walletColor.copy(alpha = 0.15f),
+                                walletColor.copy(alpha = 0.05f),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    Icons.Filled.Flag,
+                    contentDescription = null,
+                    modifier = Modifier.size(50.dp),
+                    tint = walletColor
+                )
+            }
+
+            Text(
+                "No Goals Yet",
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Text(
+                "Start your savings journey by creating your first financial goal",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                lineHeight = 20.sp
+            )
+
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Button(
+                onClick = onCreateGoal,
+                modifier = Modifier
+                    .fillMaxWidth(0.75f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = walletColor)
+            ) {
+                Icon(
+                    Icons.Filled.Add,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    "Create Your First Goal",
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+    }
+}
+
+/* ---------------- ENHANCED GOAL CARD WITH STATUS ---------------- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnhancedGoalCard(
@@ -1202,6 +1273,7 @@ fun EnhancedGoalCard(
     progress: Double,
     currency: String,
     walletColor: Color,
+    status: GoalStatus,
     onClick: () -> Unit,
     onDelete: () -> Unit,
     onAddContribution: () -> Unit
@@ -1214,8 +1286,13 @@ fun EnhancedGoalCard(
     val today = Calendar.getInstance()
     val daysLeft = if (goal.targetDate > 0) {
         ((cal.timeInMillis - today.timeInMillis) / (24 * 60 * 60 * 1000)).toInt()
-    } else {
-        Int.MAX_VALUE
+    } else Int.MAX_VALUE
+
+    // Status badge color and text - FIXED BUG
+    val (statusColor, statusText, statusIcon) = when (status) {
+        GoalStatus.COMPLETE -> Triple(Color(0xFF4CAF50), "Completed", Icons.Filled.CheckCircle)
+        GoalStatus.OVERDUE -> Triple(Color(0xFFFF5252), "Overdue", Icons.Filled.Warning)
+        GoalStatus.ACTIVE -> Triple(category.color, "On Track", Icons.Filled.TrendingUp)
     }
 
     Card(
@@ -1223,17 +1300,16 @@ fun EnhancedGoalCard(
             .fillMaxWidth()
             .animateContentSize()
             .shadow(
-                elevation = 4.dp,
+                elevation = 3.dp,
                 shape = RoundedCornerShape(20.dp),
                 spotColor = category.color.copy(alpha = 0.2f)
             ),
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            // Header Section with gradient
+        Column {
+            // Header Section
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1251,11 +1327,10 @@ fun EnhancedGoalCard(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Category Icon
                     Box(
                         modifier = Modifier
                             .size(56.dp)
-                            .shadow(4.dp, CircleShape)
+                            .shadow(3.dp, CircleShape)
                             .background(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
@@ -1271,13 +1346,12 @@ fun EnhancedGoalCard(
                             imageVector = category.icon,
                             contentDescription = null,
                             tint = category.color,
-                            modifier = Modifier.size(30.dp)
+                            modifier = Modifier.size(28.dp)
                         )
                     }
 
-                    Spacer(modifier = Modifier.width(16.dp))
+                    Spacer(modifier = Modifier.width(14.dp))
 
-                    // Goal Info - Responsive
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = goal.name,
@@ -1288,19 +1362,20 @@ fun EnhancedGoalCard(
                             overflow = TextOverflow.Ellipsis
                         )
 
+                        Spacer(modifier = Modifier.height(4.dp))
+
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Text(
                                 text = goal.category,
-                                fontSize = 13.sp,
+                                fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
 
-                            // Priority Badge
                             Surface(
                                 shape = RoundedCornerShape(6.dp),
                                 color = when (goal.priority) {
@@ -1324,7 +1399,6 @@ fun EnhancedGoalCard(
                         }
                     }
 
-                    // Menu Button
                     Box {
                         IconButton(
                             onClick = { showMenu = true },
@@ -1344,50 +1418,34 @@ fun EnhancedGoalCard(
                             DropdownMenuItem(
                                 text = { Text("Edit Goal") },
                                 onClick = { showMenu = false; onClick() },
-                                leadingIcon = { Icon(Icons.Filled.Edit, contentDescription = null) }
+                                leadingIcon = { Icon(Icons.Filled.Edit, null) }
                             )
                             DropdownMenuItem(
                                 text = { Text("Add Money") },
                                 onClick = { showMenu = false; onAddContribution() },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Filled.Add,
-                                        contentDescription = null,
-                                        tint = Color(0xFF4CAF50)
-                                    )
-                                }
+                                leadingIcon = { Icon(Icons.Filled.Add, null, tint = Color(0xFF4CAF50)) }
                             )
                             DropdownMenuItem(
                                 text = { Text("Delete", color = MaterialTheme.colorScheme.error) },
                                 onClick = { showMenu = false; onDelete() },
-                                leadingIcon = {
-                                    Icon(
-                                        Icons.Filled.Delete,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
+                                leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) }
                             )
                         }
                     }
                 }
             }
 
-            /* ---------------- GOAL CARD PROGRESS SECTION (Continuation from Part 3) ---------------- */
-
-            // Progress Section with modern design - Responsive
+            // Progress Section
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Amount Cards Row - Responsive
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Saved Amount Card
                     Card(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
@@ -1404,8 +1462,8 @@ fun EnhancedGoalCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.AccountBalanceWallet,
-                                    contentDescription = null,
+                                    Icons.Filled.AccountBalanceWallet,
+                                    null,
                                     tint = category.color,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -1417,8 +1475,8 @@ fun EnhancedGoalCard(
                                 )
                             }
                             Text(
-                                formatCurrency(goal.currentAmount, currency),
-                                fontSize = 16.sp,
+                                formatCurrency2(goal.currentAmount, currency),
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = category.color,
                                 maxLines = 1,
@@ -1427,7 +1485,6 @@ fun EnhancedGoalCard(
                         }
                     }
 
-                    // Target Amount Card
                     Card(
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
@@ -1444,8 +1501,8 @@ fun EnhancedGoalCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Flag,
-                                    contentDescription = null,
+                                    Icons.Filled.Flag,
+                                    null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.size(14.dp)
                                 )
@@ -1457,8 +1514,8 @@ fun EnhancedGoalCard(
                                 )
                             }
                             Text(
-                                formatCurrency(goal.targetAmount, currency),
-                                fontSize = 16.sp,
+                                formatCurrency2(goal.targetAmount, currency),
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 maxLines = 1,
@@ -1468,7 +1525,6 @@ fun EnhancedGoalCard(
                     }
                 }
 
-                // Enhanced Progress Bar
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -1479,23 +1535,13 @@ fun EnhancedGoalCard(
                             "${(progress * 100).toInt()}% Complete",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = when {
-                                progress >= 1.0 -> Color(0xFF4CAF50)
-                                progress >= 0.7 -> Color(0xFFFFA726)
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            color = if (progress >= 1.0) Color(0xFF4CAF50) else MaterialTheme.colorScheme.onSurfaceVariant
                         )
 
-                        // Days Left Badge - Responsive
+                        // Status Badge - FIXED: Shows correct status
                         Surface(
                             shape = RoundedCornerShape(8.dp),
-                            color = if (daysLeft > 7) {
-                                category.color.copy(alpha = 0.12f)
-                            } else if (daysLeft > 0) {
-                                Color(0xFFFFA726).copy(alpha = 0.15f)
-                            } else {
-                                Color(0xFFFF5252).copy(alpha = 0.15f)
-                            }
+                            color = statusColor.copy(alpha = 0.15f)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
@@ -1503,34 +1549,21 @@ fun EnhancedGoalCard(
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Schedule,
-                                    contentDescription = null,
-                                    tint = if (daysLeft > 7) {
-                                        category.color
-                                    } else if (daysLeft > 0) {
-                                        Color(0xFFFFA726)
-                                    } else {
-                                        Color(0xFFFF5252)
-                                    },
+                                    statusIcon,
+                                    null,
+                                    tint = statusColor,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    if (daysLeft > 0) "$daysLeft days left" else "Overdue",
+                                    statusText,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = if (daysLeft > 7) {
-                                        category.color
-                                    } else if (daysLeft > 0) {
-                                        Color(0xFFFFA726)
-                                    } else {
-                                        Color(0xFFFF5252)
-                                    }
+                                    color = statusColor
                                 )
                             }
                         }
                     }
 
-                    // Progress bar
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1545,19 +1578,10 @@ fun EnhancedGoalCard(
                                 .clip(RoundedCornerShape(50))
                                 .background(
                                     brush = Brush.horizontalGradient(
-                                        colors = when {
-                                            progress >= 1.0 -> listOf(
-                                                Color(0xFF4CAF50),
-                                                Color(0xFF66BB6A)
-                                            )
-                                            progress >= 0.7 -> listOf(
-                                                category.color,
-                                                category.color.copy(alpha = 0.8f)
-                                            )
-                                            else -> listOf(
-                                                category.color.copy(alpha = 0.7f),
-                                                category.color.copy(alpha = 0.5f)
-                                            )
+                                        colors = when (status) {
+                                            GoalStatus.COMPLETE -> listOf(Color(0xFF4CAF50), Color(0xFF66BB6A))
+                                            GoalStatus.OVERDUE -> listOf(Color(0xFFFF5252), Color(0xFFFF6B6B))
+                                            GoalStatus.ACTIVE -> listOf(category.color, category.color.copy(alpha = 0.8f))
                                         }
                                     )
                                 )
@@ -1565,40 +1589,134 @@ fun EnhancedGoalCard(
                     }
                 }
 
-                // Remaining Amount
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        "Remaining",
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        formatCurrency(
-                            (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0),
-                            currency
-                        ),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (progress >= 1.0) {
-                            Color(0xFF4CAF50)
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        },
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column {
+                        Text(
+                            "Remaining",
+                            fontSize = 11.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            formatCurrency2((goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0), currency),
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (progress >= 1.0) Color(0xFF4CAF50) else MaterialTheme.colorScheme.error,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    if (status != GoalStatus.COMPLETE && daysLeft != Int.MAX_VALUE) {
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                "Days Left",
+                                fontSize = 11.sp,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(
+                                if (daysLeft > 0) "$daysLeft days" else "Expired",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    daysLeft > 7 -> Color(0xFF4CAF50)
+                                    daysLeft > 0 -> Color(0xFFFFA726)
+                                    else -> Color(0xFFFF5252)
+                                }
+                            )
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/* ---------------- DIALOG COMPONENTS - ALL RESPONSIVE ---------------- */
+/* ---------------- DIALOG HANDLER ---------------- */
+@Composable
+fun HandleDialogs(
+    editGoal: Goal?,
+    goalToDelete: Goal?,
+    showOverallDialog: Boolean,
+    showAddContribution: Boolean,
+    selectedGoalForContribution: Goal?,
+    showCategoryPicker: Boolean,
+    currency: String,
+    walletColor: Color,
+    totalSaved: Double,
+    totalTarget: Double,
+    onEditGoalDismiss: () -> Unit,
+    onGoalToDeleteDismiss: () -> Unit,
+    onOverallDialogDismiss: () -> Unit,
+    onAddContributionDismiss: () -> Unit,
+    onCategoryPickerDismiss: () -> Unit,
+    onCategoryClick: () -> Unit,
+    onCategorySelected: (String) -> Unit,
+    onSaveGoal: (Goal) -> Unit,
+    onDeleteGoal: (Goal) -> Unit,
+    onSaveContribution: (Double) -> Unit
+) {
+    goalToDelete?.let { goal ->
+        AlertDialog(
+            onDismissRequest = onGoalToDeleteDismiss,
+            icon = {
+                Icon(
+                    Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(32.dp)
+                )
+            },
+            title = { Text("Delete Goal", fontWeight = FontWeight.Bold) },
+            text = { Text("Are you sure you want to delete '${goal.name}'? This action cannot be undone.") },
+            confirmButton = {
+                Button(
+                    onClick = { onDeleteGoal(goal) },
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                ) {
+                    Text("Delete")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = onGoalToDeleteDismiss) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 
+    if (showOverallDialog) {
+        EditOverallGoalDialog(totalSaved, totalTarget, currency, walletColor, onOverallDialogDismiss)
+    }
+
+    editGoal?.let { goal ->
+        EnhancedEditGoalDialog(
+            initial = goal,
+            currency = currency,
+            walletColor = walletColor,
+            onDismiss = onEditGoalDismiss,
+            onSave = onSaveGoal,
+            onCategoryClick = onCategoryClick,
+            showCategoryPicker = showCategoryPicker,
+            onCategorySelected = onCategorySelected,
+            onCategoryDismiss = onCategoryPickerDismiss
+        )
+    }
+
+    if (showAddContribution && selectedGoalForContribution != null) {
+        AddContributionDialog(
+            goal = selectedGoalForContribution,
+            currency = currency,
+            onDismiss = onAddContributionDismiss,
+            onSave = onSaveContribution
+        )
+    }
+}
+
+/* ---------------- IMPROVED DIALOGS ---------------- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnhancedEditGoalDialog(
@@ -1624,23 +1742,18 @@ fun EnhancedEditGoalDialog(
     }
     var targetDate by remember(initial.id) {
         mutableStateOf(
-            if (initial.targetDate > System.currentTimeMillis())
-                initial.targetDate
-            else
-                System.currentTimeMillis() + 30L * 24L * 60L * 60L * 1000L
+            if (initial.targetDate > System.currentTimeMillis()) initial.targetDate
+            else System.currentTimeMillis() + 30L * 24L * 60L * 60L * 1000L
         )
     }
     var priority by remember(initial.id) { mutableStateOf(initial.priority) }
 
-    val nameRequester = remember { FocusRequester() }
-    val targetRequester = remember { FocusRequester() }
-    val currentRequester = remember { FocusRequester() }
     val dateFormat = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
     val calendar = Calendar.getInstance().apply { timeInMillis = targetDate }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             modifier = Modifier.fillMaxWidth(0.95f)
         ) {
@@ -1648,36 +1761,61 @@ fun EnhancedEditGoalDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(24.dp)
-                    .imePadding(),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .imePadding()
             ) {
-                Text(
-                    if (initial.id.isEmpty()) "Create Goal" else "Edit Goal",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
+                // Header with icon
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(walletColor.copy(alpha = 0.12f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            if (initial.id.isEmpty()) Icons.Filled.Add else Icons.Filled.Edit,
+                            contentDescription = null,
+                            tint = walletColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Column {
+                        Text(
+                            if (initial.id.isEmpty()) "Create Goal" else "Edit Goal",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "Set your savings target",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+
                 Spacer(Modifier.height(20.dp))
 
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(50) },
                     label = { Text("Goal Name") },
+                    placeholder = { Text("e.g., Dream Vacation") },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(onNext = { targetRequester.requestFocus() }),
                     isError = name.isBlank(),
-                    supportingText = if (name.isBlank()) {
-                        { Text("Goal name is required") }
-                    } else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(nameRequester),
-                    shape = RoundedCornerShape(12.dp),
+                    supportingText = if (name.isBlank()) {{ Text("Goal name is required") }} else null,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = walletColor,
                         focusedLabelColor = walletColor
                     )
                 )
+
                 Spacer(Modifier.height(12.dp))
 
                 OutlinedTextField(
@@ -1686,52 +1824,49 @@ fun EnhancedEditGoalDialog(
                     label = { Text("Target Amount") },
                     prefix = { Text(currency) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(onNext = { currentRequester.requestFocus() }),
                     singleLine = true,
                     isError = targetAmount.isNotBlank() && (targetAmount.toDoubleOrNull()?.let { it <= 0 } ?: true),
                     supportingText = if (targetAmount.isNotBlank() && (targetAmount.toDoubleOrNull()?.let { it <= 0 } == true)) {
                         { Text("Enter valid amount > 0") }
                     } else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(targetRequester),
-                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = walletColor,
                         focusedLabelColor = walletColor
                     )
                 )
+
                 Spacer(Modifier.height(12.dp))
 
-                OutlinedTextField(
-                    value = currentAmount,
-                    onValueChange = { if (it.matches(Regex("""^\d*\.?\d{0,2}$"""))) currentAmount = it },
-                    label = { Text("Current Saved (optional)") },
-                    prefix = { Text(currency) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(onNext = { focusManager.clearFocus() }),
-                    singleLine = true,
-                    isError = currentAmount.isNotBlank() && currentAmount.toDoubleOrNull()?.let {
-                        it > (targetAmount.toDoubleOrNull() ?: 0.0)
-                    } ?: false,
-                    supportingText = if (currentAmount.isNotBlank() && currentAmount.toDoubleOrNull()?.let {
+                if (initial.id.isEmpty()) {
+                    OutlinedTextField(
+                        value = currentAmount,
+                        onValueChange = { if (it.matches(Regex("""^\d*\.?\d{0,2}$"""))) currentAmount = it },
+                        label = { Text("Current Saved (Optional)") },
+                        prefix = { Text(currency) },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                        singleLine = true,
+                        isError = currentAmount.isNotBlank() && currentAmount.toDoubleOrNull()?.let {
                             it > (targetAmount.toDoubleOrNull() ?: 0.0)
-                        } == true) {
-                        { Text("Cannot exceed target amount") }
-                    } else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .focusRequester(currentRequester),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = walletColor,
-                        focusedLabelColor = walletColor
+                        } ?: false,
+                        supportingText = if (currentAmount.isNotBlank() && currentAmount.toDoubleOrNull()?.let {
+                                it > (targetAmount.toDoubleOrNull() ?: 0.0)
+                            } == true) {
+                            { Text("Cannot exceed target") }
+                        } else null,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = walletColor,
+                            focusedLabelColor = walletColor
+                        )
                     )
-                )
-                Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(12.dp))
+                }
 
                 OutlinedTextField(
-                    value = if (targetDate > 0) dateFormat.format(Date(targetDate)) else "Select future date",
+                    value = dateFormat.format(Date(targetDate)),
                     onValueChange = {},
                     readOnly = true,
                     label = { Text("Target Date") },
@@ -1744,7 +1879,7 @@ fun EnhancedEditGoalDialog(
                                     if (calendar.timeInMillis > System.currentTimeMillis()) {
                                         targetDate = calendar.timeInMillis
                                     } else {
-                                        Toast.makeText(context, "Please select a future date", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Select future date", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 calendar.get(Calendar.YEAR),
@@ -1757,17 +1892,14 @@ fun EnhancedEditGoalDialog(
                             Icon(Icons.Filled.DateRange, "Date")
                         }
                     },
-                    isError = targetDate <= System.currentTimeMillis(),
-                    supportingText = if (targetDate <= System.currentTimeMillis()) {
-                        { Text("Must be a future date") }
-                    } else null,
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = walletColor,
                         focusedLabelColor = walletColor
                     )
                 )
+
                 Spacer(Modifier.height(12.dp))
 
                 val selectedCat = goalCategories.find { it.name == initial.category } ?: goalCategories[0]
@@ -1775,30 +1907,30 @@ fun EnhancedEditGoalDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { onCategoryClick() },
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = selectedCat.color.copy(alpha = 0.08f)
+                    )
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp),
+                            .padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(44.dp)
                                     .background(selectedCat.color.copy(alpha = 0.15f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    selectedCat.icon,
-                                    contentDescription = null,
-                                    tint = selectedCat.color,
-                                    modifier = Modifier.size(24.dp)
-                                )
+                                Icon(selectedCat.icon, null, tint = selectedCat.color, modifier = Modifier.size(22.dp))
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
                                     "Category",
@@ -1808,17 +1940,14 @@ fun EnhancedEditGoalDialog(
                                 Text(
                                     selectedCat.name,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    fontWeight = FontWeight.Medium
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
-                        Icon(
-                            Icons.Filled.ChevronRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
+
                 Spacer(Modifier.height(12.dp))
 
                 var expandedPriority by remember { mutableStateOf(false) }
@@ -1831,13 +1960,11 @@ fun EnhancedEditGoalDialog(
                         onValueChange = { },
                         readOnly = true,
                         label = { Text("Priority") },
-                        trailingIcon = {
-                            ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedPriority)
-                        },
+                        trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedPriority) },
                         modifier = Modifier
                             .menuAnchor()
                             .fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(14.dp),
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = walletColor,
                             focusedLabelColor = walletColor
@@ -1847,17 +1974,15 @@ fun EnhancedEditGoalDialog(
                         expanded = expandedPriority,
                         onDismissRequest = { expandedPriority = false }
                     ) {
-                        listOf("Low", "Medium", "High").forEach { selectionOption ->
+                        listOf("Low", "Medium", "High").forEach { option ->
                             DropdownMenuItem(
-                                text = { Text(selectionOption) },
-                                onClick = {
-                                    priority = selectionOption
-                                    expandedPriority = false
-                                }
+                                text = { Text(option) },
+                                onClick = { priority = option; expandedPriority = false }
                             )
                         }
                     }
                 }
+
                 Spacer(Modifier.height(24.dp))
 
                 Row(
@@ -1878,30 +2003,22 @@ fun EnhancedEditGoalDialog(
                             if (name.isBlank()) {
                                 Toast.makeText(context, "Enter goal name", Toast.LENGTH_SHORT).show()
                             } else if (target <= 0) {
-                                Toast.makeText(context, "Enter valid target amount", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Enter valid target", Toast.LENGTH_SHORT).show()
                             } else if (current > target) {
-                                Toast.makeText(context, "Current saved cannot exceed target", Toast.LENGTH_SHORT).show()
-                            } else if (targetDate <= System.currentTimeMillis()) {
-                                Toast.makeText(context, "Select a future date", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Current cannot exceed target", Toast.LENGTH_SHORT).show()
                             } else {
-                                onSave(
-                                    initial.copy(
-                                        name = name,
-                                        category = initial.category,
-                                        targetAmount = target,
-                                        currentAmount = current,
-                                        targetDate = targetDate,
-                                        priority = priority
-                                    )
-                                )
+                                onSave(initial.copy(
+                                    name = name,
+                                    targetAmount = target,
+                                    currentAmount = current,
+                                    targetDate = targetDate,
+                                    priority = priority
+                                ))
                             }
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        enabled = name.isNotBlank() &&
-                                targetAmount.toDoubleOrNull()?.let { it > 0 } == true &&
-                                targetDate > System.currentTimeMillis() &&
-                                (currentAmount.toDoubleOrNull() ?: 0.0) <= (targetAmount.toDoubleOrNull() ?: 0.0),
+                        enabled = name.isNotBlank() && targetAmount.toDoubleOrNull()?.let { it > 0 } == true,
                         colors = ButtonDefaults.buttonColors(containerColor = walletColor)
                     ) {
                         Text("Save")
@@ -1912,12 +2029,7 @@ fun EnhancedEditGoalDialog(
     }
 
     if (showCategoryPicker) {
-        CategoryPickerDialog(
-            selectedCategory = initial.category,
-            walletColor = walletColor,
-            onCategorySelected = onCategorySelected,
-            onDismiss = onCategoryDismiss
-        )
+        CategoryPickerDialog(initial.category, walletColor, onCategorySelected, onCategoryDismiss)
     }
 }
 
@@ -1929,7 +2041,6 @@ fun AddContributionDialog(
     onSave: (Double) -> Unit
 ) {
     val context = LocalContext.current
-    val focusManager = LocalFocusManager.current
     var amount by remember { mutableStateOf("") }
 
     Dialog(onDismissRequest = onDismiss) {
@@ -1939,24 +2050,54 @@ fun AddContributionDialog(
             modifier = Modifier.fillMaxWidth(0.9f)
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
-                Text(
-                    "Add Money to ${goal.name}",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Spacer(modifier = Modifier.height(16.dp))
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(Color(0xFF4CAF50).copy(alpha = 0.12f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Add,
+                            contentDescription = null,
+                            tint = Color(0xFF4CAF50),
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "Add Money",
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            goal.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 OutlinedTextField(
                     value = amount,
                     onValueChange = { if (it.matches(Regex("""^\d{0,8}(\.\d{0,2})?$"""))) amount = it },
                     label = { Text("Amount") },
+                    placeholder = { Text("0.00") },
                     prefix = { Text(currency) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done
+                    ),
                     keyboardActions = KeyboardActions(
                         onDone = {
-                            focusManager.clearFocus()
                             val amt = amount.toDoubleOrNull() ?: 0.0
                             if (amt > 0) onSave(amt)
                         }
@@ -1965,12 +2106,13 @@ fun AddContributionDialog(
                         .fillMaxWidth()
                         .imePadding(),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     isError = amount.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) <= 0,
                     supportingText = if (amount.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) <= 0) {
                         { Text("Amount must be greater than 0") }
                     } else null
                 )
+
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Row(
@@ -1990,18 +2132,15 @@ fun AddContributionDialog(
                             if (amt > 0) {
                                 onSave(amt)
                             } else {
-                                Toast.makeText(context, "Enter valid amount > 0", Toast.LENGTH_SHORT).show()
+                                Toast.makeText(context, "Enter valid amount", Toast.LENGTH_SHORT).show()
                             }
                         },
                         modifier = Modifier.weight(1f),
                         shape = RoundedCornerShape(12.dp),
-                        enabled = amount.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0
+                        enabled = amount.isNotBlank() && (amount.toDoubleOrNull() ?: 0.0) > 0,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50))
                     ) {
-                        Text(
-                            if (amount.isNotBlank()) "Add $currency$amount" else "Add",
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                        Text(if (amount.isNotBlank()) "Add $currency$amount" else "Add")
                     }
                 }
             }
@@ -2022,25 +2161,42 @@ fun CategoryPickerDialog(
             shape = RoundedCornerShape(28.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
-            Column(
-                modifier = Modifier.padding(24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    "Choose Category",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold
-                )
-                Spacer(modifier = Modifier.height(24.dp))
+            Column(modifier = Modifier.padding(24.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .background(walletColor.copy(alpha = 0.12f), CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Filled.Category,
+                            contentDescription = null,
+                            tint = walletColor,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+
+                    Text(
+                        "Choose Category",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 LazyColumn(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.heightIn(max = 400.dp)
                 ) {
                     items(goalCategories.chunked(3)) { row ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             row.forEach { category ->
                                 val isSelected = category.name == selectedCategory
@@ -2048,15 +2204,15 @@ fun CategoryPickerDialog(
                                     modifier = Modifier
                                         .weight(1f)
                                         .clickable { onCategorySelected(category.name) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    shape = RoundedCornerShape(14.dp),
                                     colors = CardDefaults.cardColors(
                                         containerColor = if (isSelected)
-                                            category.color.copy(alpha = 0.1f)
+                                            category.color.copy(alpha = 0.12f)
                                         else
-                                            MaterialTheme.colorScheme.surface
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                                     ),
                                     elevation = CardDefaults.cardElevation(
-                                        defaultElevation = if (isSelected) 4.dp else 1.dp
+                                        defaultElevation = if (isSelected) 4.dp else 0.dp
                                     )
                                 ) {
                                     Column(
@@ -2065,35 +2221,31 @@ fun CategoryPickerDialog(
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(56.dp)
+                                                .size(52.dp)
                                                 .background(
-                                                    category.color.copy(
-                                                        alpha = if (isSelected) 0.2f else 0.12f
-                                                    ),
+                                                    category.color.copy(alpha = if (isSelected) 0.2f else 0.12f),
                                                     CircleShape
                                                 )
-                                                .then(if (isSelected) Modifier.scale(1.1f) else Modifier),
+                                                .then(if (isSelected) Modifier.scale(1.08f) else Modifier),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             Icon(
                                                 category.icon,
                                                 contentDescription = null,
                                                 tint = category.color,
-                                                modifier = Modifier.size(28.dp)
+                                                modifier = Modifier.size(26.dp)
                                             )
                                         }
-                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Spacer(modifier = Modifier.height(6.dp))
                                         Text(
                                             category.name,
                                             textAlign = TextAlign.Center,
                                             style = MaterialTheme.typography.bodySmall,
                                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (isSelected)
-                                                category.color
-                                            else
-                                                MaterialTheme.colorScheme.onSurface,
+                                            color = if (isSelected) category.color else MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontSize = 11.sp
                                         )
                                     }
                                 }
@@ -2106,9 +2258,11 @@ fun CategoryPickerDialog(
                 }
 
                 Spacer(modifier = Modifier.height(16.dp))
+
                 TextButton(
                     onClick = onDismiss,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Text("Close")
                 }
@@ -2137,15 +2291,20 @@ fun EditOverallGoalDialog(
                 modifier = Modifier.padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                Icon(
-                    Icons.Filled.Flag,
-                    contentDescription = null,
+                Box(
                     modifier = Modifier
-                        .size(48.dp)
-                        .background(walletColor.copy(alpha = 0.1f), CircleShape)
-                        .padding(10.dp),
-                    tint = walletColor
-                )
+                        .size(64.dp)
+                        .background(walletColor.copy(alpha = 0.12f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        Icons.Filled.Flag,
+                        contentDescription = null,
+                        tint = walletColor,
+                        modifier = Modifier.size(32.dp)
+                    )
+                }
+
                 Spacer(modifier = Modifier.height(16.dp))
 
                 Text(
@@ -2154,11 +2313,12 @@ fun EditOverallGoalDialog(
                     fontWeight = FontWeight.Bold
                 )
                 Text(
-                    "Your savings across all goals",
+                    "Your total savings across all goals",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center
                 )
+
                 Spacer(modifier = Modifier.height(24.dp))
 
                 Column(
@@ -2166,22 +2326,19 @@ fun EditOverallGoalDialog(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
-                        formatCurrency(currentSaved, currency),
+                        formatCurrency2(currentSaved, currency),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Bold,
-                        color = walletColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = walletColor
                     )
                     Text(
-                        "/ ${formatCurrency(totalTarget, currency)}",
+                        "/ ${formatCurrency2(totalTarget, currency)}",
                         style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Spacer(modifier = Modifier.height(16.dp))
+
+                Spacer(modifier = Modifier.height(20.dp))
 
                 LinearProgressIndicator(
                     progress = progress.toFloat(),
@@ -2196,17 +2353,24 @@ fun EditOverallGoalDialog(
                     },
                     trackColor = MaterialTheme.colorScheme.surfaceVariant
                 )
-                Spacer(modifier = Modifier.height(16.dp))
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
                     "${(progress * 100).toInt()}% complete",
                     style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     color = walletColor
                 )
+
                 Spacer(modifier = Modifier.height(24.dp))
 
-                TextButton(onClick = onDismiss) {
+                Button(
+                    onClick = onDismiss,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = walletColor)
+                ) {
                     Text("Close")
                 }
             }
