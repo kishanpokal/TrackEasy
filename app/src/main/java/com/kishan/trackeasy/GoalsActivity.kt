@@ -227,7 +227,6 @@ fun GoalScreen(currency: String, walletColor: Color, themeViewModel: ThemeViewMo
                 // update latestContributionForGoal to drive inactivity detection
                 latestContributionForGoal = latestMap.toMap()
                 // After contributions update, run notification checks for each goal
-                runGoalNotificationChecks(context.applicationContext, goals, latestMap)
             }
     }
     Scaffold(
@@ -476,15 +475,6 @@ fun GoalScreen(currency: String, walletColor: Color, themeViewModel: ThemeViewMo
                                 .await()
 
                             // --- NEW: show immediate notification for initial contribution ---
-                            try {
-                                NotificationCenter.show(
-                                    context = context.applicationContext,
-                                    title = "Saved to '${updated.name}'",
-                                    message = "₹${String.format("%.2f", updated.currentAmount)} added to your goal '${updated.name}'. Good start!",
-                                    channelId = NotificationCenter.CHANNEL_GENERAL,
-                                    priority = NotificationCompat.PRIORITY_DEFAULT
-                                )
-                            } catch (_: Exception) { /* ignore if notifications fail */ }
                         }
                         // Schedule deadline reminders for this goal (7d, 3d, 1d, 0d)
                         scheduleGoalDeadlineReminders(context.applicationContext, ref.id, updated.name, updated.targetDate)
@@ -556,15 +546,6 @@ fun GoalScreen(currency: String, walletColor: Color, themeViewModel: ThemeViewMo
                             .await()
 
                         // --- NEW: show immediate notification for contribution added ---
-                        try {
-                            NotificationCenter.show(
-                                context = context.applicationContext,
-                                title = "Added ₹${String.format("%.2f", amount)} to '${selectedGoalForContribution!!.name}'",
-                                message = "Nice! Your contribution has been recorded.",
-                                channelId = NotificationCenter.CHANNEL_GENERAL,
-                                priority = NotificationCompat.PRIORITY_DEFAULT
-                            )
-                        } catch (_: Exception) { /* ignore if notifications fail */ }
 
                         Toast.makeText(context, "$currency${String.format("%.2f", amount)} added!", Toast.LENGTH_SHORT).show()
                     } catch (e: Exception) {
@@ -616,95 +597,7 @@ private fun scheduleGoalDeadlineReminders(context: Context, goalId: String, goal
  * - inactivity -> if no contribution > thresholdDays -> notify once until user acts
  * - shortfall -> simple projection to warn if current pace likely misses target
  */
-private fun runGoalNotificationChecks(appContext: Context, goals: List<Goal>, latestContributionMap: Map<String, Long>) {
-    val prefs = appContext.getSharedPreferences("goal_notifications", Context.MODE_PRIVATE)
-    val now = System.currentTimeMillis()
-    val msPerDay = 24 * 60 * 60 * 1000L
-    goals.forEach { goal ->
-        if (goal.targetAmount <= 0.0) return@forEach
-        // 1) Milestones
-        val percent = (goal.currentAmount / goal.targetAmount) * 100.0
-        val thresholds = listOf(25, 50, 75, 100)
-        val milestoneKey = "goal_milestone_${goal.id}"
-        val lastMilestoneNotified = prefs.getInt(milestoneKey, 0)
-        val crossed = thresholds.filter { percent >= it }.maxOrNull() ?: 0
-        if (crossed > lastMilestoneNotified) {
-            NotificationCenter.show(
-                context = appContext,
-                title = "Goal milestone: ${goal.name}",
-                message = when (crossed) {
-                    100 -> "Congratulations! '${goal.name}' is fully funded 🎉"
-                    else -> "Nice! '${goal.name}' is ${crossed}% funded. Keep the momentum!"
-                },
-                channelId = NotificationCenter.CHANNEL_GENERAL,
-                priority = NotificationCompat.PRIORITY_DEFAULT
-            )
-            prefs.edit().putInt(milestoneKey, crossed).apply()
-        }
-        // Reset milestone flag if user withdraws below milestone (small hysteresis)
-        if (percent < lastMilestoneNotified - 1) {
-            prefs.edit().putInt(milestoneKey, 0).apply()
-        }
-        // 2) Inactivity detection
-        val lastContrib = latestContributionMap[goal.id] ?: 0L
-        val inactivityDaysThreshold = 14
-        val inactivityKey = "goal_inactive_${goal.id}"
-        val lastInactivityNotified = prefs.getLong(inactivityKey, 0L)
-        if (lastContrib == 0L) {
-            val ageDays = ((now - goal.createdAt) / msPerDay).toInt()
-            if (ageDays >= inactivityDaysThreshold && now - lastInactivityNotified > msPerDay * 7) {
-                NotificationCenter.show(
-                    context = appContext,
-                    title = "Haven't added to '${goal.name}'?",
-                    message = "You created '${goal.name}' but haven't saved anything yet. Want to add now or set a recurring save?",
-                    channelId = NotificationCenter.CHANNEL_GENERAL,
-                    priority = NotificationCompat.PRIORITY_DEFAULT
-                )
-                prefs.edit().putLong(inactivityKey, now).apply()
-            }
-        } else {
-            val daysSince = ((now - lastContrib) / msPerDay).toInt()
-            if (daysSince >= inactivityDaysThreshold && now - lastInactivityNotified > msPerDay * 7) {
-                NotificationCenter.show(
-                    context = appContext,
-                    title = "It's been $daysSince days for '${goal.name}'",
-                    message = "No contributions to '${goal.name}' in a while — consider adding or enabling recurring saves.",
-                    channelId = NotificationCenter.CHANNEL_GENERAL,
-                    priority = NotificationCompat.PRIORITY_DEFAULT
-                )
-                prefs.edit().putLong(inactivityKey, now).apply()
-            }
-        }
-        // 3) Shortfall / projection alert (simple)
-        val daysLeft = if (goal.targetDate > now) maxOf(1L, (goal.targetDate - now) / msPerDay) else 0L
-        val remaining = (goal.targetAmount - goal.currentAmount).coerceAtLeast(0.0)
-        if (daysLeft > 0 && remaining > 0.0) {
-            val avgPerDay = if (goal.currentAmount > 0) {
-                val sinceDays = maxOf(1L, (now - goal.createdAt) / msPerDay)
-                goal.currentAmount / sinceDays.toDouble()
-            } else 0.0
-            val requiredPerDay = remaining / daysLeft.toDouble()
-            val shortfallKey = "goal_shortfall_${goal.id}"
-            val lastShortfallNotified = prefs.getLong(shortfallKey, 0L)
-            // If average pace * 1.15 < required pace, warn (small buffer)
-            if (avgPerDay * 1.15 < requiredPerDay && now - lastShortfallNotified > msPerDay * 3) {
-                val requiredMonthly = (requiredPerDay * 30).toLong()
-                NotificationCenter.show(
-                    context = appContext,
-                    title = "You're behind on '${goal.name}'",
-                    message = "At current pace you may miss the target. Consider increasing savings by ~₹$requiredMonthly / month.",
-                    channelId = NotificationCenter.CHANNEL_GENERAL,
-                    priority = NotificationCompat.PRIORITY_DEFAULT
-                )
-                prefs.edit().putLong(shortfallKey, now).apply()
-            }
-            // Reset shortfall flag if pace improved significantly
-            if (avgPerDay * 1.1 >= requiredPerDay) {
-                prefs.edit().putLong(shortfallKey, 0L).apply()
-            }
-        }
-    }
-}
+
 
 /* ---------------- Small Worker that actually sends goal reminders ----------------
    This Worker is used to schedule the deadline reminders created above.

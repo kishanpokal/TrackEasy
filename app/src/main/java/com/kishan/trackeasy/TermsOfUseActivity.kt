@@ -498,7 +498,7 @@ fun TermsOfUseScreen() {
                 }
             ) {
                 Text(
-                    text = "These Terms are governed by the laws of the United States (or replace with your jurisdiction). Any disputes will be resolved in the courts of the applicable jurisdiction unless otherwise agreed.",
+                    text = "These Terms are governed by the laws of the India. Any disputes will be resolved in the courts of the applicable jurisdiction unless otherwise agreed.",
                     fontSize = 15.sp,
                     lineHeight = 22.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant

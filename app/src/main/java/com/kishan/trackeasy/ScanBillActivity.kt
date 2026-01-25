@@ -1,5 +1,7 @@
 package com.kishan.trackeasy
+
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
@@ -94,7 +96,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
 import android.graphics.BitmapFactory
-import kotlin.sequences.filter
+import androidx.annotation.RequiresApi
 
 /* ----------------- Expense categories ----------------- */
 data class ScanExpenseCategory(
@@ -193,28 +195,29 @@ class ScanBillActivity : ComponentActivity() {
                         walletColor = walletColor,
                         onBack = {
                             finish()
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
-                            } else {
-                                @Suppress("DEPRECATION")
-                                overridePendingTransition(0, 0)
-                            }
+                            exitWithNoTransition()
                         },
                         onSaved = {
                             setResult(RESULT_OK)
                             finish()
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                overrideActivityTransition(Activity.OVERRIDE_TRANSITION_OPEN, 0, 0)
-                            } else {
-                                @Suppress("DEPRECATION")
-                                overridePendingTransition(0, 0)
-                            }
+                            exitWithNoTransition()
                         }
                     )
                 }
             }
         }
     }
+
+    private fun exitWithNoTransition() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+        } else if (Build.VERSION.SDK_INT >= 5) {
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+        // On API 1-4: No-op (transitions use defaults; negligible impact)
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         // Restore the system navigation bar when leaving this Activity
@@ -258,8 +261,8 @@ fun ScanBillScreen(
         scanDate = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(cal.time)
         scanTime = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(cal.time)
     }
-    val tempFile = remember { createScanTempFile(context) }
-    val cameraUri = remember { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile) }
+    val tempFile: File = remember { createScanTempFile(context) }
+    val cameraUri: Uri = remember { FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tempFile) }
     val cameraLauncher = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
         if (success) {
             scanReceiptUri = cameraUri
@@ -288,7 +291,7 @@ fun ScanBillScreen(
         when {
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED ->
                 cameraLauncher.launch(cameraUri)
-            (context as Activity).shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) -> {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && (context as Activity).shouldShowRequestPermissionRationale(Manifest.permission.CAMERA) -> {
                 Toast.makeText(context, "Camera permission is needed to scan receipts", Toast.LENGTH_LONG).show()
                 cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
             }
@@ -303,12 +306,12 @@ fun ScanBillScreen(
                 scanSaveToFirestore(
                     amount = scanAmount,
                     date = scanDate,
-                    time = scanTime, // Passed but not saved directly
+                    time = scanTime,
                     note = scanNote,
                     category = scanCategorySelected,
                     uri = scanReceiptUri,
                     context = context,
-                    currency = currency // ← Add this
+                    currency = currency
                 )
                 Toast.makeText(context, "Expense saved successfully", Toast.LENGTH_SHORT).show()
                 delay(300)
@@ -323,7 +326,7 @@ fun ScanBillScreen(
     }
     Scaffold(
         topBar = {
-            ScanTopBar(onBack = onBack, walletColor = walletColor)
+            ScanTopBar(onBack = onBack)
         }
     ) { padding ->
         Column(
@@ -391,7 +394,6 @@ fun ScanBillScreen(
                         scanAmount = newAmount
                     }
                 },
-                walletColor = walletColor,
                 focusManager = focusManager
             )
             ScanCategorySection(
@@ -513,10 +515,10 @@ fun ScanBillScreen(
         }
     }
 }
-/* ----------------- UI Components (unchanged) ----------------- */
+/* ----------------- UI Components ----------------- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScanTopBar(onBack: () -> Unit, walletColor: Color) {
+fun ScanTopBar(onBack: () -> Unit) {
     TopAppBar(
         title = {
             Column {
@@ -796,7 +798,6 @@ fun ScanAmountSection(
     amount: String,
     currency: String,
     onAmountChange: (String) -> Unit,
-    walletColor: Color,
     focusManager: androidx.compose.ui.focus.FocusManager
 ) {
     Card(
@@ -1256,7 +1257,7 @@ fun ScanSavingDialog() {
         }
     }
 }
-/* ----------------- Image Helpers & OCR Pipeline (merged: first's structure + second's improvements) ----------------- */
+/* ----------------- Image Helpers & OCR Pipeline ----------------- */
 fun createScanTempFile(context: Context): File {
     val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
     val tempFile = File(context.cacheDir, "scan_receipt_$timestamp.jpg")
@@ -1269,7 +1270,7 @@ suspend fun loadBitmapFromUriSafely(context: Context, uri: Uri): Bitmap? = withC
         context.contentResolver.openInputStream(uri).use { stream ->
             BitmapFactory.decodeStream(stream, null, options)
         }
-        val maxDim = 2400 // Merged: second's value for better OCR
+        val maxDim = 2400
         val sample = calculateInSampleSize(options, maxDim, maxDim)
         val options2 = BitmapFactory.Options().apply {
             inSampleSize = sample
@@ -1319,6 +1320,7 @@ fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeig
     }
     return inSampleSize
 }
+@SuppressLint("ArrayInDataClass")
 data class TextElement(
     val text: String,
     val boundingBox: Rect?,
@@ -1328,7 +1330,6 @@ data class TextElement(
 )
 /**
  * Core OCR: preprocess -> ML Kit -> return elements
- * Merged: first's full pipeline with deskew + second's gentler contrast
  */
 suspend fun runTextRecognitionWithLayout(context: Context, uri: Uri): List<TextElement> = withContext(Dispatchers.IO) {
     val bmp = loadBitmapFromUriSafely(context, uri) ?: return@withContext emptyList()
@@ -1368,7 +1369,7 @@ suspend fun runTextRecognitionWithLayout(context: Context, uri: Uri): List<TextE
         bmp.recycle()
     }
 }
-/* ----------------- Preprocessing Helpers (merged: first's adaptive + deskew, second's contrast) ----------------- */
+/* ----------------- Preprocessing Helpers ----------------- */
 private fun preprocessBitmapForOCR(original: Bitmap): Bitmap {
     var bmp = original
     // gentle resize
@@ -1387,26 +1388,23 @@ private fun preprocessBitmapForOCR(original: Bitmap): Bitmap {
     val cm = ColorMatrix().apply { setSaturation(0f) }
     paint.colorFilter = ColorMatrixColorFilter(cm)
     c.drawBitmap(bmp, 0f, 0f, paint)
-    if (gray != bmp) {
-        // keep bmp for possible reuse (but recycle original if different)
-    }
-    // slight contrast enhancement - merged second's gentler values
+    // slight contrast enhancement
     val enhanced = Bitmap.createBitmap(gray.width, gray.height, Bitmap.Config.ARGB_8888)
     val c2 = Canvas(enhanced)
     val paint2 = Paint()
     val cm2 = ColorMatrix(floatArrayOf(
-        1.2f, 0f, 0f, 0f, -15f,
-        0f, 1.2f, 0f, 0f, -15f,
-        0f, 0f, 1.2f, 0f, -15f,
+        1.1f, 0f, 0f, 0f, -10f,
+        0f, 1.1f, 0f, 0f, -10f,
+        0f, 0f, 1.1f, 0f, -10f,
         0f, 0f, 0f, 1f, 0f
     ))
     paint2.colorFilter = ColorMatrixColorFilter(cm2)
     c2.drawBitmap(gray, 0f, 0f, paint2)
     gray.recycle()
-    // adaptive threshold - first's tuned version (real adaptive)
+    // adaptive threshold
     val thresh = adaptiveThresholdTuned(enhanced)
     enhanced.recycle()
-    // deskew (first's)
+    // deskew
     val deskewed = try {
         deskewSimple(thresh)
     } catch (e: Exception) {
@@ -1416,7 +1414,6 @@ private fun preprocessBitmapForOCR(original: Bitmap): Bitmap {
     return deskewed
 }
 private fun deskewSimple(src: Bitmap): Bitmap {
-    // very light deskew attempt based on projection (avoid heavy transforms)
     return try {
         val w = src.width
         val h = src.height
@@ -1509,7 +1506,7 @@ private fun adaptiveThresholdTuned(bitmap: Bitmap): Bitmap {
     }
     return out
 }
-/* ----------------- Layout-aware helpers (from first, kept for completeness) ----------------- */
+/* ----------------- Layout-aware helpers ----------------- */
 private fun getNearbyElements(center: TextElement, all: List<TextElement>, radiusPx: Int): List<TextElement> {
     val cbox = center.boundingBox ?: return emptyList()
     val cx = cbox.centerX()
@@ -1526,7 +1523,32 @@ private fun distance(a: TextElement, b: TextElement): Double {
     val dy = (ba.centerY() - bb.centerY()).toDouble()
     return sqrt(dx * dx + dy * dy)
 }
-/* ----------------- Amount detection (second's improved version for accuracy) ----------------- */
+// Find value adjacent to label (right or below, common in receipts)
+private fun findAdjacentValue(labelEl: TextElement, elements: List<TextElement>, isDate: Boolean = false): String? {
+    val candidates = getNearbyElements(labelEl, elements, 200)
+    val sortedByRight = candidates.sortedBy { it.boundingBox?.left ?: Int.MAX_VALUE }
+    val sortedByBelow = candidates.sortedBy { it.boundingBox?.top ?: Int.MAX_VALUE }
+    // Prefer right-adjacent (label-value pairs)
+    val rightCand = sortedByRight.firstOrNull {
+        val box = it.boundingBox
+        box?.let { b -> b.top > labelEl.boundingBox!!.top - 50 && b.bottom < labelEl.boundingBox!!.bottom + 50 && b.left > labelEl.boundingBox!!.right + 10 } == true
+    }
+    if (rightCand != null) {
+        val parsed = if (isDate) tryParseToStandardDate(rightCand.text) else rightCand.text
+        if (parsed != null) return parsed
+    }
+    // Fallback to below
+    val belowCand = sortedByBelow.firstOrNull {
+        val box = it.boundingBox
+        box?.let { b -> b.left > labelEl.boundingBox!!.left - 50 && b.right < labelEl.boundingBox!!.right + 50 && b.top > labelEl.boundingBox!!.bottom + 10 } == true
+    }
+    if (belowCand != null) {
+        val parsed = if (isDate) tryParseToStandardDate(belowCand.text) else belowCand.text
+        if (parsed != null) return parsed
+    }
+    return null
+}
+/* ----------------- Amount detection ----------------- */
 fun detectBestAmountWithLayout(
     elements: List<TextElement>
 ): Pair<String, Double>? {
@@ -1600,7 +1622,7 @@ fun detectBestAmountWithLayout(
     )
     return Pair(formatted, best.score)
 }
-/* ----------------- Fallback heuristic (merged: second's last reasonable) ----------------- */
+/* ----------------- Fallback heuristic ----------------- */
 fun detectAmountFromTextFallback(fullText: String): String? {
     val regex = Regex(
         """(?:₹|rs\.?|inr|\$|€|£)?\s*([0-9]{1,3}(?:[, ][0-9]{3})*(?:\.[0-9]{2})?)""",
@@ -1615,37 +1637,78 @@ fun detectAmountFromTextFallback(fullText: String): String? {
     val last = values.last()
     return String.format(Locale.getDefault(), "%.2f", last)
 }
-/* ----------------- Date detection (second's refined) ----------------- */
+/* ----------------- Date detection ----------------- */
 fun detectBestDate(elements: List<TextElement>): String? {
+    val dateKeywords = listOf("date", "dated", "invoice date", "bill date", "transaction date", "issue date", "valid from", "receipt date")
     val datePatterns = listOf(
         Regex("""\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b"""),
         Regex("""\b\d{4}[/-]\d{1,2}[/-]\d{1,2}\b"""),
-        Regex("""\b\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{2,4}\b""", RegexOption.IGNORE_CASE)
+        Regex("""\b\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{2,4}\b""", RegexOption.IGNORE_CASE),
+        Regex("""\b\d{1,2}\.\d{1,2}\.\d{2,4}\b"""),
+        Regex("""\b\d{2,4}[-/]\d{1,2}[-/]\d{1,2}\b"""),
+        Regex("""\b(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(st|nd|rd|th)?\s*,\s*\d{2,4}\b""", RegexOption.IGNORE_CASE)
     )
-    val keywords = listOf("date", "dated", "invoice date", "bill date")
-    val maxTop = elements.mapNotNull { it.boundingBox?.top }.maxOrNull() ?: return null
-    val topZone = maxTop * 0.4 // top 40%
+    // Prioritize label-value pairs
     for (el in elements) {
-        val box = el.boundingBox ?: continue
-        if (box.top > topZone) continue
-        val text = el.text.lowercase()
-        val hasKeyword = keywords.any { text.contains(it) }
+        val textLower = el.text.lowercase()
+        if (dateKeywords.any { textLower.contains(it) }) {
+            val adjacent = findAdjacentValue(el, elements, isDate = true)
+            if (adjacent != null && isReasonableDate(adjacent)) {
+                Log.d("DateDetect", "Found via label: $adjacent")
+                return adjacent
+            }
+        }
+    }
+    // Fallback: Scan all elements, prioritize top/header (top 40%)
+    val maxTop = elements.mapNotNull { it.boundingBox?.top }.maxOrNull() ?: return null
+    val topZone = maxTop * 0.4
+    val topElements = elements.filter { (it.boundingBox?.top ?: Int.MAX_VALUE) <= topZone }
+    for (el in topElements + elements) {
+        if (el.confidence < 0.5f) continue
         for (pattern in datePatterns) {
             val match = pattern.find(el.text) ?: continue
             val parsed = tryParseToStandardDate(match.value)
-            if (parsed != null && (hasKeyword || isReasonableDate(parsed))) {
+            if (parsed != null && isReasonableDate(parsed)) {
+                Log.d("DateDetect", "Found via pattern: $parsed")
                 return parsed
             }
         }
     }
+    // Ultimate fallback: 8-digit patterns
+    val fullText = elements.joinToString(" ") { it.text }
+    val eightDigit = Regex("""\b\d{8}\b""").find(fullText)
+    eightDigit?.let { parseEightDigitDate(it.value) }?.let { return it }
     return null
 }
-/* ----------------- Time detection (second's refined) ----------------- */
+/* ----------------- Time detection ----------------- */
 fun detectBestTime(elements: List<TextElement>): String? {
+    val timeKeywords = listOf("time", "issued", "time:", "at:", "pm", "am")
     val timePatterns = listOf(
-        Regex("""\b\d{1,2}:\d{2}\s*(AM|PM)?\b""", RegexOption.IGNORE_CASE),
-        Regex("""\b\d{1,2}\.\d{2}\b""")
+        Regex("""\b\d{1,2}:\d{2}\s*(AM|PM|a\.m\.|p\.m\.)?\b""", RegexOption.IGNORE_CASE),
+        Regex("""\b\d{1,2}\.\d{2}\s*(AM|PM)?\b""", RegexOption.IGNORE_CASE),
+        Regex("""\b\d{1,2}\s*(h|hr)\s*\d{2}\b""", RegexOption.IGNORE_CASE),
+        Regex("""\b(2[0-3]|[01]?\d):([0-5]?\d)\b"""),
+        Regex("""\b\d{1,2}\s*(am|pm)\b""", RegexOption.IGNORE_CASE)
     )
+    // Associate with dates or labels
+    val dateElements = elements.filter { el ->
+        val text = el.text.lowercase()
+        timeKeywords.any { text.contains(it) } || tryParseToStandardDate(el.text) != null
+    }
+    for (dateEl in dateElements) {
+        val nearbyTimes = getNearbyElements(dateEl, elements, 150).filter { el -> el.confidence > 0.6f }
+        for (nearTime in nearbyTimes) {
+            for (pattern in timePatterns) {
+                val match = pattern.find(nearTime.text) ?: continue
+                val parsed = tryParseToStandardTime(match.value)
+                if (parsed != null) {
+                    Log.d("TimeDetect", "Found near date/label: $parsed")
+                    return parsed
+                }
+            }
+        }
+    }
+    // Fallback: Direct scan
     for (el in elements) {
         if (el.confidence < 0.4f) continue
         for (pattern in timePatterns) {
@@ -1656,7 +1719,7 @@ fun detectBestTime(elements: List<TextElement>): String? {
     }
     return null
 }
-/* ----------------- Vendor detection (second's improved) ----------------- */
+/* ----------------- Vendor detection ----------------- */
 fun detectVendorName(elements: List<TextElement>): String? {
     val rejectWords = listOf(
         "invoice", "receipt", "tax", "gst", "bill", "cash", "total"
@@ -1677,36 +1740,65 @@ fun detectVendorName(elements: List<TextElement>): String? {
         first.take(100)
     }
 }
-/* ----------------- Category detection (second's cleaned logic) ----------------- */
+/* ----------------- Category detection ----------------- */
 fun detectBestCategory(
     fullText: String,
     elements: List<TextElement>
 ): String {
-    val text = fullText.lowercase()
-    val map = mapOf(
-        "Food" to listOf("restaurant","cafe","pizza","burger","biryani","hotel","dhaba","zomato","swiggy"),
-        "Transport" to listOf("uber","ola","taxi","bus","metro","fuel","petrol","diesel","fastag"),
-        "Shopping" to listOf("amazon","flipkart","mall","store","shopping","dmart","reliance"),
-        "Entertainment" to listOf("movie","cinema","pvr","inox","netflix","spotify"),
-        "Bills" to listOf("electricity","water","recharge","internet","bill","utility"),
-        "Health" to listOf("hospital","clinic","pharmacy","medicine"),
-        "Education" to listOf("school","college","fees","course","tuition")
+    val textLower = fullText.lowercase()
+    val categoryMap = mapOf(
+        "Food" to listOf(
+            "restaurant", "cafe", "pizza", "burger", "biryani", "hotel", "dhaba", "zomato", "swiggy",
+            "mcdonalds", "kfc", "dominos", "subway", "starbucks", "dunkin", "food", "meal", "dining", "grocery", "supermarket"
+        ),
+        "Transport" to listOf(
+            "uber", "ola", "taxi", "bus", "metro", "fuel", "petrol", "diesel", "fastag",
+            "cab", "auto", "train", "flight", "parking", "toll", "transport", "ride"
+        ),
+        "Shopping" to listOf(
+            "amazon", "flipkart", "mall", "store", "shopping", "dmart", "reliance",
+            "walmart", "target", "bigbazaar", "clothing", "electronics", "groceries", "retail"
+        ),
+        "Entertainment" to listOf(
+            "movie", "cinema", "pvr", "inox", "netflix", "spotify",
+            "ticket", "concert", "theatre", "gaming", "books", "entertainment"
+        ),
+        "Bills" to listOf(
+            "electricity", "water", "recharge", "internet", "bill", "utility",
+            "phone", "mobile", "broadband", "gas", "rent", "subscription"
+        ),
+        "Health" to listOf(
+            "hospital", "clinic", "pharmacy", "medicine",
+            "doctor", "medical", "healthcare", "insurance", "gym", "fitness"
+        ),
+        "Education" to listOf(
+            "school", "college", "fees", "course", "tuition",
+            "books", "stationery", "online course", "education"
+        )
     )
     var best = "Other"
-    var maxScore = 0
-    for ((cat, keywords) in map) {
-        var score = 0
+    var maxScore = 0.0
+    // Boost if keyword near vendor/amount (contextual)
+    val vendorEl = elements.firstOrNull { detectVendorName(listOf(it)) != null }
+    val amountEl = elements.firstOrNull { detectBestAmountWithLayout(listOf(it)) != null }
+    val contextElements = (vendorEl?.let { getNearbyElements(it, elements, 100) } ?: emptyList()) +
+            (amountEl?.let { getNearbyElements(it, elements, 100) } ?: emptyList())
+    for ((cat, keywords) in categoryMap) {
+        var score = 0.0
         for (kw in keywords) {
-            if (text.contains(kw)) score += 10
+            if (textLower.contains(kw)) score += 10.0
+            // Proximity boost: +20 if in context
+            if (contextElements.any { it.text.lowercase().contains(kw) }) score += 20.0
         }
         if (score > maxScore) {
             maxScore = score
             best = cat
         }
     }
+    Log.d("CategoryDetect", "Best: $best (score: $maxScore)")
     return best
 }
-/* ----------------- Date/time parsing helpers (merged: first's comprehensive + second's safe) ----------------- */
+/* ----------------- Date/time parsing helpers ----------------- */
 fun tryParseToStandardDate(raw: String): String? {
     val cleaned = raw.replace(Regex("[,]"), " ").trim()
     val formats = listOf(
@@ -1714,7 +1806,8 @@ fun tryParseToStandardDate(raw: String): String? {
         "dd MMMM yyyy", "dd.MM.yyyy", "d.M.yyyy", "MM/dd/yyyy", "M/d/yyyy", "MMM dd, yyyy", "MMMM dd, yyyy",
         "dd/MM/yy", "d/M/yy", "dd-MM-yy", "yyyy:MM:dd HH:mm:ss", "yyyyMMdd", "ddMMyyyy", "ddMMyy", "dd.MM.yy",
         "dd/MM", "MM/yyyy", "MMM yy", "dd-MMM-yy", "EEE, dd MMM yyyy",
-        "MM/dd/yy", "d/M/yy", "dd-MMM-yyyy", "MMM d, yyyy"
+        "MM/dd/yy", "d/M/yy", "dd-MMM-yyyy", "MMM d, yyyy",
+        "dd/MM/YY", "DD-MM-YYYY", "d.m.y", "MMM d yy", "ddth MMM yyyy"
     )
     for (fmt in formats) {
         try {
@@ -1728,8 +1821,9 @@ fun tryParseToStandardDate(raw: String): String? {
 }
 fun tryParseToStandardTime(raw: String): String? {
     val normalized = raw.replace(".", ":").replace("h", ":").trim()
-        .replace(Regex("(?i)(am|pm)$")) { " ${it.value}" } // ensure space before AM/PM
-    val formats = listOf("hh:mm a", "h:mm a", "HH:mm", "H:mm", "hh:mma", "h:mma", "HHmm", "hmm", "HH:mm:ss", "hh:mm:ss a")
+        .replace(Regex("(?i)(am|pm)$")) { " ${it.value}" }
+    val formats = listOf("hh:mm a", "h:mm a", "HH:mm", "H:mm", "hh:mma", "h:mma", "HHmm", "hmm", "HH:mm:ss", "hh:mm:ss a",
+        "h:mm", "HH:mm a", "hh mm", "H mm a")
     for (fmt in formats) {
         try {
             val sdf = SimpleDateFormat(fmt, Locale.ENGLISH)
@@ -1745,15 +1839,15 @@ fun isReasonableDate(dateStr: String): Boolean {
         val format = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
         val date = format.parse(dateStr) ?: return false
         val calNow = Calendar.getInstance()
-        val oneYearAgo = Calendar.getInstance().apply {
+        val twoYearsAgo = Calendar.getInstance().apply {
             time = calNow.time
-            add(Calendar.YEAR, -1)
+            add(Calendar.YEAR, -2)
         }.time
-        val twoMonthsFuture = Calendar.getInstance().apply {
+        val oneMonthFuture = Calendar.getInstance().apply {
             time = calNow.time
-            add(Calendar.MONTH, 2)
+            add(Calendar.MONTH, 1)
         }.time
-        return date.after(oneYearAgo) && date.before(twoMonthsFuture)
+        return date.after(twoYearsAgo) && date.before(oneMonthFuture)
     } catch (e: Exception) {
         return false
     }
@@ -1783,7 +1877,7 @@ private fun isValidCalendarDate(cal: Calendar): Boolean {
     val max = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
     return day in 1..max && cal.get(Calendar.MONTH) in 0..11
 }
-/* ----------------- EXIF / Upload / Save (from first, unchanged) ----------------- */
+/* ----------------- EXIF / Upload / Save ----------------- */
 fun readExifDate(context: Context, uri: Uri): String? {
     return try {
         context.contentResolver.openInputStream(uri).use { stream ->
@@ -1819,7 +1913,12 @@ suspend fun uploadToFirebaseWithRetries(context: Context, imageUri: Uri, uid: St
         try {
             context.contentResolver.openInputStream(imageUri)?.close()
         } catch (e: Exception) {
-            throw IOException("Cannot open image Uri: ${e.message}", e)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.GINGERBREAD) {
+                throw IOException("Cannot open image Uri: ${e.message}", e)
+            } else {
+                @Suppress("DEPRECATION")
+                throw IOException("Cannot open image Uri: ${e.message}")
+            }
         }
         val baseName = "${System.currentTimeMillis()}_${Random.nextInt(1000, 9999)}.jpg"
         val path = "$folder/$uid/receipts/$baseName"
@@ -1843,8 +1942,14 @@ suspend fun uploadToFirebaseWithRetries(context: Context, imageUri: Uri, uid: St
                 try {
                     return@withContext doPutBytes()
                 } catch (e2: Exception) {
-                    val detail = "Upload failed non-404; bucket=$firebaseBucket path=/$path; errors: ${ex.message} / ${e2.message}"
-                    throw IOException(detail, e2)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.GINGERBREAD) {
+                        val detail = "Upload failed non-404; bucket=$firebaseBucket path=/$path; errors: ${ex.message} / ${e2.message}"
+                        throw IOException(detail, e2)
+                    } else {
+                        @Suppress("DEPRECATION")
+                        val detail = IOException("Upload failed non-404; bucket=$firebaseBucket path=/$path; errors: ${ex.message} / ${e2.message}")
+                        throw detail
+                    }
                 }
             } else {
                 try {
@@ -1858,8 +1963,14 @@ suspend fun uploadToFirebaseWithRetries(context: Context, imageUri: Uri, uid: St
                         retryRef.putFile(imageUri).await()
                         return@withContext retryRef.downloadUrl.await().toString()
                     } catch (retryEx: Exception) {
-                        val detail = """Upload failed after retries. bucket=$firebaseBucket tried: /$path and retry with new filename errors: original=${ex.message}, putBytes=${e2.message}, retry=${retryEx.message}""".trimIndent()
-                        throw IOException(detail, retryEx)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.GINGERBREAD) {
+                            val detail = """Upload failed after retries. bucket=$firebaseBucket tried: /$path and retry with new filename errors: original=${ex.message}, putBytes=${e2.message}, retry=${retryEx.message}""".trimIndent()
+                            throw IOException(detail, retryEx)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            val detail = IOException("""Upload failed after retries. bucket=$firebaseBucket tried: /$path and retry with new filename errors: original=${ex.message}, putBytes=${e2.message}, retry=${retryEx.message}""".trimIndent())
+                            throw detail
+                        }
                     }
                 }
             }
@@ -1891,12 +2002,12 @@ fun saveImageToLocalCache(context: Context, imageUri: Uri, uid: String): String 
 suspend fun scanSaveToFirestore(
     amount: String,
     date: String,
-    time: String, // Kept for potential note append, but not saved directly
+    time: String,
     note: String,
     category: String,
     uri: Uri?,
     context: Context,
-    currency: String // Dynamic currency from app settings
+    currency: String
 ) = withContext(Dispatchers.IO) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid
         ?: throw IllegalStateException("User not authenticated")
@@ -1914,16 +2025,21 @@ suspend fun scanSaveToFirestore(
                 usedCloud = false
             } catch (localEx: Exception) {
                 Log.e("ScanSave", "Both cloud and local save failed", localEx)
-                throw IOException("Failed to save receipt image", localEx)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.GINGERBREAD) {
+                    throw IOException("Failed to save receipt image", localEx)
+                } else {
+                    @Suppress("DEPRECATION")
+                    throw IOException("Failed to save receipt image")
+                }
             }
         }
     }
     val cleanAmount = amount.replace(",", "").toDoubleOrNull()
         ?: throw IllegalArgumentException("Invalid amount")
-    if (cleanAmount <= 0 || cleanAmount > 1000000.0) { // Basic range check (adjust as needed)
+    if (cleanAmount <= 0 || cleanAmount > 1000000.0) {
         throw IllegalArgumentException("Amount out of valid range")
     }
-    // Optional: Append time to note if time is provided (since 'time' field is not allowed)
+    // Optional: Append time to note if time is provided
     val fullNote = if (time.isNotBlank() && note.isNotBlank()) {
         "${note.trim()} at $time"
     } else {
@@ -1932,13 +2048,13 @@ suspend fun scanSaveToFirestore(
     val expenseMap = hashMapOf<String, Any>(
         "ownerId" to uid,
         "amount" to cleanAmount,
-        "currency" to currency, // Now dynamic!
+        "currency" to currency,
         "category" to category,
-        "note" to fullNote.take(200), // Trim to rule limit
+        "note" to fullNote.take(200),
         "date" to date,
-        "createdAt" to com.google.firebase.Timestamp.now(), // Compliant Firestore timestamp
+        "createdAt" to com.google.firebase.Timestamp.now(),
         "receiptStoredInCloud" to usedCloud,
-        "source" to "scan" // Optional: Track origin
+        "source" to "scan"
     )
     receiptUrl?.let {
         expenseMap["receiptUrl"] = it

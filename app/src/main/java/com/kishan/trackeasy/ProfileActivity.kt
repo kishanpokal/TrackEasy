@@ -55,11 +55,11 @@ import com.google.firebase.firestore.FieldValue
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
 import kotlinx.coroutines.tasks.await
-import org.apache.poi.xssf.usermodel.XSSFWorkbook
-import com.itextpdf.text.Document
-import com.itextpdf.text.Paragraph
-import com.itextpdf.text.pdf.PdfPTable
-import com.itextpdf.text.pdf.PdfWriter
+//import org.apache.poi.xssf.usermodel.XSSFWorkbook
+//import com.itextpdf.text.Document
+//import com.itextpdf.text.Paragraph
+//import com.itextpdf.text.pdf.PdfPTable
+//import com.itextpdf.text.pdf.PdfWriter
 import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.isActive
@@ -209,16 +209,16 @@ fun ProfileScreen(currency: String, isDarkMode: Boolean, walletColor: Color) {
     var expenseData by remember { mutableStateOf(listOf<Pair<String, Double>>()) }
     var monthDetails by remember { mutableStateOf<Map<String, List<ExpenseItem>>>(emptyMap()) }
 
-    var pendingExport by remember { mutableStateOf<String?>(null) }
-    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
-        uri?.let {
-            when (pendingExport) {
-                "pdf" -> writePdf(context, uri, nickname, expenseData, totalSpend, currency)
-                "excel" -> writeExcel(context, uri, nickname, expenseData, totalSpend, currency)
-            }
-            pendingExport = null
-        }
-    }
+//    var pendingExport by remember { mutableStateOf<String?>(null) }
+//    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("*/*")) { uri: Uri? ->
+//        uri?.let {
+//            when (pendingExport) {
+//                "pdf" -> writePdf(context, uri, nickname, expenseData, totalSpend, currency)
+//                "excel" -> writeExcel(context, uri, nickname, expenseData, totalSpend, currency)
+//            }
+//            pendingExport = null
+//        }
+//    }
 
     LaunchedEffect(uid) {
         if (uid.isEmpty()) {
@@ -405,25 +405,25 @@ fun ProfileScreen(currency: String, isDarkMode: Boolean, walletColor: Color) {
                     }
                 }
 
-                Spacer(Modifier.height(24.dp))
+//                Spacer(Modifier.height(24.dp))
 
-                Text("Quick Actions", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 16.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    EnhancedActionCard(
-                        title = "Export PDF", icon = Icons.Default.PictureAsPdf,
-                        color = Color(0xFFE57373), isDarkMode = isDarkMode, modifier = Modifier.weight(1f)
-                    ) {
-                        pendingExport = "pdf"
-                        exportLauncher.launch("TrackEasy_Expenses_${nickname}.pdf")
-                    }
-                    EnhancedActionCard(
-                        title = "Export Excel", icon = Icons.Default.Description,
-                        color = Color(0xFF60A5FA), isDarkMode = isDarkMode, modifier = Modifier.weight(1f)
-                    ) {
-                        pendingExport = "excel"
-                        exportLauncher.launch("TrackEasy_Expenses_${nickname}.xlsx")
-                    }
-                }
+//                Text("Quick Actions", fontWeight = FontWeight.Bold, fontSize = 18.sp, modifier = Modifier.padding(bottom = 16.dp))
+//                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+//                    EnhancedActionCard(
+//                        title = "Export PDF", icon = Icons.Default.PictureAsPdf,
+//                        color = Color(0xFFE57373), isDarkMode = isDarkMode, modifier = Modifier.weight(1f)
+//                    ) {
+//                        pendingExport = "pdf"
+//                        exportLauncher.launch("TrackEasy_Expenses_${nickname}.pdf")
+//                    }
+//                    EnhancedActionCard(
+//                        title = "Export Excel", icon = Icons.Default.Description,
+//                        color = Color(0xFF60A5FA), isDarkMode = isDarkMode, modifier = Modifier.weight(1f)
+//                    ) {
+//                        pendingExport = "excel"
+//                        exportLauncher.launch("TrackEasy_Expenses_${nickname}.xlsx")
+//                    }
+//                }
 
                 Spacer(Modifier.height(32.dp))
 
@@ -637,71 +637,71 @@ fun EmptyChartPlaceholder(isDarkMode: Boolean) {
     }
 }
 
-fun writePdf(context: android.content.Context, uri: Uri, nickname: String, data: List<Pair<String, Double>>, total: Double, currency: String) {
-    try {
-        context.contentResolver.openOutputStream(uri, "w")?.use { out ->
-            val doc = com.itextpdf.text.Document()
-            com.itextpdf.text.pdf.PdfWriter.getInstance(doc, out)
-            doc.open()
-            val boldFont = com.itextpdf.text.Font(com.itextpdf.text.Font.FontFamily.HELVETICA, 18f, com.itextpdf.text.Font.BOLD)
-            val normalFont = com.itextpdf.text.Font(com.itextpdf.text.Font.FontFamily.HELVETICA, 12f)
+//fun writePdf(context: android.content.Context, uri: Uri, nickname: String, data: List<Pair<String, Double>>, total: Double, currency: String) {
+//    try {
+//        context.contentResolver.openOutputStream(uri, "w")?.use { out ->
+//            val doc = com.itextpdf.text.Document()
+//            com.itextpdf.text.pdf.PdfWriter.getInstance(doc, out)
+//            doc.open()
+//            val boldFont = com.itextpdf.text.Font(com.itextpdf.text.Font.FontFamily.HELVETICA, 18f, com.itextpdf.text.Font.BOLD)
+//            val normalFont = com.itextpdf.text.Font(com.itextpdf.text.Font.FontFamily.HELVETICA, 12f)
+//
+//            doc.add(com.itextpdf.text.Paragraph("Expense Report for $nickname\n\n", boldFont))
+//            doc.add(com.itextpdf.text.Paragraph("Total Spend: $currency${"%,.2f".format(total)}\n\n", normalFont))
+//
+//            val table = com.itextpdf.text.pdf.PdfPTable(2)
+//            table.widthPercentage = 100f
+//            table.addCell("Month")
+//            table.addCell("Amount")
+//
+//            data.forEach { (m, a) ->
+//                table.addCell(m)
+//                table.addCell("$currency${"%,.2f".format(a)}")
+//            }
+//            doc.add(table)
+//            doc.close()
+//        }
+//        Toast.makeText(context, "PDF saved successfully!", Toast.LENGTH_LONG).show()
+//    } catch (e: Exception) {
+//        Log.e("PDF_EXPORT", "Failed to save PDF", e)
+//        Toast.makeText(context, "PDF Error: ${e.message}", Toast.LENGTH_LONG).show()
+//    }
+//}
 
-            doc.add(com.itextpdf.text.Paragraph("Expense Report for $nickname\n\n", boldFont))
-            doc.add(com.itextpdf.text.Paragraph("Total Spend: $currency${"%,.2f".format(total)}\n\n", normalFont))
-
-            val table = com.itextpdf.text.pdf.PdfPTable(2)
-            table.widthPercentage = 100f
-            table.addCell("Month")
-            table.addCell("Amount")
-
-            data.forEach { (m, a) ->
-                table.addCell(m)
-                table.addCell("$currency${"%,.2f".format(a)}")
-            }
-            doc.add(table)
-            doc.close()
-        }
-        Toast.makeText(context, "PDF saved successfully!", Toast.LENGTH_LONG).show()
-    } catch (e: Exception) {
-        Log.e("PDF_EXPORT", "Failed to save PDF", e)
-        Toast.makeText(context, "PDF Error: ${e.message}", Toast.LENGTH_LONG).show()
-    }
-}
-
-fun writeExcel(context: android.content.Context, uri: Uri, nickname: String, data: List<Pair<String, Double>>, total: Double, currency: String) {
-    try {
-        context.contentResolver.openOutputStream(uri, "w")?.use { out ->
-            val workbook = XSSFWorkbook()
-            val sheet = workbook.createSheet("Expenses - $nickname")
-
-            val headerStyle = workbook.createCellStyle()
-            val font = workbook.createFont()
-            font.bold = true
-            headerStyle.setFont(font)
-
-            val header = sheet.createRow(0)
-            header.createCell(0).apply { setCellValue("Month"); cellStyle = headerStyle }
-            header.createCell(1).apply { setCellValue("Amount"); cellStyle = headerStyle }
-
-            data.forEachIndexed { i, (month, amount) ->
-                val row = sheet.createRow(i + 1)
-                row.createCell(0).setCellValue(month)
-                row.createCell(1).setCellValue(amount)
-            }
-
-            val totalRow = sheet.createRow(data.size + 2)
-            totalRow.createCell(0).setCellValue("TOTAL")
-            totalRow.createCell(1).setCellValue(total)
-
-            sheet.autoSizeColumn(0)
-            sheet.autoSizeColumn(1)
-
-            workbook.write(out)
-            workbook.close()
-        }
-        Toast.makeText(context, "Excel saved successfully!", Toast.LENGTH_LONG).show()
-    } catch (e: Exception) {
-        Log.e("EXCEL_EXPORT", "Failed to save Excel", e)
-        Toast.makeText(context, "Excel Error: ${e.message}", Toast.LENGTH_LONG).show()
-    }
-}
+//fun writeExcel(context: android.content.Context, uri: Uri, nickname: String, data: List<Pair<String, Double>>, total: Double, currency: String) {
+//    try {
+//        context.contentResolver.openOutputStream(uri, "w")?.use { out ->
+//            val workbook = XSSFWorkbook()
+//            val sheet = workbook.createSheet("Expenses - $nickname")
+//
+//            val headerStyle = workbook.createCellStyle()
+//            val font = workbook.createFont()
+//            font.bold = true
+//            headerStyle.setFont(font)
+//
+//            val header = sheet.createRow(0)
+//            header.createCell(0).apply { setCellValue("Month"); cellStyle = headerStyle }
+//            header.createCell(1).apply { setCellValue("Amount"); cellStyle = headerStyle }
+//
+//            data.forEachIndexed { i, (month, amount) ->
+//                val row = sheet.createRow(i + 1)
+//                row.createCell(0).setCellValue(month)
+//                row.createCell(1).setCellValue(amount)
+//            }
+//
+//            val totalRow = sheet.createRow(data.size + 2)
+//            totalRow.createCell(0).setCellValue("TOTAL")
+//            totalRow.createCell(1).setCellValue(total)
+//
+//            sheet.autoSizeColumn(0)
+//            sheet.autoSizeColumn(1)
+//
+//            workbook.write(out)
+//            workbook.close()
+//        }
+//        Toast.makeText(context, "Excel saved successfully!", Toast.LENGTH_LONG).show()
+//    } catch (e: Exception) {
+//        Log.e("EXCEL_EXPORT", "Failed to save Excel", e)
+//        Toast.makeText(context, "Excel Error: ${e.message}", Toast.LENGTH_LONG).show()
+//    }
+//}

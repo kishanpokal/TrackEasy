@@ -106,11 +106,11 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.4.0")
 
     // PDF (iText)
-    implementation("com.itextpdf:itextg:5.5.10")
-
-    // Excel (Apache POI)
-    implementation("org.apache.poi:poi:5.2.5")
-    implementation("org.apache.poi:poi-ooxml:5.2.5")
+//    implementation("com.itextpdf:itextg:5.5.10")
+//
+//    // Excel (Apache POI)
+//    implementation("org.apache.poi:poi:5.2.5")
+//    implementation("org.apache.poi:poi-ooxml:5.2.5")
 
     // Coroutines
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")

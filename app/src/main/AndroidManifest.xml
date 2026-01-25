@@ -6,9 +6,9 @@
     <!-- Permissions -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
-    <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.CAMERA" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -57,23 +57,23 @@
         <activity android:name=".MainActivity" android:exported="true" />
         <activity android:name=".ForgotPasswordActivity" android:exported="true" />
         <activity android:name=".OnboardingActivity" android:exported="true" />
-        <activity android:name=".AddExpenseActivity" android:exported="true" />
-        <activity android:name=".TransactionsActivity" android:exported="true" />
-        <activity android:name=".ProfileActivity" android:exported="true" />
-        <activity android:name=".AddIncomeActivity" android:exported="true" />
-        <activity android:name=".EditProfileActivity" android:exported="true" />
-        <activity android:name=".SettingsActivity" android:exported="true" />
-        <activity android:name=".BudgetActivity" android:exported="true" />
-        <activity android:name=".GoalsActivity" android:exported="true" />
-        <activity android:name=".AnalyticsActivity" android:exported="true" />
-        <activity android:name=".EditIncomeActivity" android:exported="true" />
-        <activity android:name=".EditExpenseActivity" android:exported="true" />
-        <activity android:name=".ScanBillActivity" android:exported="true" />
-        <activity android:name=".EditOnboardingActivity" android:exported="true" />
         <activity android:name=".PrivacyPolicyActivity" android:exported="true" />
         <activity android:name=".TermsOfUseActivity" android:exported="true" />
-        <activity android:name=".AddRecurringActivity" android:exported="true" />
-        
+        <activity android:name=".AddExpenseActivity" android:exported="false" />
+        <activity android:name=".TransactionsActivity" android:exported="false" />
+        <activity android:name=".ProfileActivity" android:exported="false" />
+        <activity android:name=".AddIncomeActivity" android:exported="false" />
+        <activity android:name=".EditProfileActivity" android:exported="false" />
+        <activity android:name=".SettingsActivity" android:exported="false" />
+        <activity android:name=".BudgetActivity" android:exported="false" />
+        <activity android:name=".GoalsActivity" android:exported="false" />
+        <activity android:name=".AnalyticsActivity" android:exported="false" />
+        <activity android:name=".EditIncomeActivity" android:exported="false" />
+        <activity android:name=".EditExpenseActivity" android:exported="false" />
+        <activity android:name=".ScanBillActivity" android:exported="false" />
+        <activity android:name=".EditOnboardingActivity" android:exported="false" />
+
+
         <receiver
             android:name=".receivers.BootReceiver"
             android:enabled="true"

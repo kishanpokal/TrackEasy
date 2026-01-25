@@ -22,14 +22,18 @@ import kotlin.random.Random
 
 object NotificationCenter {
 
-    // Notification Channels
-    const val CHANNEL_GENERAL = "trackeasy_general"           // Daily reminders, motivational
-    const val CHANNEL_BUDGET = "trackeasy_budget"             // Budget warnings
-    const val CHANNEL_ALERT = "trackeasy_critical_alert"      // NEGATIVE BALANCE, urgent only
+    /* ---------------- Channels ---------------- */
+
+    const val CHANNEL_GENERAL = "trackeasy_general"
+    const val CHANNEL_BUDGET = "trackeasy_budget"
+    const val CHANNEL_ALERT = "trackeasy_critical_alert"
+
     const val GROUP_TRANSACTIONS = "trackeasy_group_transactions"
     private const val SUMMARY_ID = 9999
 
     private var isInitialized = false
+
+    /* ---------------- Initialization ---------------- */
 
     fun initialize(context: Context) {
         if (isInitialized) return
@@ -38,25 +42,23 @@ object NotificationCenter {
     }
 
     private fun createAllChannels(context: Context) {
-        // If your minSdk >= 26 this check is technically unnecessary but harmless
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
 
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
 
         val channels = listOf(
-            // General Reminders
+
             NotificationChannel(
                 CHANNEL_GENERAL,
                 "Daily Reminders",
                 NotificationManager.IMPORTANCE_DEFAULT
             ).apply {
-                description = "Motivational reminders to track your expenses"
-                setShowBadge(true)
+                description = "Motivational reminders and goal updates"
                 enableLights(true)
                 lightColor = Color.CYAN
+                setShowBadge(true)
             },
 
-            // Budget Alerts
             NotificationChannel(
                 CHANNEL_BUDGET,
                 "Budget Alerts",
@@ -64,28 +66,27 @@ object NotificationCenter {
             ).apply {
                 description = "Warnings when you're close to budget limits"
                 enableVibration(true)
-                setSound(null, null)
                 setShowBadge(true)
             },
 
-            // Critical: Negative Balance
             NotificationChannel(
                 CHANNEL_ALERT,
                 "Critical Alerts",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "Urgent alerts when your balance goes negative"
+                description = "Urgent alerts like negative balance"
                 enableVibration(true)
                 enableLights(true)
                 lightColor = Color.RED
-                setBypassDnd(false) // Respects Do Not Disturb (user can override in settings)
-                setShowBadge(true)
                 lockscreenVisibility = NotificationCompat.VISIBILITY_PUBLIC
+                setShowBadge(true)
             }
         )
 
         nm.createNotificationChannels(channels)
     }
+
+    /* ---------------- Permission ---------------- */
 
     fun hasPermission(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -98,11 +99,12 @@ object NotificationCenter {
         }
     }
 
+    /* ---------------- Core Show Function ---------------- */
+
     /**
-     * Show a notification
-     * @param autoCancel dismiss on tap? (default: true)
-     * @param color accent color (used on Android 5.0+)
-     * @param priority override channel priority if needed
+     * Show a notification.
+     *
+     * @param intent Optional deep-link intent (Goal, Budget, etc.)
      */
     @SuppressLint("MissingPermission")
     fun show(
@@ -110,22 +112,31 @@ object NotificationCenter {
         title: String,
         message: String,
         channelId: String = CHANNEL_GENERAL,
+        destination: String? = null,
+        goalId: String? = null,
         groupKey: String? = null,
         @DrawableRes icon: Int = R.drawable.ic_notification,
         priority: Int = NotificationCompat.PRIORITY_DEFAULT,
-        color: Int? = null,                     // <-- changed from Long to Int?
+        color: Int? = null,
         autoCancel: Boolean = true,
         vibrate: Boolean? = null
     ) {
         if (!hasPermission(context)) return
-        // Critical alerts bypass quiet hours
+
+        // Respect quiet hours except for critical alerts
         if (channelId != CHANNEL_ALERT && isInQuietHours(context)) return
 
         initialize(context)
 
-        val intent = Intent(context, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        val launchIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+
+            if (destination == "goals") {
+                putExtra("destination", "goals")
+                goalId?.let { putExtra("goalId", it) }
+            }
         }
+
 
         val pendingIntentFlags =
             PendingIntent.FLAG_UPDATE_CURRENT or
@@ -133,8 +144,12 @@ object NotificationCenter {
                         PendingIntent.FLAG_IMMUTABLE
                     else 0
 
-        val pendingIntent =
-            PendingIntent.getActivity(context, 0, intent, pendingIntentFlags)
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            System.currentTimeMillis().toInt(), // ensures uniqueness
+            launchIntent,
+            pendingIntentFlags
+        )
 
         val builder = NotificationCompat.Builder(context, channelId)
             .setSmallIcon(icon)
@@ -146,17 +161,15 @@ object NotificationCenter {
             .setPriority(priority)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
 
-        color?.let { builder.color = it }
+        color?.let { builder.setColor(it) }
         groupKey?.let { builder.setGroup(it) }
+
         vibrate?.let {
-            if (it) {
-                builder.setVibrate(longArrayOf(0, 300, 200, 300))
-            } else {
-                builder.setVibrate(longArrayOf(0))
-            }
+            if (it) builder.setVibrate(longArrayOf(0, 300, 200, 300))
+            else builder.setVibrate(longArrayOf(0))
         }
 
-        // Special styling for critical alerts
+        // Critical alert styling
         if (channelId == CHANNEL_ALERT) {
             builder.setColor(Color.RED)
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
@@ -167,11 +180,11 @@ object NotificationCenter {
             .notify(Random.nextInt(10000, 99999), builder.build())
     }
 
-    /** Show grouped summary (e.g., "5 new transactions") */
+    /* ---------------- Grouped Summary ---------------- */
+
     @SuppressLint("MissingPermission")
     fun showSummary(context: Context, lines: List<String>, totalCount: Int) {
-        if (lines.isEmpty()) return
-        if (!hasPermission(context)) return
+        if (lines.isEmpty() || !hasPermission(context)) return
 
         val inboxStyle = NotificationCompat.InboxStyle()
         lines.take(7).forEach { inboxStyle.addLine(it) }
@@ -190,7 +203,8 @@ object NotificationCenter {
         NotificationManagerCompat.from(context).notify(SUMMARY_ID, summary)
     }
 
-    /** Quiet hours: 10 PM – 7 AM by default (user can change in settings) */
+    /* ---------------- Quiet Hours ---------------- */
+
     private fun isInQuietHours(context: Context): Boolean {
         val prefs = prefs(context)
         val startHour = prefs.getInt("quiet_start_hour", 22)

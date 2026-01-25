@@ -110,7 +110,7 @@ fun PrivacyPolicyScreen() {
             TopAppBar(
                 title = {
                     Text(
-                        "Privacy Policy",
+                        "Privacy & Policy",
                         fontWeight = FontWeight.SemiBold
                     )
                 },
@@ -462,7 +462,7 @@ fun PrivacyPolicyScreen() {
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Text(
-                        text = "Governed by the laws of the United States",
+                        text = "Governed by the laws of the India",
                         fontSize = 13.sp,
                         color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.6f),
                         textAlign = TextAlign.Center

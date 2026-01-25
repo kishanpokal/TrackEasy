@@ -1,6 +1,8 @@
 package com.kishan.trackeasy.workers
 
 import android.content.Context
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.work.*
 import com.kishan.trackeasy.notifications.workers.DailyReminderSetupWorker
 import java.time.ZoneId
@@ -24,6 +26,7 @@ class DailyResetWorker(
         private const val REMINDER_SETUP_WORK_NAME = "daily_reminder_setup"
     }
 
+    @RequiresApi(Build.VERSION_CODES.GINGERBREAD)
     override fun doWork(): Result {
         return try {
             // 1. YOUR EXISTING DAILY LOGIC (keep whatever you already do)
@@ -66,6 +69,7 @@ class DailyResetWorker(
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.O)
     private fun calculateNextRunTime(hour: Int, minute: Int): Long {
         val zone = ZoneId.systemDefault()
         var nextRun = ZonedDateTime.now(zone)
