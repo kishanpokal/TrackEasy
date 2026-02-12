@@ -68,8 +68,6 @@ import com.kishan.trackeasy.ui.components.AppNavigationBar
 import com.kishan.trackeasy.ui.settings.NotificationSettingsScreen
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
-import com.kishan.trackeasy.workers.DailyResetWorker
-import com.kishan.trackeasy.notifications.workers.RandomNotificationWorker
 import kotlinx.coroutines.launch
 import java.text.ParseException
 import java.text.SimpleDateFormat
@@ -200,7 +198,6 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) {
                 Log.d("MainActivity", "Notification permission granted")
-                scheduleRandomNotifications()
             } else {
                 Log.w("MainActivity", "Notification permission denied")
             }
@@ -239,6 +236,29 @@ class MainActivity : ComponentActivity() {
         }
 
         NotificationCenter.initialize(this)
+        val destination = intent?.getStringExtra("destination")
+        val goalIdFromNotification = intent?.getStringExtra("goalId")
+
+        when (destination) {
+            "goals" -> {
+                startActivity(
+                    Intent(this, GoalsActivity::class.java).apply {
+                        goalIdFromNotification?.let {
+                            putExtra("goalId", it)
+                        }
+                    }
+                )
+                finish()
+                return
+            }
+
+            "budget" -> {
+                startActivity(Intent(this, BudgetActivity::class.java))
+                finish()
+                return
+            }
+        }
+
 
         setContent {
             var userData by remember { mutableStateOf<UserData?>(null) }
@@ -395,8 +415,7 @@ class MainActivity : ComponentActivity() {
                             message = "Your wallet is now ₹${String.format(Locale.getDefault(), "%.0f", -currentBalance)} in the red!",
                             channelId = NotificationCenter.CHANNEL_ALERT,
                             priority = androidx.core.app.NotificationCompat.PRIORITY_HIGH,
-                            color = 0xFFE53935.toInt(),
-                            autoCancel = false
+                            color = 0xFFE53935.toInt()
                         )
                     }
                     wasBalanceNegative = true
@@ -485,61 +504,31 @@ class MainActivity : ComponentActivity() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
             permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            scheduleRandomNotifications()
         }
     } // end onCreate
 
-    private fun scheduleRandomNotifications() {
-        Log.d("MainActivity", "Scheduling 5 random notifications")
-        val workManager = WorkManager.getInstance(this)
-        val todayKey = java.text.SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(System.currentTimeMillis())
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
 
-        // cancel previous day's jobs (explicit names)
-        for (i in 0 until 5) {
-            workManager.cancelUniqueWork("random_notification_${todayKey}_$i")
+        val destination = intent.getStringExtra("destination")
+        val goalId = intent.getStringExtra("goalId")
+
+        when (destination) {
+            "goals" -> {
+                startActivity(
+                    Intent(this, GoalsActivity::class.java).apply {
+                        goalId?.let { putExtra("goalId", it) }
+                    }
+                )
+                finish()
+            }
+
+            "budget" -> {
+                startActivity(Intent(this, BudgetActivity::class.java))
+                finish()
+            }
         }
-
-        val endOfDay = Calendar.getInstance().apply {
-            set(Calendar.HOUR_OF_DAY, 23)
-            set(Calendar.MINUTE, 59)
-            set(Calendar.SECOND, 59)
-            set(Calendar.MILLISECOND, 999)
-        }.timeInMillis
-
-        val maxDelay = (endOfDay - System.currentTimeMillis()).coerceAtLeast(0L)
-
-        repeat(5) { index ->
-            val randomDelay = if (maxDelay > 0) kotlin.random.Random.nextLong(0, maxDelay) else 0L
-            val workRequest = OneTimeWorkRequestBuilder<RandomNotificationWorker>()
-                .setInitialDelay(randomDelay, TimeUnit.MILLISECONDS)
-                .addTag("random_notification_$index")
-                .build()
-            workManager.enqueueUniqueWork(
-                "random_notification_${todayKey}_$index",
-                ExistingWorkPolicy.REPLACE,
-                workRequest
-            )
-        }
-        scheduleDailyReset()
-    }
-
-    private fun scheduleDailyReset() {
-        Log.d("MainActivity", "Scheduling daily reset")
-        val workManager = WorkManager.getInstance(this)
-        val nextMidnight = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, 0)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val delay = (nextMidnight.timeInMillis - System.currentTimeMillis()).coerceAtLeast(0L)
-        val resetWorkRequest = OneTimeWorkRequestBuilder<DailyResetWorker>()
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .addTag("daily_reset")
-            .build()
-        workManager.enqueueUniqueWork("daily_reset", ExistingWorkPolicy.REPLACE, resetWorkRequest)
     }
 }
 

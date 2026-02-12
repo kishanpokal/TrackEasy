@@ -10,9 +10,8 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
-import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -29,6 +28,7 @@ import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import android.content.Context
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -44,6 +44,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -65,16 +66,12 @@ import kotlinx.coroutines.launch
 import java.io.Serializable
 import java.util.Locale
 
-// Simple UserData class for passing to EditOnboardingActivity
-// Remove if you already have one defined elsewhere
-
 class SettingsActivity : ComponentActivity() {
     private val themeViewModel: ThemeViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // FULL IMMERSIVE MODE: Hide status bar + navigation bar (swipe to reveal)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val controller = WindowInsetsControllerCompat(window, window.decorView)
         controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
@@ -121,7 +118,7 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
     var isVisible by remember { mutableStateOf(false) }
     val animatedFloat by animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
-        animationSpec = tween(500)
+        animationSpec = tween(600, easing = FastOutSlowInEasing)
     )
 
     var currencyDialog by remember { mutableStateOf(false) }
@@ -133,7 +130,6 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
     var verifyDialog by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
 
-    // Load user info
     LaunchedEffect(uid) {
         if (uid.isNotEmpty()) {
             try {
@@ -146,7 +142,6 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
                 currency = doc.getString("currency") ?: "INR"
                 email = docEmail
 
-                // Check for pending email finalization
                 if (!pending.isNullOrEmpty() && pending == currentEmail && currentEmail != docEmail) {
                     handleEmailFinalization(auth.currentUser!!, currentEmail, docEmail, context)
                     val updatedDoc = db.collection("users").document(uid).get().await()
@@ -164,25 +159,42 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
 
     Scaffold(
         topBar = {
-            CenterAlignedTopAppBar(
+            TopAppBar(
                 title = {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("Settings", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold))
-                        Text("Manage your account", style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f))
+                    Column(modifier = Modifier.padding(start = 4.dp)) {
+                        Text(
+                            "Settings",
+                            style = MaterialTheme.typography.headlineSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.5).sp
+                            )
+                        )
+                        Text(
+                            "Manage your account & preferences",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.alpha(0.8f)
+                        )
                     }
                 },
                 navigationIcon = {
-                    IconButton(onClick = { (context as? Activity)?.finish() }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, null,
-                            tint = MaterialTheme.colorScheme.onBackground)
+                    IconButton(
+                        onClick = { (context as? Activity)?.finish() },
+                        modifier = Modifier.padding(start = 4.dp)
+                    ) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 },
-                colors = TopAppBarDefaults.centerAlignedTopAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent
                 )
             )
-        }
+        },
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
 
         Box(
@@ -190,251 +202,280 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
                 .fillMaxSize()
                 .background(
                     Brush.verticalGradient(
-                        listOf(
+                        colors = listOf(
                             MaterialTheme.colorScheme.background,
-                            MaterialTheme.colorScheme.background.copy(alpha = 0.95f)
-                        )
+                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
+                            MaterialTheme.colorScheme.background
+                        ),
+                        startY = 0f,
+                        endY = 2000f
                     )
                 )
-                .padding(bottom = padding.calculateBottomPadding() + 16.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
                     .padding(padding)
-                    .padding(horizontal = 16.dp)
+                    .padding(horizontal = 20.dp)
                     .alpha(animatedFloat),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                verticalArrangement = Arrangement.spacedBy(20.dp)
             ) {
+                Spacer(Modifier.height(4.dp))
+
+                // Enhanced Profile Header
+                AnimatedVisibility(
+                    visible = isVisible,
+                    enter = fadeIn(animationSpec = tween(500)) + slideInVertically(
+                        animationSpec = tween(500, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    EnhancedProfileHeader(username, email)
+                }
+
                 Spacer(Modifier.height(8.dp))
 
-                ProfileHeaderCard(username, email,
-                    modifier = Modifier.scale(animatedFloat).animateContentSize())
-
-                SectionHeader("Account Settings", Icons.Outlined.AccountCircle)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    EnhancedSettingCard(Icons.Outlined.Person, "Username", username) { inputDialog = true }
-                    EnhancedSettingCard(Icons.Outlined.Email, "Email Address", email) { emailDialog = true }
-                    EnhancedSettingCard(Icons.Outlined.Lock, "Password", "••••••••") { passwordDialog = true }
-
-                    // Edit Wallet & Profile — Opens EditOnboardingActivity with full user data
-                    EnhancedSettingCard(
-                        icon = Icons.Outlined.Info,
-                        label = "Edit Wallet & Profile",
-                        value = "Open Edit Onboarding"
+                // Account Section
+                AnimatedVisibility(
+                    visible = isVisible,
+                    enter = fadeIn(animationSpec = tween(500, delayMillis = 100)) + slideInVertically(
+                        animationSpec = tween(500, delayMillis = 100, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    SettingsSection(
+                        title = "Account",
+                        icon = Icons.Outlined.AccountCircle
                     ) {
-                        if (uid.isBlank()) {
-                            Toast.makeText(context, "User not logged in", Toast.LENGTH_SHORT).show()
-                            return@EnhancedSettingCard
-                        }
+                        ModernSettingItem(
+                            icon = Icons.Outlined.Person,
+                            title = "Username",
+                            subtitle = username,
+                            onClick = { inputDialog = true }
+                        )
+                        ModernSettingItem(
+                            icon = Icons.Outlined.Email,
+                            title = "Email Address",
+                            subtitle = email,
+                            onClick = { emailDialog = true }
+                        )
+                        ModernSettingItem(
+                            icon = Icons.Outlined.Lock,
+                            title = "Password",
+                            subtitle = "••••••••",
+                            onClick = { passwordDialog = true }
+                        )
+                        ModernSettingItem(
+                            icon = Icons.Outlined.Edit,
+                            title = "Edit Wallet & Profile",
+                            subtitle = "Customize your financial details",
+                            onClick = {
+                                if (uid.isBlank()) {
+                                    Toast.makeText(context, "User not logged in", Toast.LENGTH_SHORT).show()
+                                    return@ModernSettingItem
+                                }
+                                isLoading = true
+                                coroutineScope.launch {
+                                    try {
+                                        val snap = db.collection("users").document(uid).get().await()
+                                        val doc = snap.data ?: emptyMap<String, Any>()
 
-                        isLoading = true
-                        coroutineScope.launch {
-                            try {
-                                val snap = db.collection("users").document(uid).get().await()
-                                val doc = snap.data ?: emptyMap<String, Any>()
+                                        val nickname = doc["nickname"] as? String ?: ""
+                                        val tagline = doc["tagline"] as? String ?: ""
+                                        val walletName = doc["walletName"] as? String ?: ""
+                                        val walletColor = doc["walletColor"] as? String ?: "#FFFFFF"
+                                        val totalSalary = doc["totalSalary"]?.toString() ?: "0"
+                                        val startingBalance = doc["startingBalance"]?.toString() ?: "0"
+                                        val currency = doc["currency"] as? String ?: ""
+                                        val theme = doc["theme"] as? String ?: "light"
+                                        val country = doc["country"] as? String ?: ""
+                                        val phone = doc["phone"] as? String ?: ""
+                                        val notificationsEnabled = doc["notificationsEnabled"] as? Boolean ?: true
 
-                                val nickname = doc["nickname"] as? String ?: ""
-                                val tagline = doc["tagline"] as? String ?: ""
-                                val walletName = doc["walletName"] as? String ?: ""
-                                val walletColor = doc["walletColor"] as? String ?: "#FFFFFF"
-                                val totalSalary = doc["totalSalary"]?.toString() ?: "0"
-                                val startingBalance = doc["startingBalance"]?.toString() ?: "0"
-                                val currency = doc["currency"] as? String ?: ""
-                                val theme = doc["theme"] as? String ?: "light"
-                                val country = doc["country"] as? String ?: ""
-                                val phone = doc["phone"] as? String ?: ""
-                                val notificationsEnabled = doc["notificationsEnabled"] as? Boolean ?: true
+                                        val salaryRaw = doc["salary"]
+                                        val salaryMap: Map<String, String> = when (salaryRaw) {
+                                            is Map<*, *> -> salaryRaw.mapNotNull { e ->
+                                                val k = e.key?.toString()
+                                                val v = e.value?.toString() ?: ""
+                                                if (k != null) k to v else null
+                                            }.toMap()
+                                            else -> emptyMap()
+                                        }
 
-                                val salaryRaw = doc["salary"]
-                                val salaryMap: Map<String, String> = when (salaryRaw) {
-                                    is Map<*, *> -> salaryRaw.mapNotNull { e ->
-                                        val k = e.key?.toString()
-                                        val v = e.value?.toString() ?: ""
-                                        if (k != null) k to v else null
-                                    }.toMap()
-                                    else -> emptyMap()
+                                        val userData = UserData(
+                                            nickname = nickname,
+                                            tagline = tagline,
+                                            walletName = walletName,
+                                            walletColor = walletColor,
+                                            salary = salaryMap,
+                                            totalSalary = totalSalary,
+                                            startingBalance = startingBalance,
+                                            currency = currency,
+                                            theme = theme,
+                                            country = country,
+                                            phone = phone,
+                                            notificationsEnabled = notificationsEnabled
+                                        )
+
+                                        val intent = Intent(context, EditOnboardingActivity::class.java).apply {
+                                            putExtra("EXTRA_USER_DATA", userData)
+                                        }
+                                        context.startActivity(intent)
+
+                                    } catch (e: Exception) {
+                                        Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                    } finally {
+                                        isLoading = false
+                                    }
+                                }
+                            }
+                        )
+                    }
+                }
+
+                // Preferences Section
+                AnimatedVisibility(
+                    visible = isVisible,
+                    enter = fadeIn(animationSpec = tween(500, delayMillis = 200)) + slideInVertically(
+                        animationSpec = tween(500, delayMillis = 200, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    SettingsSection(
+                        title = "Preferences",
+                        icon = Icons.Outlined.Tune
+                    ) {
+                        ModernSettingItem(
+                            icon = Icons.Outlined.Public,
+                            title = "Country & Region",
+                            subtitle = country,
+                            onClick = { currencyDialog = true }
+                        )
+                        ModernSettingItem(
+                            icon = Icons.Outlined.AttachMoney,
+                            title = "Currency",
+                            subtitle = currency,
+                            isClickable = false,
+                            onClick = {}
+                        )
+                        ModernSettingItem(
+                            icon = Icons.Outlined.Palette,
+                            title = "Appearance",
+                            subtitle = if (themeViewModel.themeMode.collectAsState().value == ThemeMode.DARK) "Dark Mode" else "Light Mode",
+                            onClick = { themeDialog = true }
+                        )
+                    }
+                }
+
+                // About & Legal Section
+                AnimatedVisibility(
+                    visible = isVisible,
+                    enter = fadeIn(animationSpec = tween(500, delayMillis = 300)) + slideInVertically(
+                        animationSpec = tween(500, delayMillis = 300, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    SettingsSection(
+                        title = "About & Legal",
+                        icon = Icons.Outlined.Info
+                    ) {
+                        ModernSettingItem(
+                            icon = Icons.Outlined.PrivacyTip,
+                            title = "Privacy Policy",
+                            subtitle = "View our privacy terms",
+                            onClick = {
+                                try {
+                                    val intent = Intent(context, PrivacyPolicyActivity::class.java)
+                                    context.startActivity(intent)
+                                } catch (e: Exception) {
+                                    Log.e("Settings", "Failed to open PrivacyPolicyActivity", e)
+                                    Toast.makeText(context, "Unable to open Privacy Policy", Toast.LENGTH_SHORT).show()
+                                }
+                            }
+                        )
+                        ModernSettingItem(
+                            icon = Icons.Outlined.Email,
+                            title = "Contact Support",
+                            subtitle = "support@trackeasy.com",
+                            onClick = {
+                                val supportEmail = "support@trackeasy.com"
+                                val subject = Uri.encode("TrackEasy Support")
+                                val body = Uri.encode("Hi TrackEasy team,\n\nI need help with: \n\n(Please describe your issue)\n\nApp version: \nDevice: ")
+                                val mailUri = Uri.parse("mailto:$supportEmail?subject=$subject&body=$body")
+                                val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
+                                    data = mailUri
                                 }
 
-                                val userData = UserData(
-                                    nickname = nickname,
-                                    tagline = tagline,
-                                    walletName = walletName,
-                                    walletColor = walletColor,
-                                    salary = salaryMap,
-                                    totalSalary = totalSalary,
-                                    startingBalance = startingBalance,
-                                    currency = currency,
-                                    theme = theme,
-                                    country = country,
-                                    phone = phone,
-                                    notificationsEnabled = notificationsEnabled
-                                )
-
-                                val intent = Intent(context, EditOnboardingActivity::class.java).apply {
-                                    putExtra("EXTRA_USER_DATA", userData)
+                                try {
+                                    emailIntent.setPackage("com.google.android.gm")
+                                    context.startActivity(emailIntent)
+                                } catch (e: ActivityNotFoundException) {
+                                    try {
+                                        val chooser = Intent.createChooser(Intent(Intent.ACTION_SENDTO).apply { data = mailUri }, "Send email")
+                                        context.startActivity(chooser)
+                                    } catch (ex: Exception) {
+                                        Log.e("Settings", "Failed to open email client", ex)
+                                        Toast.makeText(context, "No email app available", Toast.LENGTH_SHORT).show()
+                                    }
+                                } catch (e: Exception) {
+                                    Log.e("Settings", "Failed to open email client", e)
+                                    Toast.makeText(context, "Unable to open email client", Toast.LENGTH_SHORT).show()
                                 }
-                                context.startActivity(intent)
-
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                            } finally {
-                                isLoading = false
                             }
-                        }
+                        )
                     }
                 }
 
-                SectionHeader("Preferences", Icons.Outlined.Settings)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    EnhancedSettingCard(Icons.Outlined.Flag, "Country", country) { currencyDialog = true }
-
-                    // <-- ADDED: Recurring Transactions button (opens RecurrEditActivity) -->
-//                    EnhancedSettingCard(
-//                        icon = Icons.Default.Repeat,
-//                        label = "Recurring Transactions",
-//                        value = "Manage recurring income/expense"
-//                    ) {
-//                        try {
-//                            val intent = Intent(context, AddRecurringActivity::class.java)
-//                            context.startActivity(intent)
-//                        } catch (e: Exception) {
-//                            Log.e("Settings", "Failed to open RecurrEditActivity", e)
-//                            Toast.makeText(context, "Unable to open Recurring Transactions", Toast.LENGTH_SHORT).show()
-//                        }
-//                    }
-
-                    EnhancedSettingCard(Icons.Outlined.AttachMoney, "Currency", currency, isClickable = false) {}
-                    EnhancedSettingCard(Icons.Outlined.Palette,
-                        "Theme",
-                        if (themeViewModel.themeMode.collectAsState().value == ThemeMode.DARK) "Dark" else "Light"
-                    ) { themeDialog = true }
-                }
-
-                // ======= Added About & Legal section (opens PrivacyPolicyActivity & Contact us) =======
-                SectionHeader("About & Legal", Icons.Outlined.Info)
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    EnhancedSettingCard(
-                        icon = Icons.Outlined.Gavel,
-                        label = "Privacy & Policy",
-                        value = "View"
-                    ) {
-                        // open the PrivacyPolicyActivity (assumes it's in same package)
-                        try {
-                            val intent = Intent(context, PrivacyPolicyActivity::class.java)
-                            context.startActivity(intent)
-                        } catch (e: Exception) {
-                            Log.e("Settings", "Failed to open PrivacyPolicyActivity", e)
-                            Toast.makeText(context, "Unable to open Privacy Policy", Toast.LENGTH_SHORT).show()
+                // Danger Zone
+                AnimatedVisibility(
+                    visible = isVisible,
+                    enter = fadeIn(animationSpec = tween(500, delayMillis = 400)) + slideInVertically(
+                        animationSpec = tween(500, delayMillis = 400, easing = FastOutSlowInEasing)
+                    )
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        ) {
+                            Icon(
+                                Icons.Outlined.Warning,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                "Danger Zone",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.15.sp
+                                ),
+                                color = MaterialTheme.colorScheme.error
+                            )
                         }
-                    }
-
-                    EnhancedSettingCard(
-                        icon = Icons.Outlined.MailOutline,
-                        label = "Contact Us",
-                        value = "support@trackeasy.com"
-                    ) {
-                        // try to open Gmail with pre-filled message, otherwise fall back to chooser
-                        val supportEmail = "support@trackeasy.com"
-                        val subject = Uri.encode("TrackEasy Support")
-                        val body = Uri.encode("Hi TrackEasy team,\n\nI need help with: \n\n(Please describe your issue)\n\nApp version: \nDevice: ")
-                        val mailUri = Uri.parse("mailto:$supportEmail?subject=$subject&body=$body")
-                        val emailIntent = Intent(Intent.ACTION_SENDTO).apply {
-                            data = mailUri
-                        }
-
-                        // prefer Gmail if available
-                        try {
-                            emailIntent.setPackage("com.google.android.gm")
-                            context.startActivity(emailIntent)
-                        } catch (e: ActivityNotFoundException) {
-                            // Gmail not installed — open chooser
-                            try {
-                                val chooser = Intent.createChooser(Intent(Intent.ACTION_SENDTO).apply { data = mailUri }, "Send email")
-                                context.startActivity(chooser)
-                            } catch (ex: Exception) {
-                                Log.e("Settings", "Failed to open email client", ex)
-                                Toast.makeText(context, "No email app available", Toast.LENGTH_SHORT).show()
-                            }
-                        } catch (e: Exception) {
-                            Log.e("Settings", "Failed to open email client", e)
-                            Toast.makeText(context, "Unable to open email client", Toast.LENGTH_SHORT).show()
-                        }
+                        LogoutButton { logoutDialog = true }
                     }
                 }
 
-                SectionHeader("Danger Zone", Icons.Outlined.Warning, MaterialTheme.colorScheme.error)
-                LogoutCard { logoutDialog = true }
-
-                Spacer(Modifier.height(80.dp))
+                Spacer(Modifier.height(100.dp))
             }
         }
     }
 
-    // Username update dialog
+    // Dialogs
     if (inputDialog) {
         var newName by remember { mutableStateOf(username) }
         var usernameAvailable by remember { mutableStateOf(true) }
         var checkingUsername by remember { mutableStateOf(false) }
-        EnhancedAlertDialog(
+
+        ModernDialog(
             onDismissRequest = { if (!isLoading) inputDialog = false },
-            dismissOnClickOutside = false,
             icon = Icons.Outlined.Person,
             title = "Change Username",
-            content = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    OutlinedTextField(
-                        value = newName,
-                        onValueChange = { newValue ->
-                            newName = newValue
-                            if (newName.isNotBlank() && newName != username) {
-                                checkingUsername = true
-                                db.collection("usernames").document(newName.lowercase(Locale.ROOT)).get()
-                                    .addOnSuccessListener { doc ->
-                                        usernameAvailable = !doc.exists()
-                                        checkingUsername = false
-                                    }
-                                    .addOnFailureListener {
-                                        checkingUsername = false
-                                    }
-                            } else {
-                                usernameAvailable = true
-                            }
-                        },
-                        label = { Text("New Username") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isLoading,
-                        isError = !usernameAvailable,
-                        supportingText = {
-                            if (checkingUsername) {
-                                Text("Checking...", color = MaterialTheme.colorScheme.primary)
-                            } else if (!usernameAvailable) {
-                                Text("Username taken", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    )
-                    if (isLoading) {
-                        Spacer(Modifier.height(16.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Updating your username...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            },
+            subtitle = "Choose a unique username for your account",
+            confirmText = "Update",
             onConfirm = {
                 if (isLoading || !usernameAvailable || newName.isBlank()) {
                     if (!usernameAvailable) Toast.makeText(context, "Choose an available username", Toast.LENGTH_SHORT).show()
-                    return@EnhancedAlertDialog
+                    return@ModernDialog
                 }
                 isLoading = true
                 coroutineScope.launch {
@@ -472,8 +513,46 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
                         }
                     }
                 }
-            }
-        )
+            },
+            isLoading = isLoading
+        ) {
+            OutlinedTextField(
+                value = newName,
+                onValueChange = { newValue ->
+                    newName = newValue
+                    if (newName.isNotBlank() && newName != username) {
+                        checkingUsername = true
+                        db.collection("usernames").document(newName.lowercase(Locale.ROOT)).get()
+                            .addOnSuccessListener { doc ->
+                                usernameAvailable = !doc.exists()
+                                checkingUsername = false
+                            }
+                            .addOnFailureListener {
+                                checkingUsername = false
+                            }
+                    } else {
+                        usernameAvailable = true
+                    }
+                },
+                label = { Text("New Username") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isLoading,
+                isError = !usernameAvailable,
+                supportingText = {
+                    if (checkingUsername) {
+                        Text("Checking availability...", color = MaterialTheme.colorScheme.primary)
+                    } else if (!usernameAvailable) {
+                        Text("This username is already taken", color = MaterialTheme.colorScheme.error)
+                    }
+                },
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
+                )
+            )
+        }
     }
 
     var newEmail by remember { mutableStateOf("") }
@@ -495,109 +574,18 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
     }
 
     if (emailDialog) {
-        EnhancedAlertDialog(
+        ModernDialog(
             onDismissRequest = { emailDialog = false; resetEmailDialog() },
-            dismissOnClickOutside = false,
             icon = Icons.Outlined.Email,
-            title = "Change Email",
-            content = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    OutlinedTextField(
-                        value = oldEmailDisplay,
-                        onValueChange = {},
-                        label = { Text("Old Email") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = false,
-                        supportingText = { Text("Current email (cannot edit)", color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)) }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = newEmail,
-                        onValueChange = { newValue ->
-                            newEmail = newValue
-                            if (newEmail.isNotBlank() && newEmail.trim().lowercase(Locale.ROOT) != email.lowercase(Locale.ROOT)) {
-                                checkingEmail = true
-                                coroutineScope.launch {
-                                    try {
-                                        val trimmed = newEmail.trim()
-                                        val methods = auth.fetchSignInMethodsForEmail(trimmed).await().signInMethods
-                                        emailAvailable = methods.isNullOrEmpty()
-                                    } catch (e: Exception) {
-                                        Log.e("Settings", "Email check failed", e)
-                                        emailAvailable = false
-                                    }
-                                    checkingEmail = false
-                                }
-                            } else {
-                                emailAvailable = true
-                            }
-                        },
-                        label = { Text("New Email") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !emailLoading,
-                        isError = !emailAvailable,
-                        supportingText = {
-                            if (checkingEmail) {
-                                Text("Checking...", color = MaterialTheme.colorScheme.primary)
-                            } else if (!emailAvailable) {
-                                Text("Email taken or invalid", color = MaterialTheme.colorScheme.error)
-                            }
-                        }
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(
-                        value = reauthPassword,
-                        onValueChange = { reauthPassword = it },
-                        label = { Text("Current Password (for verification)") },
-                        singleLine = true,
-                        visualTransformation = if (reauthPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { reauthPasswordVisible = !reauthPasswordVisible }, enabled = !emailLoading) {
-                                Icon(if (reauthPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !emailLoading
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    Text(
-                        "IMPORTANT: You will be LOGGED OUT immediately after confirming. Check your new email, verify it, then login with NEW EMAIL.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        "Verification link will be sent to new email address",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        textAlign = TextAlign.Center
-                    )
-                    if (emailLoading) {
-                        Spacer(Modifier.height(16.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Sending verification & logging out...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            },
+            title = "Change Email Address",
+            subtitle = "You'll be logged out after verification is sent",
+            confirmText = "Send Verification",
             onConfirm = {
                 if (emailLoading || !emailAvailable || newEmail.isBlank() || reauthPassword.isBlank()) {
                     Toast.makeText(context, "Invalid input or email taken", Toast.LENGTH_SHORT).show()
-                    return@EnhancedAlertDialog
+                    return@ModernDialog
                 }
-                val user = auth.currentUser ?: return@EnhancedAlertDialog
+                val user = auth.currentUser ?: return@ModernDialog
                 val trimmedEmail = newEmail.trim()
                 val credential = EmailAuthProvider.getCredential(user.email!!, reauthPassword)
 
@@ -628,7 +616,7 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
 
                         Toast.makeText(
                             context,
-                            "Verification sent to $trimmedEmail\n\n**YOU ARE NOW LOGGED OUT**\n\n1. Check your NEW email\n2. Click verification link\n3. Login with NEW EMAIL",
+                            "Verification sent to $trimmedEmail. Check your email and login with new address.",
                             Toast.LENGTH_LONG
                         ).show()
 
@@ -645,34 +633,125 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
                         emailLoading = false
                     }
                 }
+            },
+            isLoading = emailLoading
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                OutlinedTextField(
+                    value = oldEmailDisplay,
+                    onValueChange = {},
+                    label = { Text("Current Email") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = false,
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        disabledBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f),
+                        disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f)
+                    )
+                )
+
+                OutlinedTextField(
+                    value = newEmail,
+                    onValueChange = { newValue ->
+                        newEmail = newValue
+                        if (newEmail.isNotBlank() && newEmail.trim().lowercase(Locale.ROOT) != email.lowercase(Locale.ROOT)) {
+                            checkingEmail = true
+                            coroutineScope.launch {
+                                try {
+                                    val trimmed = newEmail.trim()
+                                    val methods = auth.fetchSignInMethodsForEmail(trimmed).await().signInMethods
+                                    emailAvailable = methods.isNullOrEmpty()
+                                } catch (e: Exception) {
+                                    Log.e("Settings", "Email check failed", e)
+                                    emailAvailable = false
+                                }
+                                checkingEmail = false
+                            }
+                        } else {
+                            emailAvailable = true
+                        }
+                    },
+                    label = { Text("New Email") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !emailLoading,
+                    isError = !emailAvailable,
+                    supportingText = {
+                        if (checkingEmail) {
+                            Text("Checking availability...", color = MaterialTheme.colorScheme.primary)
+                        } else if (!emailAvailable) {
+                            Text("Email is already in use", color = MaterialTheme.colorScheme.error)
+                        }
+                    },
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = reauthPassword,
+                    onValueChange = { reauthPassword = it },
+                    label = { Text("Current Password") },
+                    singleLine = true,
+                    visualTransformation = if (reauthPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { reauthPasswordVisible = !reauthPasswordVisible }, enabled = !emailLoading) {
+                            Icon(
+                                if (reauthPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                                contentDescription = "Toggle password visibility"
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !emailLoading,
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Icon(
+                            Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            "You will be logged out after verification is sent. Check your new email and login with the new address.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
             }
-        )
+        }
     }
 
     if (verifyDialog) {
         var verifying by remember { mutableStateOf(false) }
-        EnhancedAlertDialog(
+        ModernDialog(
             onDismissRequest = { verifyDialog = false },
-            dismissOnClickOutside = false,
-            icon = Icons.Outlined.Email,
-            title = "Verify Current Email First",
-            content = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "We've sent a verification link to $email.\nPlease verify before changing.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
-                    )
-                    if (verifying) {
-                        Spacer(Modifier.height(16.dp))
-                        CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                        Text("Checking status...")
-                    }
-                }
-            },
+            icon = Icons.Outlined.MarkEmailRead,
+            title = "Verify Current Email",
+            subtitle = "Check your inbox for verification link",
+            confirmText = null,
             onConfirm = null,
-            showConfirmButton = false
-        )
+            isLoading = verifying
+        ) {
+            Text(
+                "We've sent a verification link to $email. Please verify before changing your email address.",
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f)
+            )
+        }
         LaunchedEffect(Unit) {
             verifying = true
             auth.currentUser?.sendEmailVerification()
@@ -699,108 +778,24 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
     var confirmPassVisible by remember { mutableStateOf(false) }
 
     if (passwordDialog) {
-        EnhancedAlertDialog(
+        ModernDialog(
             onDismissRequest = { if (!isLoading) passwordDialog = false },
-            dismissOnClickOutside = false,
             icon = Icons.Outlined.Lock,
             title = "Change Password",
-            content = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    OutlinedTextField(
-                        value = oldPass,
-                        onValueChange = { oldPass = it },
-                        label = { Text("Current Password") },
-                        singleLine = true,
-                        visualTransformation = if (oldPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { oldPassVisible = !oldPassVisible }, enabled = !isLoading) {
-                                Icon(if (oldPassVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isLoading
-                    )
-                    OutlinedTextField(
-                        value = newPass,
-                        onValueChange = { newPass = it },
-                        label = { Text("New Password") },
-                        singleLine = true,
-                        visualTransformation = if (newPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { newPassVisible = !newPassVisible }, enabled = !isLoading) {
-                                Icon(if (newPassVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isLoading
-                    )
-                    OutlinedTextField(
-                        value = confirmPass,
-                        onValueChange = { confirmPass = it },
-                        label = { Text("Confirm Password") },
-                        singleLine = true,
-                        visualTransformation = if (confirmPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
-                        trailingIcon = {
-                            IconButton(onClick = { confirmPassVisible = !confirmPassVisible }, enabled = !isLoading) {
-                                Icon(if (confirmPassVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null)
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isLoading
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    TextButton(
-                        onClick = {
-                            val currentEmail = auth.currentUser?.email
-                            if (currentEmail.isNullOrEmpty()) {
-                                Toast.makeText(context, "No email found for this account", Toast.LENGTH_SHORT).show()
-                            } else {
-                                auth.sendPasswordResetEmail(currentEmail)
-                                    .addOnSuccessListener {
-                                        Toast.makeText(context, "Password reset email sent to $currentEmail", Toast.LENGTH_LONG).show()
-                                    }
-                                    .addOnFailureListener {
-                                        Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
-                                    }
-                            }
-                        },
-                        enabled = !isLoading
-                    ) {
-                        Text(
-                            "Forgot Password?",
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    if (isLoading) {
-                        Spacer(Modifier.height(16.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Updating your password...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            },
+            subtitle = "Ensure your password is strong and secure",
+            confirmText = "Update Password",
             onConfirm = {
-                if (isLoading) return@EnhancedAlertDialog
+                if (isLoading) return@ModernDialog
                 val user = auth.currentUser
                 if (user != null && user.email != null) {
                     val userEmail = user.email!!
                     if (newPass != confirmPass) {
                         Toast.makeText(context, "Passwords do not match", Toast.LENGTH_SHORT).show()
-                        return@EnhancedAlertDialog
+                        return@ModernDialog
                     }
                     if (newPass.length < 8 || !newPass.any { it.isUpperCase() } || !newPass.any { it.isDigit() }) {
                         Toast.makeText(context, "Password must be 8+ chars, include uppercase & number", Toast.LENGTH_LONG).show()
-                        return@EnhancedAlertDialog
+                        return@ModernDialog
                     }
                     isLoading = true
                     coroutineScope.launch {
@@ -829,200 +824,208 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
                 } else {
                     Toast.makeText(context, "User session invalid. Please log in again.", Toast.LENGTH_SHORT).show()
                 }
+            },
+            isLoading = isLoading
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                OutlinedTextField(
+                    value = oldPass,
+                    onValueChange = { oldPass = it },
+                    label = { Text("Current Password") },
+                    singleLine = true,
+                    visualTransformation = if (oldPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { oldPassVisible = !oldPassVisible }, enabled = !isLoading) {
+                            Icon(if (oldPassVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = newPass,
+                    onValueChange = { newPass = it },
+                    label = { Text("New Password") },
+                    singleLine = true,
+                    visualTransformation = if (newPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { newPassVisible = !newPassVisible }, enabled = !isLoading) {
+                            Icon(if (newPassVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                OutlinedTextField(
+                    value = confirmPass,
+                    onValueChange = { confirmPass = it },
+                    label = { Text("Confirm New Password") },
+                    singleLine = true,
+                    visualTransformation = if (confirmPassVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { confirmPassVisible = !confirmPassVisible }, enabled = !isLoading) {
+                            Icon(if (confirmPassVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff, null)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isLoading,
+                    shape = RoundedCornerShape(12.dp)
+                )
+
+                TextButton(
+                    onClick = {
+                        val currentEmail = auth.currentUser?.email
+                        if (currentEmail.isNullOrEmpty()) {
+                            Toast.makeText(context, "No email found for this account", Toast.LENGTH_SHORT).show()
+                        } else {
+                            auth.sendPasswordResetEmail(currentEmail)
+                                .addOnSuccessListener {
+                                    Toast.makeText(context, "Password reset email sent", Toast.LENGTH_LONG).show()
+                                }
+                                .addOnFailureListener {
+                                    Toast.makeText(context, "Failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                                }
+                        }
+                    },
+                    enabled = !isLoading,
+                    modifier = Modifier.align(Alignment.End)
+                ) {
+                    Text("Forgot Password?", style = MaterialTheme.typography.labelLarge)
+                }
             }
-        )
+        }
     }
 
     if (currencyDialog) {
-        EnhancedAlertDialog(
+        ModernDialog(
             onDismissRequest = { if (!isLoading) currencyDialog = false },
-            dismissOnClickOutside = false,
-            icon = Icons.Outlined.Flag,
+            icon = Icons.Outlined.Public,
             title = "Select Country",
-            content = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    CountryDropdown(
-                        label = "Choose Country",
-                        countries = countries,
-                        selected = selectedCountry,
-                        onSelect = { countryObj ->
-                            if (isLoading) return@CountryDropdown
-                            selectedCountry = countryObj
-                            country = countryObj.name
-                            currency = countryObj.currency
-                            isLoading = true
-                            coroutineScope.launch {
-                                auth.currentUser?.let { user ->
-                                    try {
-                                        val countryUpdates = hashMapOf<String, Any>(
-                                            "country" to countryObj.name,
-                                            "currency" to countryObj.currency
-                                        )
-
-                                        db.collection("users").document(user.uid)
-                                            .update(countryUpdates)
-                                            .await()
-
-                                        Log.d("Settings", "Country/currency updated: ${countryObj.name} / ${countryObj.currency}")
-                                        Toast.makeText(context, "Country updated successfully", Toast.LENGTH_SHORT).show()
-                                        currencyDialog = false
-                                    } catch (e: Exception) {
-                                        Log.e("Settings", "Country update failed", e)
-                                        Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                                    } finally {
-                                        isLoading = false
-                                    }
-                                }
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    if (isLoading) {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            "Updating country...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            },
+            subtitle = "Your currency will be updated automatically",
+            confirmText = null,
             onConfirm = null,
-            showConfirmButton = false
-        )
+            isLoading = isLoading
+        ) {
+            CountryDropdown(
+                label = "Choose Country",
+                countries = countries,
+                selected = selectedCountry,
+                onSelect = { countryObj ->
+                    if (isLoading) return@CountryDropdown
+                    selectedCountry = countryObj
+                    country = countryObj.name
+                    currency = countryObj.currency
+                    isLoading = true
+                    coroutineScope.launch {
+                        auth.currentUser?.let { user ->
+                            try {
+                                val countryUpdates = hashMapOf<String, Any>(
+                                    "country" to countryObj.name,
+                                    "currency" to countryObj.currency
+                                )
+
+                                db.collection("users").document(user.uid)
+                                    .update(countryUpdates)
+                                    .await()
+
+                                Log.d("Settings", "Country/currency updated: ${countryObj.name} / ${countryObj.currency}")
+                                Toast.makeText(context, "Country updated successfully", Toast.LENGTH_SHORT).show()
+                                currencyDialog = false
+                            } catch (e: Exception) {
+                                Log.e("Settings", "Country update failed", e)
+                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            } finally {
+                                isLoading = false
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 
     if (themeDialog) {
         val currentTheme = themeViewModel.themeMode.collectAsState().value
-        EnhancedAlertDialog(
+        ModernDialog(
             onDismissRequest = { if (!isLoading) themeDialog = false },
-            dismissOnClickOutside = false,
             icon = Icons.Outlined.Palette,
             title = "Choose Theme",
-            content = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = {
-                                if (isLoading) return@IconButton
-                                isLoading = true
-                                coroutineScope.launch {
-                                    try {
-                                        themeViewModel.setTheme(ThemeMode.LIGHT)
-                                        val themeUpdate = hashMapOf<String, Any>("theme" to "light")
-                                        db.collection("users").document(uid).update(themeUpdate).await()
-                                        Log.d("Settings", "Theme updated to light")
-                                        Toast.makeText(context, "Theme updated to Light", Toast.LENGTH_SHORT).show()
-                                        themeDialog = false
-                                    } catch (e: Exception) {
-                                        Log.e("Settings", "Theme update failed", e)
-                                        Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                                    } finally {
-                                        isLoading = false
-                                    }
-                                }
-                            },
-                            enabled = !isLoading
-                        ) {
-                            Icon(
-                                Icons.Default.WbSunny,
-                                null,
-                                tint = if (currentTheme == ThemeMode.LIGHT) MaterialTheme.colorScheme.primary else Color.Gray,
-                                modifier = Modifier.size(40.dp)
-                            )
-                        }
-                        IconButton(
-                            onClick = {
-                                if (isLoading) return@IconButton
-                                isLoading = true
-                                coroutineScope.launch {
-                                    try {
-                                        themeViewModel.setTheme(ThemeMode.DARK)
-                                        val themeUpdate = hashMapOf<String, Any>("theme" to "dark")
-                                        db.collection("users").document(uid).update(themeUpdate).await()
-                                        Log.d("Settings", "Theme updated to dark")
-                                        Toast.makeText(context, "Theme updated to Dark", Toast.LENGTH_SHORT).show()
-                                        themeDialog = false
-                                    } catch (e: Exception) {
-                                        Log.e("Settings", "Theme update failed", e)
-                                        Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                                    } finally {
-                                        isLoading = false
-                                    }
-                                }
-                            },
-                            enabled = !isLoading
-                        ) {
-                            Icon(
-                                Icons.Default.DarkMode,
-                                null,
-                                tint = if (currentTheme == ThemeMode.DARK) MaterialTheme.colorScheme.primary else Color.Gray,
-                                modifier = Modifier.size(40.dp)
-                            )
-                        }
-                    }
-                    if (isLoading) {
-                        Spacer(Modifier.height(16.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Updating your theme...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            },
+            subtitle = "Select your preferred app appearance",
+            confirmText = null,
             onConfirm = null,
-            showConfirmButton = false
-        )
+            isLoading = isLoading
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                ThemeOptionCard(
+                    icon = Icons.Default.LightMode,
+                    label = "Light",
+                    isSelected = currentTheme == ThemeMode.LIGHT,
+                    enabled = !isLoading,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        if (isLoading) return@ThemeOptionCard
+                        isLoading = true
+                        coroutineScope.launch {
+                            try {
+                                themeViewModel.setTheme(ThemeMode.LIGHT)
+                                val themeUpdate = hashMapOf<String, Any>("theme" to "light")
+                                db.collection("users").document(uid).update(themeUpdate).await()
+                                Toast.makeText(context, "Light mode enabled", Toast.LENGTH_SHORT).show()
+                                themeDialog = false
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            } finally {
+                                isLoading = false
+                            }
+                        }
+                    }
+                )
+
+                ThemeOptionCard(
+                    icon = Icons.Default.DarkMode,
+                    label = "Dark",
+                    isSelected = currentTheme == ThemeMode.DARK,
+                    enabled = !isLoading,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        if (isLoading) return@ThemeOptionCard
+                        isLoading = true
+                        coroutineScope.launch {
+                            try {
+                                themeViewModel.setTheme(ThemeMode.DARK)
+                                val themeUpdate = hashMapOf<String, Any>("theme" to "dark")
+                                db.collection("users").document(uid).update(themeUpdate).await()
+                                Toast.makeText(context, "Dark mode enabled", Toast.LENGTH_SHORT).show()
+                                themeDialog = false
+                            } catch (e: Exception) {
+                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            } finally {
+                                isLoading = false
+                            }
+                        }
+                    }
+                )
+            }
+        }
     }
 
     if (logoutDialog) {
-        EnhancedAlertDialog(
+        ModernDialog(
             onDismissRequest = { if (!isLoading) logoutDialog = false },
-            dismissOnClickOutside = false,
             icon = Icons.AutoMirrored.Filled.Logout,
             title = "Confirm Logout",
-            content = {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        "Are you sure you want to log out? You'll need to sign in again to access your data.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
-                    )
-                    if (isLoading) {
-                        Spacer(Modifier.height(16.dp))
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(24.dp),
-                            color = MaterialTheme.colorScheme.error,
-                            strokeWidth = 2.dp
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        Text(
-                            "Logging out...",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f)
-                        )
-                    }
-                }
-            },
+            subtitle = "You'll need to sign in again to access your data",
+            confirmText = "Logout",
             onConfirm = {
-                if (isLoading) return@EnhancedAlertDialog
+                if (isLoading) return@ModernDialog
                 isLoading = true
                 coroutineScope.launch {
                     FirebaseAuth.getInstance().signOut()
@@ -1034,8 +1037,32 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
                 }
             },
             confirmButtonColor = MaterialTheme.colorScheme.error,
-            confirmButtonText = "Logout"
-        )
+            isLoading = isLoading
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Outlined.Info,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                        "Your data is safely stored and will be available when you sign back in.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -1074,184 +1101,472 @@ private suspend fun handleEmailFinalization(
     }
 }
 
+// ============ MODERN UI COMPONENTS ============
+
 @Composable
-fun ProfileHeaderCard(username: String, email: String, modifier: Modifier = Modifier) {
+fun EnhancedProfileHeader(username: String, email: String) {
     Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        elevation = CardDefaults.cardElevation(0.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+        ),
+        elevation = CardDefaults.cardElevation(0.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.1f),
+                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.1f)
+                        )
+                    )
+                )
         ) {
-            Box(
-                modifier = Modifier.size(52.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = username.firstOrNull()?.uppercase() ?: "U",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimary,
-                    fontWeight = FontWeight.Bold
-                )
+                Box(
+                    modifier = Modifier
+                        .size(64.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                colors = listOf(
+                                    MaterialTheme.colorScheme.primary,
+                                    MaterialTheme.colorScheme.tertiary
+                                )
+                            )
+                        )
+                        .padding(2.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        MaterialTheme.colorScheme.primary,
+                                        MaterialTheme.colorScheme.tertiary
+                                    )
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = username.firstOrNull()?.uppercase() ?: "U",
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(20.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        username,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.sp
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(
+                            Icons.Outlined.Email,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            email,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
-            Spacer(modifier = Modifier.width(16.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(username, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    email,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+        }
+    }
+}
+
+@Composable
+fun SettingsSection(
+    title: String,
+    icon: ImageVector,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(vertical = 4.dp)
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(22.dp)
+            )
+            Spacer(Modifier.width(10.dp))
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.15.sp
+                ),
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surface
+            ),
+            elevation = CardDefaults.cardElevation(0.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        ) {
+            Column(
+                modifier = Modifier.padding(4.dp),
+                content = content
+            )
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EnhancedSettingCard(
+fun ModernSettingItem(
     icon: ImageVector,
-    label: String,
-    value: String,
+    title: String,
+    subtitle: String,
     isClickable: Boolean = true,
-    onClick: () -> Unit = {}
+    onClick: () -> Unit
 ) {
-    val cardContent: @Composable () -> Unit = {
+    val interactionSource = remember { MutableInteractionSource() }
+
+    Surface(
+        onClick = if (isClickable) onClick else { {} },
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(12.dp),
+        color = if (isClickable) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.1f),
+        enabled = isClickable,
+        interactionSource = interactionSource
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(14.dp),
+                .padding(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f)),
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.linearGradient(
+                            colors = listOf(
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
+                                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f)
+                            )
+                        )
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(24.dp)
+                )
             }
-            Spacer(modifier = Modifier.width(14.dp))
+
+            Spacer(modifier = Modifier.width(16.dp))
+
             Column(modifier = Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
                 Text(
-                    value,
+                    title,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.sp
+                    ),
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    subtitle,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
+
             if (isClickable) {
                 Icon(
                     Icons.Default.ChevronRight,
-                    null,
-                    tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f)
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f),
+                    modifier = Modifier.size(20.dp)
                 )
             }
-        }
-    }
-
-    if (isClickable) {
-        Card(
-            onClick = onClick,
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(0.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-        ) {
-            cardContent()
-        }
-    } else {
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(14.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-            elevation = CardDefaults.cardElevation(0.dp),
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.15f))
-        ) {
-            cardContent()
         }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LogoutCard(onClick: () -> Unit) {
+fun LogoutButton(onClick: () -> Unit) {
     Card(
         onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.15f)),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.2f)
+        ),
         elevation = CardDefaults.cardElevation(0.dp),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.2f))
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.3f))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
-            Icon(Icons.AutoMirrored.Filled.Logout, null, tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(22.dp))
+            Icon(
+                Icons.AutoMirrored.Filled.Logout,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(24.dp)
+            )
             Spacer(Modifier.width(12.dp))
-            Text("Logout from Account", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.error)
+            Text(
+                "Logout",
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = FontWeight.Bold
+                ),
+                color = MaterialTheme.colorScheme.error
+            )
         }
     }
 }
 
 @Composable
-fun SectionHeader(title: String, icon: ImageVector, color: Color = MaterialTheme.colorScheme.primary) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
-        Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
-        Spacer(Modifier.width(8.dp))
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = color)
-    }
-}
-
-@Composable
-fun EnhancedAlertDialog(
+fun ModernDialog(
     onDismissRequest: () -> Unit,
     icon: ImageVector,
     title: String,
-    content: @Composable () -> Unit,
+    subtitle: String? = null,
+    confirmText: String?,
     onConfirm: (() -> Unit)?,
     confirmButtonColor: Color = MaterialTheme.colorScheme.primary,
-    confirmButtonText: String = "Confirm",
-    showConfirmButton: Boolean = true,
-    dismissOnClickOutside: Boolean = true
+    isLoading: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismissRequest,
         icon = {
             Box(
-                modifier = Modifier.size(46.dp).clip(CircleShape).background(confirmButtonColor.copy(alpha = 0.1f)),
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(confirmButtonColor.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
-                Icon(icon, null, tint = confirmButtonColor, modifier = Modifier.size(26.dp))
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = confirmButtonColor,
+                    modifier = Modifier.size(28.dp)
+                )
             }
         },
-        title = { Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center) },
-        text = content,
-        confirmButton = {
-            if (showConfirmButton && onConfirm != null) {
-                Button(onClick = onConfirm, colors = ButtonDefaults.buttonColors(containerColor = confirmButtonColor),
-                    shape = RoundedCornerShape(12.dp)) {
-                    Text(confirmButtonText)
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    title,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.sp
+                    ),
+                    textAlign = TextAlign.Center
+                )
+                if (subtitle != null) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        subtitle,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                        textAlign = TextAlign.Center
+                    )
                 }
             }
         },
-        dismissButton = { TextButton(onClick = onDismissRequest, shape = RoundedCornerShape(12.dp)) { Text("Cancel") } },
-        shape = RoundedCornerShape(18.dp),
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                content()
+
+                if (isLoading) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(32.dp),
+                            color = confirmButtonColor,
+                            strokeWidth = 3.dp
+                        )
+                        Text(
+                            "Processing...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (confirmText != null && onConfirm != null) {
+                Button(
+                    onClick = onConfirm,
+                    enabled = !isLoading,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = confirmButtonColor,
+                        disabledContainerColor = confirmButtonColor.copy(alpha = 0.5f)
+                    ),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.height(48.dp)
+                ) {
+                    Text(
+                        confirmText,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismissRequest,
+                enabled = !isLoading,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.height(48.dp)
+            ) {
+                Text(
+                    "Cancel",
+                    style = MaterialTheme.typography.labelLarge
+                )
+            }
+        },
+        shape = RoundedCornerShape(24.dp),
         containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 4.dp,
-        properties = DialogProperties(dismissOnClickOutside = dismissOnClickOutside)
+        tonalElevation = 6.dp,
+        properties = DialogProperties(
+            dismissOnClickOutside = !isLoading,
+            usePlatformDefaultWidth = false
+        ),
+        modifier = Modifier
+            .fillMaxWidth(0.92f)
+            .padding(horizontal = 16.dp)
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ThemeOptionCard(
+    icon: ImageVector,
+    label: String,
+    isSelected: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (isSelected) 1.02f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium)
+    )
+
+    Card(
+        onClick = onClick,
+        modifier = modifier.scale(scale),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isSelected)
+                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+            else
+                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        ),
+        border = BorderStroke(
+            width = if (isSelected) 2.dp else 1.dp,
+            color = if (isSelected)
+                MaterialTheme.colorScheme.primary
+            else
+                MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
+        ),
+        enabled = enabled
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isSelected)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                        else
+                            MaterialTheme.colorScheme.surfaceVariant
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = if (isSelected)
+                        MaterialTheme.colorScheme.primary
+                    else
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(32.dp)
+                )
+            }
+
+            Text(
+                label,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                ),
+                color = if (isSelected)
+                    MaterialTheme.colorScheme.primary
+                else
+                    MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
 }

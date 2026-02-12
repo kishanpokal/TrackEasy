@@ -3,23 +3,29 @@ package com.kishan.trackeasy.receivers
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.kishan.trackeasy.TrackEasyApplication
+import android.util.Log
+import com.kishan.trackeasy.notifications.DailyNotificationWorker
 
+/**
+ * BootReceiver
+ *
+ * Re-schedules notification workers after reboot or app update.
+ */
 class BootReceiver : BroadcastReceiver() {
+
     override fun onReceive(context: Context, intent: Intent?) {
-        if (intent?.action in listOf(
+        val action = intent?.action ?: return
+
+        if (action in listOf(
                 Intent.ACTION_BOOT_COMPLETED,
                 Intent.ACTION_MY_PACKAGE_REPLACED,
                 "android.intent.action.QUICKBOOT_POWERON"
-            )) {
-            // Re-schedule daily worker
-            val app = context.applicationContext as? TrackEasyApplication
-            app?.scheduleFirstDailyResetIfNeeded()
-                ?: context.applicationContext.let {
-                    // Fallback: just trigger via reflection or direct call
-                    val workManager = androidx.work.WorkManager.getInstance(context)
-                    // You can enqueue DailyResetWorker here if needed
-                }
+            )
+        ) {
+            Log.d("BootReceiver", "Reboot / update detected")
+
+            // 🔁 Re-schedule DAILY notifications only
+            DailyNotificationWorker.schedule(context)
         }
     }
 }

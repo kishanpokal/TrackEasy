@@ -103,9 +103,6 @@ class GoalsActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try {
-            NotificationCenter.initialize(this)
-        } catch (_: Exception) { }
 
         setContent {
             val themeMode by themeViewModel.themeMode.collectAsState()
@@ -114,6 +111,7 @@ class GoalsActivity : ComponentActivity() {
             }
         }
     }
+
 }
 
 /* ---------------- APP CONTENT & INITIALIZATION ---------------- */

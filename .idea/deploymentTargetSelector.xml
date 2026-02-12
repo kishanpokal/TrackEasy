@@ -4,11 +4,11 @@
     <selectionStates>
       <SelectionState runConfigName="TrackEasy">
         <option name="selectionMode" value="DROPDOWN" />
-        <DropdownSelection timestamp="2025-11-26T11:20:25.965719Z">
+        <DropdownSelection timestamp="2026-01-30T12:24:54.073650200Z">
           <Target type="DEFAULT_BOOT">
-            <template>
-              <DeviceId pluginId="FirebaseDirectAccess" type="TEMPLATE" identifier="model_id=e1q/34" />
-            </template>
+            <handle>
+              <DeviceId pluginId="LocalEmulator" identifier="path=C:\Users\kisha\.android\avd\Tablet.avd" />
+            </handle>
           </Target>
         </DropdownSelection>
         <DialogSelection>
@@ -20,6 +20,9 @@
             </Target>
           </targets>
         </DialogSelection>
+      </SelectionState>
+      <SelectionState runConfigName="SettingsActivity">
+        <option name="selectionMode" value="DROPDOWN" />
       </SelectionState>
     </selectionStates>
   </component>

@@ -1,61 +1,73 @@
 package com.kishan.trackeasy.workers
 
 import android.content.Context
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.work.*
-import com.kishan.trackeasy.notifications.workers.DailyReminderSetupWorker
+import com.kishan.trackeasy.notifications.DailyReminderOrchestratorWorker
+import com.kishan.trackeasy.notifications.GlobalDailyReminderManager
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.concurrent.TimeUnit
 
 /**
- * Runs every day at ~00:05 AM
- * Purpose:
- * 1. Reset daily counters (if you have any)
- * 2. Trigger the new smart notification system
- * 3. Schedule itself for tomorrow
+ * DailyResetWorker
+ *
+ * Runs every day at 00:05 AM.
+ *
+ * Responsibilities:
+ * 1. Reset daily reminder state
+ * 2. Trigger DailyReminderOrchestratorWorker (new smart system)
+ * 3. Schedule itself again for tomorrow
+ *
+ * This is the ONLY daily reset entry point.
  */
 class DailyResetWorker(
     appContext: Context,
     params: WorkerParameters
-) : Worker(appContext, params) {
+) : CoroutineWorker(appContext, params) {
 
     companion object {
         const val UNIQUE_WORK_NAME = "daily_reset_worker"
-        private const val REMINDER_SETUP_WORK_NAME = "daily_reminder_setup"
+        private const val ORCHESTRATOR_WORK_NAME = "daily_reminder_orchestrator"
     }
 
-    @RequiresApi(Build.VERSION_CODES.GINGERBREAD)
-    override fun doWork(): Result {
+    override suspend fun doWork(): Result {
         return try {
-            // 1. YOUR EXISTING DAILY LOGIC (keep whatever you already do)
-            // Example: reset daily spending limit, clear temp data, etc.
-            // resetDailyCounters()
-            // clearTemporaryCache()
+            val context = applicationContext
 
-            // 2. Trigger the SMART NOTIFICATION SYSTEM (3 reminders + welcome back logic)
-            val reminderSetupRequest = OneTimeWorkRequestBuilder<DailyReminderSetupWorker>()
-                .setInitialDelay(2, TimeUnit.MINUTES) // Run at ~00:07 AM
-                .addTag("daily_reminder_setup")
-                .build()
+            // ------------------------------------------------------------
+            // 1️⃣ Reset Daily Reminder State (max 3 per day, counters etc.)
+            // ------------------------------------------------------------
+            // Use the suspend API to force reset at midnight
+            GlobalDailyReminderManager(context).forceReset()
 
-            WorkManager.getInstance(applicationContext).enqueueUniqueWork(
-                REMINDER_SETUP_WORK_NAME,
-                ExistingWorkPolicy.REPLACE, // Always refresh today's plan
-                reminderSetupRequest
-            )
-
-            // 3. Schedule TOMORROW'S DailyResetWorker at 00:05 AM
-            val tomorrowAt005 = calculateNextRunTime(hour = 0, minute = 5)
-            val delayMs = tomorrowAt005 - System.currentTimeMillis()
-
-            if (delayMs > 0) {
-                val nextResetRequest = OneTimeWorkRequestBuilder<DailyResetWorker>()
-                    .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+            // ------------------------------------------------------------
+            // 2️⃣ Trigger NEW Smart Reminder System
+            // ------------------------------------------------------------
+            val orchestratorRequest =
+                OneTimeWorkRequestBuilder<DailyReminderOrchestratorWorker>()
+                    .setInitialDelay(1, TimeUnit.MINUTES) // small buffer after midnight
+                    .addTag("daily_orchestrator")
                     .build()
 
-                WorkManager.getInstance(applicationContext).enqueueUniqueWork(
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                ORCHESTRATOR_WORK_NAME,
+                ExistingWorkPolicy.REPLACE, // always regenerate today's schedule
+                orchestratorRequest
+            )
+
+            // ------------------------------------------------------------
+            // 3️⃣ Schedule Tomorrow's DailyResetWorker
+            // ------------------------------------------------------------
+            val nextRunTime = calculateNextRunTime(hour = 0, minute = 5)
+            val delayMs = nextRunTime - System.currentTimeMillis()
+
+            if (delayMs > 0) {
+                val nextResetRequest =
+                    OneTimeWorkRequestBuilder<DailyResetWorker>()
+                        .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                        .build()
+
+                WorkManager.getInstance(context).enqueueUniqueWork(
                     UNIQUE_WORK_NAME,
                     ExistingWorkPolicy.REPLACE,
                     nextResetRequest
@@ -65,20 +77,24 @@ class DailyResetWorker(
             Result.success()
         } catch (e: Exception) {
             e.printStackTrace()
-            Result.retry() // Retry on failure (rare but safe)
+            Result.retry() // rare fallback safety
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.O)
+    /**
+     * Calculates next run at given hour/minute (timezone safe).
+     */
     private fun calculateNextRunTime(hour: Int, minute: Int): Long {
         val zone = ZoneId.systemDefault()
-        var nextRun = ZonedDateTime.now(zone)
+        val now = ZonedDateTime.now(zone)
+
+        var nextRun = now
             .withHour(hour)
             .withMinute(minute)
             .withSecond(0)
             .withNano(0)
 
-        if (!nextRun.isAfter(ZonedDateTime.now(zone))) {
+        if (!nextRun.isAfter(now)) {
             nextRun = nextRun.plusDays(1)
         }
 

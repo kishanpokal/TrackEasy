@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -24,7 +25,7 @@
         android:theme="@style/Theme.TrackEasy"
         tools:ignore="PermissionImpliesUnsupportedChromeOsHardware">
 
-        <!-- Disable default WorkManager initializer (we control it manually) -->
+        <!-- WorkManager (manual control) -->
         <meta-data
             android:name="androidx.work.WorkManagerInitializer"
             android:value="false" />
@@ -40,7 +41,7 @@
                 android:resource="@xml/file_provider_paths" />
         </provider>
 
-        <!-- Activities -->
+        <!-- Splash Activity -->
         <activity
             android:name=".SplashActivity"
             android:exported="true"
@@ -51,10 +52,12 @@
             </intent-filter>
         </activity>
 
-        <!-- Other Activities -->
+        <!-- Activities -->
         <activity android:name=".LoginActivity" android:exported="true" />
         <activity android:name=".RegisterActivity" android:exported="true" />
-        <activity android:name=".MainActivity" android:exported="true" />
+        <activity android:name=".MainActivity"
+            android:launchMode="singleTop"
+            android:exported="true" />
         <activity android:name=".ForgotPasswordActivity" android:exported="true" />
         <activity android:name=".OnboardingActivity" android:exported="true" />
         <activity android:name=".PrivacyPolicyActivity" android:exported="true" />
@@ -73,11 +76,11 @@
         <activity android:name=".ScanBillActivity" android:exported="false" />
         <activity android:name=".EditOnboardingActivity" android:exported="false" />
 
-
+        <!-- Boot Receiver -->
         <receiver
             android:name=".receivers.BootReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="false">
             <intent-filter android:priority="1000">
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />

@@ -127,9 +127,9 @@ data class AnalyticsUiState(
     val balance: Double = 0.0,
     val totalIncome: Double = 0.0,
     val totalExpense: Double = 0.0,
-    val monthlyIncome: Double = 0.0,
-    val monthlyExpense: Double = 0.0,
-    val momChange: Double = 0.0,
+    val periodIncome: Double = 0.0,
+    val periodExpense: Double = 0.0,
+    val periodChangePercent: Double = 0.0,
     val transactions: List<AnalyticsTransaction> = emptyList(),
     val categoryBreakdown: List<CategoryBreakdown> = emptyList(),
     val topCategory: CategoryBreakdown = CategoryBreakdown("", 0.0, Color.Gray),
@@ -139,7 +139,10 @@ data class AnalyticsUiState(
     val monthlyTotals: List<Pair<String, Double>> = emptyList(),
     val monthlyIncomes: List<Pair<String, Double>> = emptyList(),
     val trendSeries: List<Pair<String, Double>> = emptyList(),
-    val dailySummaries: Map<LocalDate, DailyTransactionSummary> = emptyMap()
+    val dailySummaries: Map<LocalDate, DailyTransactionSummary> = emptyMap(),
+    val overspendPercent: Double = 0.0,
+    val healthScore: Double = 0.0,
+    val noSpendDays: Int = 0
 )
 
 /* ============================================
@@ -196,7 +199,7 @@ fun getCategoryColor(index: Int): Color {
         Color(0xFFEF4444), // Red
         Color(0xFF14B8A6), // Teal
         Color(0xFFF97316), // Orange
-        Color(0xFF06B6D4)  // Cyan
+        Color(0xFF06B6D4) // Cyan
     )
     return colors[index % colors.size]
 }
@@ -229,6 +232,17 @@ fun getMonthDisplayName(monthKey: String): String {
         SimpleDateFormat("MMM yyyy", Locale.getDefault()).format(cal.time)
     } catch (e: Exception) {
         monthKey
+    }
+}
+
+/**
+ * Parse period key for sorting
+ */
+fun parsePeriodKey(key: String): Int {
+    return when {
+        key.startsWith("W") -> key.filter { it.isDigit() }.toIntOrNull() ?: 0
+        key.contains("-") -> key.replace("-", "").toIntOrNull() ?: 0
+        else -> key.toIntOrNull() ?: 0
     }
 }
 
@@ -275,10 +289,7 @@ fun AnalyticsContentMain(themeViewModel: ThemeViewModel) {
             if (uid != null) {
                 val snap = FirebaseFirestore.getInstance().collection("users")
                     .document(uid).get().await()
-
-                currency = if (snap.getString("currency") == "INR") "₹"
-                else snap.getString("currency") ?: "$"
-
+                currency = if (snap.getString("currency") == "INR") "₹" else snap.getString("currency") ?: "$"
                 val colorHex = snap.getString("walletColor")
                 walletColor = if (!colorHex.isNullOrEmpty()) {
                     try {
@@ -373,7 +384,6 @@ fun calculateAnalytics(
     // Separate income and expenses
     val incomes = transactions.filter { it.type == "income" }
     val expenses = transactions.filter { it.type == "expense" }
-
     val totalIncome = incomes.sumOf { it.amount }
     val totalExpense = expenses.sumOf { it.amount }
     val balance = startingBalance + totalIncome - totalExpense
@@ -382,15 +392,11 @@ fun calculateAnalytics(
     val sdfMonth = SimpleDateFormat("MMM yyyy", Locale.getDefault())
     val sdfYear = SimpleDateFormat("yyyy", Locale.getDefault())
     val currentYear = Calendar.getInstance().get(Calendar.YEAR)
-
     val periodKey: (Long) -> String = when (timeRange) {
         TimeRange.MONTHLY -> { ts -> getMonthKey(ts) }
-        TimeRange.YEARLY -> { ts ->
-            val cal = Calendar.getInstance().apply { timeInMillis = ts }
-            sdfYear.format(cal.time)
-        }
-        TimeRange.WEEKLY -> { ts ->
-            val cal = Calendar.getInstance().apply { timeInMillis = ts }
+        TimeRange.YEARLY -> { ts -> val cal = Calendar.getInstance().apply { timeInMillis = ts }
+            sdfYear.format(cal.time) }
+        TimeRange.WEEKLY -> { ts -> val cal = Calendar.getInstance().apply { timeInMillis = ts }
             if (cal.get(Calendar.YEAR) == currentYear) {
                 val week = cal.get(Calendar.WEEK_OF_YEAR)
                 val shortYear = cal.get(Calendar.YEAR) % 100
@@ -398,19 +404,18 @@ fun calculateAnalytics(
             } else ""
         }
     }
-
     val monthlyData = transactions.groupBy { periodKey(it.createdAt) }.filter { it.key.isNotEmpty() }
-    val trendSeries = monthlyData.entries.sortedBy { it.key }.map { (period, txns) ->
+    val trendSeries = monthlyData.entries.sortedBy { parsePeriodKey(it.key) }.map { (period, txns) ->
         period to txns.filter { it.type == "expense" }.sumOf { it.amount }
     }.takeLast(6) // Limit to last 6 periods for line chart
 
     // Always use monthly grouping for Income vs Expense chart (last 6 months)
     val monthKeyFunc: (Long) -> String = { ts -> getMonthKey(ts) }
     val monthData = transactions.groupBy { monthKeyFunc(it.createdAt) }
-    val monthlyTotals = monthData.entries.sortedBy { it.key }.map { (period, txns) ->
+    val monthlyTotals = monthData.entries.sortedBy { parsePeriodKey(it.key) }.map { (period, txns) ->
         period to txns.filter { it.type == "expense" }.sumOf { it.amount }
     }.takeLast(6)
-    val monthlyIncomes = monthData.entries.sortedBy { it.key }.map { (period, txns) ->
+    val monthlyIncomes = monthData.entries.sortedBy { parsePeriodKey(it.key) }.map { (period, txns) ->
         period to txns.filter { it.type == "income" }.sumOf { it.amount }
     }.takeLast(6)
 
@@ -419,7 +424,6 @@ fun calculateAnalytics(
     val currentPeriodTransactions = transactions.filter { periodKey(it.createdAt) == currentPeriodKey }
     val periodIncome = currentPeriodTransactions.filter { it.type == "income" }.sumOf { it.amount }
     val periodExpense = currentPeriodTransactions.filter { it.type == "expense" }.sumOf { it.amount }
-
     val prevPeriodKey = run {
         val cal = Calendar.getInstance()
         when (timeRange) {
@@ -429,10 +433,8 @@ fun calculateAnalytics(
         }
         periodKey(cal.timeInMillis)
     }
-    val prevPeriodExpense = transactions.filter {
-        it.type == "expense" && periodKey(it.createdAt) == prevPeriodKey
-    }.sumOf { it.amount }
-    val momChange = if (prevPeriodExpense > 0) {
+    val prevPeriodExpense = transactions.filter { it.type == "expense" && periodKey(it.createdAt) == prevPeriodKey }.sumOf { it.amount }
+    val periodChangePercent = if (prevPeriodExpense > 0) {
         ((periodExpense - prevPeriodExpense) / prevPeriodExpense) * 100
     } else if (periodExpense > 0) {
         100.0
@@ -449,35 +451,83 @@ fun calculateAnalytics(
             color = getCategoryColor(index)
         )
     }.sortedByDescending { it.amount }
-
-    val topCategory = categoryBreakdown.firstOrNull()
-        ?: CategoryBreakdown("No expenses", 0.0, Color.Gray)
+    val topCategory = categoryBreakdown.firstOrNull() ?: CategoryBreakdown("No expenses", 0.0, Color.Gray)
 
     // Savings rate
     val savingsRate = if (periodIncome > 0) {
         ((periodIncome - periodExpense) / periodIncome) * 100
     } else 0.0
 
+    // Overspend percent
+    val avgExpense = monthlyTotals.map { it.second }.average()
+    val overspendPercent = if (avgExpense > 0) ((periodExpense - avgExpense) / avgExpense) * 100 else 0.0
+
+    // Financial health score
+    val healthScore = (
+            (savingsRate * 0.5) +
+                    ((100 - periodExpense / (periodIncome + 1) * 100) * 0.3) +
+                    ((100 - kotlin.math.abs(periodChangePercent)) * 0.2)
+            ).coerceIn(0.0, 100.0)
+
+    // Daily summaries for calendar (calculate early so it's available for no-spend calculation)
+    val dailySummaries = calculateDailySummaries(transactions)
+
+    // No spend days (for current period)
+    val currentPeriodDates = run {
+        val calStart = Calendar.getInstance().apply { timeInMillis = System.currentTimeMillis() }
+        when (timeRange) {
+            TimeRange.MONTHLY -> {
+                calStart.set(Calendar.DAY_OF_MONTH, 1)
+                val start = calStart.timeInMillis
+                calStart.add(Calendar.MONTH, 1)
+                calStart.add(Calendar.DAY_OF_MONTH, -1)
+                val end = calStart.timeInMillis
+                Pair(start, end)
+            }
+            TimeRange.YEARLY -> {
+                calStart.set(Calendar.DAY_OF_YEAR, 1)
+                val start = calStart.timeInMillis
+                calStart.add(Calendar.YEAR, 1)
+                calStart.add(Calendar.DAY_OF_YEAR, -1)
+                val end = calStart.timeInMillis
+                Pair(start, end)
+            }
+            TimeRange.WEEKLY -> {
+                calStart.set(Calendar.DAY_OF_WEEK, Calendar.MONDAY)
+                val start = calStart.timeInMillis
+                calStart.add(Calendar.DAY_OF_YEAR, 6)
+                val end = calStart.timeInMillis
+                Pair(start, end)
+            }
+        }
+    }
+    val noSpendDays = dailySummaries.filterKeys { date ->
+        val timestamp = date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        timestamp >= currentPeriodDates.first && timestamp <= currentPeriodDates.second
+    }.count { it.value.totalExpense == 0.0 }
+
     // Generate insights
     val insights = generateInsights(
         periodIncome,
         periodExpense,
         savingsRate,
-        momChange,
-        topCategory
+        periodChangePercent,
+        topCategory,
+        overspendPercent,
+        topCategory.amount,
+        transactions.filter { periodKey(it.createdAt) == prevPeriodKey && it.category == topCategory.category && it.type == "expense" }.sumOf { it.amount },
+        noSpendDays
     )
 
-    // Daily summaries for calendar
-    val dailySummaries = calculateDailySummaries(transactions)
 
     return AnalyticsUiState(
         isLoading = false,
         balance = balance,
         totalIncome = totalIncome,
         totalExpense = totalExpense,
-        monthlyIncome = periodIncome,
-        monthlyExpense = periodExpense,
-        momChange = momChange,
+        periodIncome = periodIncome,
+        periodExpense = periodExpense,
+        periodChangePercent = periodChangePercent,
         transactions = transactions,
         categoryBreakdown = categoryBreakdown,
         topCategory = topCategory,
@@ -486,7 +536,10 @@ fun calculateAnalytics(
         monthlyTotals = monthlyTotals,
         monthlyIncomes = monthlyIncomes,
         trendSeries = trendSeries.toList(), // Ensure it's a list
-        dailySummaries = dailySummaries
+        dailySummaries = dailySummaries,
+        overspendPercent = overspendPercent,
+        healthScore = healthScore,
+        noSpendDays = noSpendDays
     )
 }
 
@@ -498,7 +551,11 @@ fun generateInsights(
     expense: Double,
     savingsRate: Double,
     momChange: Double,
-    topCategory: CategoryBreakdown
+    topCategory: CategoryBreakdown,
+    overspendPercent: Double,
+    currentTopAmount: Double,
+    prevTopAmount: Double,
+    noSpendDays: Int
 ): List<Insight> {
     val insights = mutableListOf<Insight>()
 
@@ -522,12 +579,13 @@ fun generateInsights(
     }
 
     // MoM trend insight
+    val safeMomChange = momChange.coerceIn(-300.0, 300.0)
     when {
-        momChange < -10 -> insights.add(
-            Insight("Great! Spending down ${kotlin.math.abs(momChange).toInt()}% vs last month.", true)
+        safeMomChange < -10 -> insights.add(
+            Insight("Great! Spending down ${kotlin.math.abs(safeMomChange).toInt()}% vs last month.", true)
         )
-        momChange > 10 -> insights.add(
-            Insight("Alert: Spending up ${momChange.toInt()}% vs last month.", false)
+        safeMomChange > 10 -> insights.add(
+            Insight("Alert: Spending up ${safeMomChange.toInt()}% vs last month.", false)
         )
     }
 
@@ -539,6 +597,32 @@ fun generateInsights(
                 Insight("${topCategory.category} takes $percentage% of your budget. Review it!", false)
             )
         }
+    }
+
+    // Overspend insight
+    if (overspendPercent > 15) {
+        insights.add(
+            Insight("⚠️ You spent ${overspendPercent.toInt()}% more than your average this period", false)
+        )
+    }
+
+    // Category trend insight
+    val categoryChange = if (prevTopAmount > 0) ((currentTopAmount - prevTopAmount) / prevTopAmount) * 100 else 0.0
+    if (categoryChange > 10) {
+        insights.add(
+            Insight("${topCategory.category} spending increased by ${categoryChange.toInt()}% this period", false)
+        )
+    } else if (categoryChange < -10) {
+        insights.add(
+            Insight("${topCategory.category} spending decreased by ${kotlin.math.abs(categoryChange).toInt()}% this period", true)
+        )
+    }
+
+    // No spend days insight
+    if (noSpendDays > 5) {
+        insights.add(
+            Insight("You had $noSpendDays no-spend days this period 🎉", true)
+        )
     }
 
     return insights
@@ -597,6 +681,7 @@ fun AnalyticsScreen(
     var timeRange by remember { mutableStateOf(TimeRange.MONTHLY) }
     var selectedDate by remember { mutableStateOf<LocalDate?>(null) }
     var selectedBarCategory by remember { mutableStateOf<String?>(null) }
+    var baseCalculated by remember { mutableStateOf<AnalyticsUiState?>(null) }
 
     // Load analytics data from Firebase
     LaunchedEffect(uid) {
@@ -672,9 +757,10 @@ fun AnalyticsScreen(
                 .sortedBy { it.createdAt }
 
             // Calculate analytics
-            uiState = calculateAnalytics(allTransactions, currency, startingBalance, timeRange)
-            selectedLabel = uiState.trendSeries.lastOrNull()?.first
-                ?: uiState.monthlyTotals.lastOrNull()?.first
+            val fullState = calculateAnalytics(allTransactions, currency, startingBalance, timeRange)
+            baseCalculated = fullState
+            uiState = fullState
+            selectedLabel = uiState.trendSeries.lastOrNull()?.first ?: uiState.monthlyTotals.lastOrNull()?.first
         } catch (e: Exception) {
             Log.e("Analytics", "Failed to load analytics", e)
             Toast.makeText(context, "Error: ${e.message}", Toast.LENGTH_SHORT).show()
@@ -685,10 +771,14 @@ fun AnalyticsScreen(
 
     // Recalculate when time range changes
     LaunchedEffect(timeRange) {
-        if (uiState.transactions.isNotEmpty()) {
-            uiState = calculateAnalytics(uiState.transactions, currency, startingBalance, timeRange)
-            selectedLabel = uiState.trendSeries.lastOrNull()?.first
-                ?: uiState.monthlyTotals.lastOrNull()?.first
+        baseCalculated?.let { base ->
+            uiState = calculateAnalytics(
+                base.transactions,
+                currency,
+                startingBalance,
+                timeRange
+            )
+            selectedLabel = uiState.trendSeries.lastOrNull()?.first ?: uiState.monthlyTotals.lastOrNull()?.first
         }
     }
 
@@ -786,11 +876,12 @@ fun AnalyticsScreen(
                             balance = uiState.balance,
                             totalIncome = uiState.totalIncome,
                             totalExpense = uiState.totalExpense,
-                            monthlyIncome = uiState.monthlyIncome,
-                            monthlyExpense = uiState.monthlyExpense,
+                            monthlyIncome = uiState.periodIncome,
+                            monthlyExpense = uiState.periodExpense,
                             savingsRate = uiState.savingsRate,
                             currency = currency,
-                            walletColor = walletColor
+                            walletColor = walletColor,
+                            healthScore = uiState.healthScore
                         )
                     }
 
@@ -820,14 +911,12 @@ fun AnalyticsScreen(
                         )
                     }
 
-                    // Insights Section
-                    if (uiState.insights.isNotEmpty()) {
-                        item {
-                            InsightsSection(
-                                insights = uiState.insights,
-                                walletColor = walletColor
-                            )
-                        }
+                    // Insights Section if (uiState.insights.isNotEmpty())
+                    item {
+                        InsightsSection(
+                            insights = uiState.insights,
+                            walletColor = walletColor
+                        )
                     }
 
                     // Income vs Expense Trend Chart
@@ -849,9 +938,7 @@ fun AnalyticsScreen(
                         item {
                             SelectedMonthDetailsCard(
                                 monthKey = label,
-                                transactions = uiState.transactions.filter {
-                                    getMonthKey(it.createdAt) == label
-                                },
+                                transactions = uiState.transactions.filter { getMonthKey(it.createdAt) == label },
                                 currency = currency,
                                 walletColor = walletColor
                             )
@@ -893,67 +980,65 @@ fun AnalyticsScreen(
                     }
 
                     // Bottom spacing
-                    item {
-                        Spacer(modifier = Modifier.height(16.dp))
-                    }
+                    item { Spacer(modifier = Modifier.height(16.dp)) }
                 }
             }
         }
-    }
 
-    // Reset confirmation dialog
-    if (showResetDialog) {
-        AlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text("Reset Analytics Data", fontWeight = FontWeight.Bold) },
-            text = { Text("This will permanently delete all your transaction data. This action cannot be undone.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        scope.launch {
-                            try {
-                                // Delete all expenses
-                                val expenses = db.collection("users").document(uid)
-                                    .collection("expenses")
-                                    .whereEqualTo("ownerId", uid).get().await()
-                                expenses.documents.forEach { it.reference.delete() }
+        // Reset confirmation dialog
+        if (showResetDialog) {
+            AlertDialog(
+                onDismissRequest = { showResetDialog = false },
+                title = { Text("Reset Analytics Data", fontWeight = FontWeight.Bold) },
+                text = { Text("This will permanently delete all your transaction data. This action cannot be undone.") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            scope.launch {
+                                try {
+                                    // Delete all expenses
+                                    val expenses = db.collection("users").document(uid)
+                                        .collection("expenses")
+                                        .whereEqualTo("ownerId", uid).get().await()
+                                    expenses.documents.forEach { it.reference.delete() }
 
-                                // Delete all incomes
-                                val incomes = db.collection("users").document(uid)
-                                    .collection("incomes")
-                                    .whereEqualTo("ownerId", uid).get().await()
-                                incomes.documents.forEach { it.reference.delete() }
+                                    // Delete all incomes
+                                    val incomes = db.collection("users").document(uid)
+                                        .collection("incomes")
+                                        .whereEqualTo("ownerId", uid).get().await()
+                                    incomes.documents.forEach { it.reference.delete() }
 
-                                uiState = AnalyticsUiState(isLoading = false)
-                                Toast.makeText(context, "All data deleted", Toast.LENGTH_SHORT).show()
-                            } catch (e: Exception) {
-                                Toast.makeText(context, "Reset failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                            } finally {
-                                showResetDialog = false
+                                    uiState = AnalyticsUiState(isLoading = false)
+                                    Toast.makeText(context, "All data deleted", Toast.LENGTH_SHORT).show()
+                                } catch (e: Exception) {
+                                    Toast.makeText(context, "Reset failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                } finally {
+                                    showResetDialog = false
+                                }
                             }
                         }
+                    ) {
+                        Text("Delete All", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
                     }
-                ) {
-                    Text("Delete All", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                },
+                dismissButton = {
+                    TextButton(onClick = { showResetDialog = false }) {
+                        Text("Cancel")
+                    }
                 }
-            },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text("Cancel")
-                }
-            }
-        )
-    }
+            )
+        }
 
-    // Date detail dialog for calendar
-    selectedDate?.let { date ->
-        DateDetailDialog(
-            date = date,
-            summary = uiState.dailySummaries[date],
-            currency = currency,
-            walletColor = walletColor,
-            onDismiss = { selectedDate = null }
-        )
+        // Date detail dialog for calendar
+        selectedDate?.let { date ->
+            DateDetailDialog(
+                date = date,
+                summary = uiState.dailySummaries[date],
+                currency = currency,
+                walletColor = walletColor,
+                onDismiss = { selectedDate = null }
+            )
+        }
     }
 }
 
@@ -1018,7 +1103,6 @@ fun EmptyAnalyticsState(walletColor: Color) {
                     tint = walletColor.copy(alpha = 0.5f)
                 )
             }
-
             Text(
                 text = "No Data Available",
                 style = MaterialTheme.typography.headlineSmall,
@@ -1026,7 +1110,6 @@ fun EmptyAnalyticsState(walletColor: Color) {
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center
             )
-
             Text(
                 text = "Start adding income and expenses to see your financial analytics here",
                 style = MaterialTheme.typography.bodyMedium,
@@ -1078,7 +1161,6 @@ fun SectionHeader(
                 modifier = Modifier.size(22.dp)
             )
         }
-
         Text(
             text = title,
             style = MaterialTheme.typography.titleLarge,
@@ -1117,10 +1199,7 @@ fun TimeRangeSelector(
                         .height(44.dp)
                         .clickable { onRangeSelected(range) },
                     shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected)
-                        MaterialTheme.colorScheme.primary
-                    else
-                        Color.Transparent
+                    color = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent
                 ) {
                     Box(
                         contentAlignment = Alignment.Center,
@@ -1130,10 +1209,7 @@ fun TimeRangeSelector(
                             text = range.displayName,
                             style = MaterialTheme.typography.bodyMedium,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (isSelected)
-                                Color.White
-                            else
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -1155,7 +1231,8 @@ fun OverallFinancialCard(
     monthlyExpense: Double,
     savingsRate: Double,
     currency: String,
-    walletColor: Color
+    walletColor: Color,
+    healthScore: Double
 ) {
     Card(
         modifier = Modifier
@@ -1196,7 +1273,6 @@ fun OverallFinancialCard(
                     center = Offset(-size.width * 0.05f, size.height * 0.85f)
                 )
             }
-
             Column(modifier = Modifier.padding(20.dp)) {
                 // Header
                 Row(
@@ -1221,7 +1297,6 @@ fun OverallFinancialCard(
                                 modifier = Modifier.size(24.dp)
                             )
                         }
-
                         Column {
                             Text(
                                 "Total Balance",
@@ -1237,7 +1312,6 @@ fun OverallFinancialCard(
                         }
                     }
                 }
-
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Balance Display
@@ -1248,7 +1322,6 @@ fun OverallFinancialCard(
                     color = walletColor,
                     letterSpacing = (-0.5).sp
                 )
-
                 Spacer(modifier = Modifier.height(20.dp))
 
                 // Income and Expense Row
@@ -1336,7 +1409,6 @@ fun OverallFinancialCard(
                         }
                     }
                 }
-
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // Savings Rate
@@ -1368,9 +1440,7 @@ fun OverallFinancialCard(
                             }
                         )
                     }
-
                     Spacer(modifier = Modifier.height(10.dp))
-
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1388,6 +1458,62 @@ fun OverallFinancialCard(
                                         colors = when {
                                             savingsRate >= 30 -> listOf(Color(0xFF4CAF50), Color(0xFF66BB6A))
                                             savingsRate >= 10 -> listOf(Color(0xFFFFA726), Color(0xFFFFB74D))
+                                            else -> listOf(Color(0xFFFF5252), Color(0xFFFF6B6B))
+                                        }
+                                    )
+                                )
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Financial Health Score
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
+                        .padding(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            "Financial Health",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            "${healthScore.toInt()}/100",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = when {
+                                healthScore >= 80 -> Color(0xFF4CAF50)
+                                healthScore >= 60 -> Color(0xFFFFA726)
+                                else -> Color(0xFFFF5252)
+                            }
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(10.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.surfaceVariant)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth((healthScore / 100f).toFloat())
+                                .fillMaxHeight()
+                                .clip(RoundedCornerShape(50))
+                                .background(
+                                    brush = Brush.horizontalGradient(
+                                        colors = when {
+                                            healthScore >= 80 -> listOf(Color(0xFF4CAF50), Color(0xFF66BB6A))
+                                            healthScore >= 60 -> listOf(Color(0xFFFFA726), Color(0xFFFFB74D))
                                             else -> listOf(Color(0xFFFF5252), Color(0xFFFF6B6B))
                                         }
                                     )
@@ -1445,22 +1571,17 @@ fun InsightsSection(
                         modifier = Modifier.size(22.dp)
                     )
                 }
-
                 Text(
                     "Insights",
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold
                 )
             }
-
             insights.forEach { insight ->
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = if (insight.isPositive)
-                        Color(0xFF4CAF50).copy(alpha = 0.1f)
-                    else
-                        Color(0xFFFF9800).copy(alpha = 0.1f)
+                    color = if (insight.isPositive) Color(0xFF4CAF50).copy(alpha = 0.1f) else Color(0xFFFF9800).copy(alpha = 0.1f)
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
@@ -1498,16 +1619,16 @@ fun IncomeVsExpenseTrendChart(
     selectedLabel: String?,
     onBarClick: (String) -> Unit
 ) {
-    val displayData = monthlyTotals
-    val displayIncomes = monthlyIncomes
+    val rememberedMonthlyTotals = remember(monthlyTotals) { monthlyTotals }
+    val rememberedMonthlyIncomes = remember(monthlyIncomes) { monthlyIncomes }
 
+    val displayData = rememberedMonthlyTotals
+    val displayIncomes = rememberedMonthlyIncomes
     if (displayData.isEmpty()) return
-
     val maxValue = maxOf(
         displayData.maxOfOrNull { it.second } ?: 0.0,
         displayIncomes.maxOfOrNull { it.second } ?: 0.0
     ).coerceAtLeast(1.0)
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1545,7 +1666,6 @@ fun IncomeVsExpenseTrendChart(
                         modifier = Modifier.size(24.dp)
                     )
                 }
-
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         "Income vs Expense Trend",
@@ -1559,7 +1679,6 @@ fun IncomeVsExpenseTrendChart(
                     )
                 }
             }
-
             Spacer(modifier = Modifier.height(20.dp))
 
             // Legend
@@ -1572,7 +1691,6 @@ fun IncomeVsExpenseTrendChart(
                 Spacer(modifier = Modifier.width(24.dp))
                 LegendItem(color = Color(0xFFFF5252), label = "Expense")
             }
-
             Spacer(modifier = Modifier.height(20.dp))
 
             // Bar Chart
@@ -1586,7 +1704,6 @@ fun IncomeVsExpenseTrendChart(
                 displayData.forEachIndexed { index, (monthKey, expense) ->
                     val income = displayIncomes.getOrNull(index)?.second ?: 0.0
                     val isSelected = monthKey == selectedLabel
-
                     Column(
                         modifier = Modifier
                             .weight(1f)
@@ -1626,9 +1743,7 @@ fun IncomeVsExpenseTrendChart(
                                         ) else Modifier
                                     )
                             )
-
                             Spacer(modifier = Modifier.width(2.dp))
-
                             // Expense bar
                             Box(
                                 modifier = Modifier
@@ -1654,24 +1769,19 @@ fun IncomeVsExpenseTrendChart(
                                     )
                             )
                         }
-
                         Spacer(modifier = Modifier.height(8.dp))
 
                         // Month label (generalized for display)
                         Text(
                             getMonthDisplayName(monthKey).split(" ")[0].take(3),
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected)
-                                MaterialTheme.colorScheme.primary
-                            else
-                                MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             textAlign = TextAlign.Center
                         )
                     }
                 }
             }
-
             Spacer(modifier = Modifier.height(12.dp))
 
             // Tap instruction
@@ -1722,7 +1832,6 @@ fun SelectedMonthDetailsCard(
     val income = transactions.filter { it.type == "income" }.sumOf { it.amount }
     val expense = transactions.filter { it.type == "expense" }.sumOf { it.amount }
     val net = income - expense
-
     val displayLabel = when {
         monthKey.startsWith("W") -> monthKey // Week format
         monthKey.length == 4 -> monthKey // Year
@@ -1758,11 +1867,9 @@ fun SelectedMonthDetailsCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-
                 Surface(
                     shape = RoundedCornerShape(12.dp),
-                    color = if (net >= 0) Color(0xFF4CAF50).copy(alpha = 0.2f)
-                    else Color(0xFFFF5252).copy(alpha = 0.2f)
+                    color = if (net >= 0) Color(0xFF4CAF50).copy(alpha = 0.2f) else Color(0xFFFF5252).copy(alpha = 0.2f)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1784,7 +1891,6 @@ fun SelectedMonthDetailsCard(
                     }
                 }
             }
-
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 
             // Stats Grid
@@ -1799,7 +1905,6 @@ fun SelectedMonthDetailsCard(
                     icon = Icons.Default.ArrowUpward,
                     color = Color(0xFF4CAF50)
                 )
-
                 StatCard(
                     modifier = Modifier.weight(1f),
                     label = "Expense",
@@ -1816,7 +1921,6 @@ fun SelectedMonthDetailsCard(
                 .map { (cat, txns) -> cat to txns.sumOf { it.amount } }
                 .sortedByDescending { it.second }
                 .take(3)
-
             if (categoryExpenses.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
@@ -1824,7 +1928,6 @@ fun SelectedMonthDetailsCard(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.Bold
                     )
-
                     categoryExpenses.forEach { (category, amount) ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -1916,10 +2019,8 @@ fun CategoryPieChart(
     currency: String
 ) {
     if (categoryBreakdown.isEmpty()) return
-
     val surfaceColor = MaterialTheme.colorScheme.surfaceContainerLow
     val surfaceColor2 = MaterialTheme.colorScheme.surface
-
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -2011,14 +2112,12 @@ fun CategoryPieChart(
                     )
                 }
             }
-
             Spacer(modifier = Modifier.height(24.dp))
 
             // Category List
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 categoryBreakdown.forEach { category ->
                     val percentage = ((category.amount / totalExpense) * 100).toInt()
-
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(14.dp),
@@ -2057,7 +2156,6 @@ fun CategoryPieChart(
                                         color = Color.White
                                     )
                                 }
-
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         category.category,
@@ -2116,15 +2214,11 @@ fun TransactionCalendar(
     onDateClick: (LocalDate) -> Unit
 ) {
     var monthOffset by remember { mutableStateOf(0) }
-    val currentMonth = remember(monthOffset) {
-        YearMonth.now().plusMonths(monthOffset.toLong())
-    }
+    val currentMonth = remember(monthOffset) { YearMonth.now().plusMonths(monthOffset.toLong()) }
     val firstDayOfMonth = currentMonth.atDay(1)
     val daysInMonth = currentMonth.lengthOfMonth()
-
     // Adjust for Monday start (0 = Monday, 6 = Sunday)
     val firstDayOfWeek = (firstDayOfMonth.dayOfWeek.value - 1) % 7
-
     val title = currentMonth.format(DateTimeFormatter.ofPattern("MMMM yyyy"))
     val today = LocalDate.now()
 
@@ -2158,7 +2252,6 @@ fun TransactionCalendar(
                         modifier = Modifier.size(20.dp)
                     )
                 }
-
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = title,
@@ -2167,7 +2260,6 @@ fun TransactionCalendar(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-
                 IconButton(
                     onClick = { monthOffset++ },
                     modifier = Modifier
@@ -2183,7 +2275,6 @@ fun TransactionCalendar(
                     )
                 }
             }
-
             Spacer(modifier = Modifier.height(20.dp))
 
             // Week Day Headers (Mon - Sun)
@@ -2206,7 +2297,6 @@ fun TransactionCalendar(
                     }
                 }
             }
-
             Spacer(modifier = Modifier.height(12.dp))
 
             // Calendar Grid
@@ -2227,7 +2317,6 @@ fun TransactionCalendar(
                     val summary = dailySummaries[date]
                     val hasData = summary != null
                     val isToday = date == today
-
                     val (bgColor, borderColor, textColor) = when {
                         !hasData && isToday -> Triple(
                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f),
@@ -2255,7 +2344,6 @@ fun TransactionCalendar(
                             Color(0xFF0CFDCD)
                         )
                     }
-
                     Box(
                         modifier = Modifier
                             .size(40.dp)
@@ -2280,7 +2368,6 @@ fun TransactionCalendar(
                                 color = textColor,
                                 fontSize = 14.sp
                             )
-
                             // Small indicator dot for transactions
                             if (hasData) {
                                 Spacer(modifier = Modifier.height(2.dp))
@@ -2295,7 +2382,6 @@ fun TransactionCalendar(
                     }
                 }
             }
-
             Spacer(modifier = Modifier.height(20.dp))
 
             // Enhanced Legend
@@ -2369,9 +2455,7 @@ fun DateDetailDialog(
         onDismiss()
         return
     }
-
     val dateFormatter = DateTimeFormatter.ofPattern("EEEE, dd MMM yyyy")
-
     Dialog(onDismissRequest = onDismiss) {
         Card(
             shape = RoundedCornerShape(28.dp),
@@ -2408,7 +2492,6 @@ fun DateDetailDialog(
                                 modifier = Modifier.size(22.dp)
                             )
                         }
-
                         Column {
                             Text(
                                 date.format(dateFormatter),
@@ -2422,7 +2505,6 @@ fun DateDetailDialog(
                             )
                         }
                     }
-
                     IconButton(
                         onClick = onDismiss,
                         modifier = Modifier.size(32.dp)
@@ -2434,7 +2516,6 @@ fun DateDetailDialog(
                         )
                     }
                 }
-
                 HorizontalDivider(
                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
                 )
@@ -2511,10 +2592,7 @@ fun DateDetailDialog(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(16.dp),
-                    color = if (summary.netAmount >= 0)
-                        Color(0xFF4CAF50).copy(alpha = 0.1f)
-                    else
-                        Color(0xFFFF5252).copy(alpha = 0.1f)
+                    color = if (summary.netAmount >= 0) Color(0xFF4CAF50).copy(alpha = 0.1f) else Color(0xFFFF5252).copy(alpha = 0.1f)
                 ) {
                     Row(
                         modifier = Modifier.padding(16.dp),
@@ -2537,7 +2615,6 @@ fun DateDetailDialog(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-
                         Text(
                             formatCurrency(kotlin.math.abs(summary.netAmount), currency),
                             style = MaterialTheme.typography.titleMedium,
@@ -2599,11 +2676,12 @@ fun AnalyticsContentWithControls(
                 balance = state.balance,
                 totalIncome = state.totalIncome,
                 totalExpense = state.totalExpense,
-                monthlyIncome = state.monthlyIncome,
-                monthlyExpense = state.monthlyExpense,
+                monthlyIncome = state.periodIncome,
+                monthlyExpense = state.periodExpense,
                 savingsRate = state.savingsRate,
                 currency = currency,
-                walletColor = walletColor
+                walletColor = walletColor,
+                healthScore = state.healthScore
             )
         }
 
@@ -2615,14 +2693,12 @@ fun AnalyticsContentWithControls(
             )
         }
 
-        // Insights Section
-        if (state.insights.isNotEmpty()) {
-            item {
-                InsightsSection(
-                    insights = state.insights,
-                    walletColor = walletColor
-                )
-            }
+        // Insights Section if (state.insights.isNotEmpty())
+        item {
+            InsightsSection(
+                insights = state.insights,
+                walletColor = walletColor
+            )
         }
 
         // Income vs Expense Trend Chart
@@ -2637,7 +2713,6 @@ fun AnalyticsContentWithControls(
             )
         }
 
-
         // In the LazyColumn, update the Selected... call to use dynamic filter
         selectedLabel?.let { label ->
             item {
@@ -2650,9 +2725,7 @@ fun AnalyticsContentWithControls(
                                 val cal = Calendar.getInstance().apply { timeInMillis = ts }
                                 SimpleDateFormat("yyyy", Locale.getDefault()).format(cal.time)
                             }
-                            TimeRange.WEEKLY -> { ts: Long ->
-                                getWeekNumberLabel(ts)
-                            }
+                            TimeRange.WEEKLY -> { ts: Long -> getWeekNumberLabel(ts) }
                         }
                         keyFunc(txn.createdAt) == label
                     },
@@ -2697,9 +2770,7 @@ fun AnalyticsContentWithControls(
         }
 
         // Bottom spacing
-        item {
-            Spacer(modifier = Modifier.height(16.dp))
-        }
+        item { Spacer(modifier = Modifier.height(16.dp)) }
     }
 }
 
@@ -2731,7 +2802,6 @@ fun AnimatedStatBadge(
     modifier: Modifier = Modifier
 ) {
     val scale = remember { Animatable(0f) }
-
     LaunchedEffect(Unit) {
         scale.animateTo(
             targetValue = 1f,
@@ -2741,7 +2811,6 @@ fun AnimatedStatBadge(
             )
         )
     }
-
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(16.dp),
@@ -2767,7 +2836,6 @@ fun AnimatedStatBadge(
                     modifier = Modifier.size(22.dp)
                 )
             }
-
             Column {
                 Text(
                     text = label,
@@ -2785,7 +2853,6 @@ fun AnimatedStatBadge(
     }
 }
 
-
 /**
  * Progress indicator with animation
  */
@@ -2798,7 +2865,6 @@ fun AnimatedProgressBar(
     modifier: Modifier = Modifier
 ) {
     val animatedProgress = remember { Animatable(0f) }
-
     LaunchedEffect(progress) {
         animatedProgress.animateTo(
             targetValue = progress.coerceIn(0f, 1f),
@@ -2808,7 +2874,6 @@ fun AnimatedProgressBar(
             )
         )
     }
-
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -2844,7 +2909,6 @@ fun TrendIndicator(
 ) {
     val color = if (isPositive) Color(0xFF4CAF50) else Color(0xFFFF5252)
     val icon = if (isPositive) Icons.Default.TrendingUp else Icons.Default.TrendingDown
-
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(8.dp),
@@ -2906,7 +2970,6 @@ fun InfoCard(
                     modifier = Modifier.size(22.dp)
                 )
             }
-
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -2970,7 +3033,6 @@ fun EnhancedEmptyAnalyticsState(
                     tint = walletColor.copy(alpha = 0.6f)
                 )
             }
-
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -2982,7 +3044,6 @@ fun EnhancedEmptyAnalyticsState(
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center
                 )
-
                 Text(
                     text = "Start tracking your finances to see powerful insights and analytics",
                     style = MaterialTheme.typography.bodyMedium,
@@ -3013,9 +3074,7 @@ fun EnhancedEmptyAnalyticsState(
                     description = "Get personalized financial tips"
                 )
             }
-
             Spacer(modifier = Modifier.height(8.dp))
-
             Button(
                 onClick = onCreateTransaction,
                 modifier = Modifier
@@ -3067,7 +3126,6 @@ fun FeatureHighlight(
                 modifier = Modifier.size(22.dp)
             )
         }
-
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,
@@ -3099,7 +3157,6 @@ fun rememberAnalyticsCalculations(
     return remember(transactions, startingBalance) {
         val income = transactions.filter { it.type == "income" }.sumOf { it.amount }
         val expense = transactions.filter { it.type == "expense" }.sumOf { it.amount }
-
         AnalyticsCalculations(
             totalIncome = income,
             totalExpense = expense,
@@ -3158,14 +3215,11 @@ fun SimpleTrendLineChart(
     modifier: Modifier = Modifier
 ) {
     if (data.isEmpty()) return
-
     val maxValue = data.maxOf { it.second }.coerceAtLeast(1.0)
-
     Canvas(modifier = modifier.fillMaxWidth().height(150.dp)) {
         val width = size.width
         val height = size.height
         val spacing = width / (data.size - 1).coerceAtLeast(1)
-
         val points = data.mapIndexed { index, (_, value) ->
             Offset(
                 x = index * spacing,
@@ -3188,16 +3242,8 @@ fun SimpleTrendLineChart(
 
         // Draw points
         points.forEach { point ->
-            drawCircle(
-                color = color,
-                radius = 6.dp.toPx(),
-                center = point
-            )
-            drawCircle(
-                color = Color.White,
-                radius = 3.dp.toPx(),
-                center = point
-            )
+            drawCircle(color = color, radius = 6.dp.toPx(), center = point)
+            drawCircle(color = Color.White, radius = 3.dp.toPx(), center = point)
         }
     }
 }
@@ -3215,7 +3261,7 @@ fun formatAnalyticsReport(
 ): String {
     return buildString {
         appendLine("═══════════════════════════════")
-        appendLine("   FINANCIAL ANALYTICS REPORT")
+        appendLine(" FINANCIAL ANALYTICS REPORT")
         appendLine("═══════════════════════════════")
         appendLine()
         appendLine("SUMMARY")
@@ -3225,8 +3271,8 @@ fun formatAnalyticsReport(
         appendLine("Savings Rate: ${state.savingsRate.toInt()}%")
         appendLine()
         appendLine("CURRENT MONTH")
-        appendLine("Income: ${formatCurrency(state.monthlyIncome, currency)}")
-        appendLine("Expense: ${formatCurrency(state.monthlyExpense, currency)}")
+        appendLine("Income: ${formatCurrency(state.periodIncome, currency)}")
+        appendLine("Expense: ${formatCurrency(state.periodExpense, currency)}")
         appendLine()
         appendLine("TOP CATEGORIES")
         state.categoryBreakdown.take(5).forEach { category ->
@@ -3265,6 +3311,8 @@ fun LineTrendChart(
     currency: String,
     walletColor: Color
 ) {
+    val rememberedSeries = remember(series) { series }
+
     Column {
         Card(
             modifier = Modifier
@@ -3285,22 +3333,18 @@ fun LineTrendChart(
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        if (series.isEmpty()) return@Canvas
-
-                        val values = series.map { it.second }
+                        if (rememberedSeries.isEmpty()) return@Canvas
+                        val values = rememberedSeries.map { it.second }
                         val maxVal = (values.maxOrNull() ?: 1.0).toFloat()
                         val minVal = 0f
                         val range = maxOf(maxVal - minVal, 1f)
-
-                        val paddingLeft = 40f  // More space for Y labels
+                        val paddingLeft = 40f // More space for Y labels
                         val paddingRight = 8f
                         val paddingTop = 8f
-                        val paddingBottom = 70f  // <- increased
-
+                        val paddingBottom = 70f // <- increased
                         val availWidth = size.width - paddingLeft - paddingRight
-                        val stepX = if (series.size > 1) availWidth / (series.size - 1) else availWidth / 2
-
-                        val points = series.mapIndexed { idx, pair ->
+                        val stepX = if (rememberedSeries.size > 1) availWidth / (rememberedSeries.size - 1) else availWidth / 2
+                        val points = rememberedSeries.mapIndexed { idx, pair ->
                             val x = paddingLeft + idx * stepX
                             val normalized = ((pair.second - minVal) / range).toFloat()
                             val y = paddingTop + (size.height - paddingTop - paddingBottom) * (1f - normalized)
@@ -3345,18 +3389,16 @@ fun LineTrendChart(
 
                         // Smart X labels with rotation and skipping
                         val labelStep = when {
-                            series.size <= 8 -> 1
-                            series.size <= 16 -> 2
-                            series.size <= 32 -> 4
+                            rememberedSeries.size <= 8 -> 1
+                            rememberedSeries.size <= 16 -> 2
+                            rememberedSeries.size <= 32 -> 4
                             else -> 8
                         }
-
-                        series.forEachIndexed { index, (label, _) ->
-                            if (index % labelStep == 0 || index == series.size - 1) {
+                        rememberedSeries.forEachIndexed { index, (label, _) ->
+                            if (index % labelStep == 0 || index == rememberedSeries.size - 1) {
                                 val x = paddingLeft + index * stepX
                                 drawContext.canvas.nativeCanvas.apply {
-                                    save()
-                                    // rotate around the label point; place text below chart area in the extra padding
+                                    save() // rotate around the label point; place text below chart area in the extra padding
                                     rotate(-45f, x, size.height - paddingBottom + 20f)
                                     val paint = android.graphics.Paint().apply {
                                         color = labelColorInt
