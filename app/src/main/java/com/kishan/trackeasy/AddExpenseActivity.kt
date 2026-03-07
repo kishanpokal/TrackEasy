@@ -1,23 +1,20 @@
 package com.kishan.trackeasy
 
-import android.app.Activity
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.view.WindowInsetsController
 import android.widget.Toast
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -25,6 +22,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -34,24 +32,25 @@ import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import kotlinx.coroutines.CoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,26 +58,28 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.graphics.toColorInt
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.rememberAsyncImagePainter
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
-import com.kishan.trackeasy.ui.theme.TrackEasyTheme
+import com.kishan.trackeasy.notifications.NotificationStateTracker
 import com.kishan.trackeasy.ui.theme.ThemeMode
+import com.kishan.trackeasy.ui.theme.TrackEasyTheme
+import java.text.SimpleDateFormat
+import java.util.*
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-import java.text.SimpleDateFormat
-import java.util.*
 
 /* ============================================================
-   CONSTANTS
-   ============================================================ */
+CONSTANTS
+============================================================ */
 object ValidationLimits {
     const val MAX_AMOUNT = 9_999_999.99
     const val MIN_AMOUNT = 0.01
@@ -86,40 +87,34 @@ object ValidationLimits {
 }
 
 /* ============================================================
-   DATA CLASSES
-   ============================================================ */
-data class ExpenseCategory(
-    val name: String,
-    val icon: ImageVector,
-    val color: Color
-)
+DATA CLASSES
+============================================================ */
+data class ExpenseCategory(val name: String, val icon: ImageVector, val color: Color)
 
-val expenseCategories = listOf(
-    ExpenseCategory("Food", Icons.Default.Restaurant, Color(0xFFFF6B6B)),
-    ExpenseCategory("Transport", Icons.Default.DirectionsCar, Color(0xFF4ECDC4)),
-    ExpenseCategory("Shopping", Icons.Default.ShoppingBag, Color(0xFFFFD93D)),
-    ExpenseCategory("Entertainment", Icons.Default.Movie, Color(0xFFA8E6CF)),
-    ExpenseCategory("Bills", Icons.Default.Receipt, Color(0xFF95E1D3)),
-    ExpenseCategory("Health", Icons.Default.LocalHospital, Color(0xFFFF8B94)),
-    ExpenseCategory("Education", Icons.Default.School, Color(0xFF6C5CE7)),
-    ExpenseCategory("Other", Icons.Default.MoreHoriz, Color(0xFFB2B2B2))
-)
+val expenseCategories =
+        listOf(
+                ExpenseCategory("Food", Icons.Default.Restaurant, Color(0xFFFF6B6B)),
+                ExpenseCategory("Transport", Icons.Default.DirectionsCar, Color(0xFF4ECDC4)),
+                ExpenseCategory("Shopping", Icons.Default.ShoppingBag, Color(0xFFFFD93D)),
+                ExpenseCategory("Entertainment", Icons.Default.Movie, Color(0xFFA8E6CF)),
+                ExpenseCategory("Bills", Icons.Default.Receipt, Color(0xFF95E1D3)),
+                ExpenseCategory("Health", Icons.Default.LocalHospital, Color(0xFFFF8B94)),
+                ExpenseCategory("Education", Icons.Default.School, Color(0xFF6C5CE7)),
+                ExpenseCategory("Other", Icons.Default.MoreHoriz, Color(0xFFB2B2B2))
+        )
 
 /* ============================================================
-   ACTIVITY
-   ============================================================ */
+ACTIVITY
+============================================================ */
 class AddExpenseActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Let compose handle window insets
         WindowCompat.setDecorFitsSystemWindows(window, false)
-
-        // Hide the system navigation bar for this Activity (immersive-ish).
         try {
             val controller = WindowInsetsControllerCompat(window, window.decorView)
             controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.navigationBars())
         } catch (e: Exception) {
             Log.w("AddExpenseActivity", "Could not hide navigation bar: ${e.message}")
@@ -132,30 +127,27 @@ class AddExpenseActivity : ComponentActivity() {
             var isDark by remember { mutableStateOf(false) }
             var currency by remember { mutableStateOf("₹") }
             var walletColor by remember { mutableStateOf(Color(0xFF4CAF50)) }
-            var startingBalance by remember { mutableStateOf(0.0) } // Added for balance check
+            var startingBalance by remember { mutableStateOf(0.0) }
 
             LaunchedEffect(Unit) {
                 try {
                     val settings = userPreferences.getUserSettings()
                     val uid = FirebaseAuth.getInstance().currentUser?.uid
-
                     if (uid != null) {
-                        val doc = FirebaseFirestore.getInstance()
-                            .collection("users")
-                            .document(uid)
-                            .get()
-                            .await()
-
+                        val doc =
+                                FirebaseFirestore.getInstance()
+                                        .collection("users")
+                                        .document(uid)
+                                        .get()
+                                        .await()
                         if (doc.exists()) {
-                            currency = doc.getString("currency") ?: settings.preferredCurrency ?: "₹"
+                            currency =
+                                    doc.getString("currency") ?: settings.preferredCurrency ?: "₹"
                             isDark = doc.getString("theme") == "dark"
-                            startingBalance = doc.getString("startingBalance")?.toDoubleOrNull() ?: 0.0
-                        } else {
-                            currency = settings.preferredCurrency ?: "₹"
-                        }
-                    } else {
-                        currency = settings.preferredCurrency ?: "₹"
-                    }
+                            startingBalance =
+                                    doc.getString("startingBalance")?.toDoubleOrNull() ?: 0.0
+                        } else currency = settings.preferredCurrency ?: "₹"
+                    } else currency = settings.preferredCurrency ?: "₹"
 
                     settings.preferredWalletColor?.let { colorHex ->
                         try {
@@ -174,47 +166,45 @@ class AddExpenseActivity : ComponentActivity() {
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
                 if (uid != null) {
                     FirebaseFirestore.getInstance()
-                        .collection("users")
-                        .document(uid)
-                        .addSnapshotListener { doc, _ ->
-                            if (doc != null && doc.exists()) {
-                                isDark = doc.getString("theme") == "dark"
-                                currency = doc.getString("currency") ?: currency
-                                startingBalance = doc.getString("startingBalance")?.toDoubleOrNull() ?: startingBalance
+                            .collection("users")
+                            .document(uid)
+                            .addSnapshotListener { doc, _ ->
+                                if (doc != null && doc.exists()) {
+                                    isDark = doc.getString("theme") == "dark"
+                                    currency = doc.getString("currency") ?: currency
+                                    startingBalance =
+                                            doc.getString("startingBalance")?.toDoubleOrNull()
+                                                    ?: startingBalance
+                                }
                             }
-                        }
                 }
             }
 
             if (!settingsLoaded) {
-                LoadingScreen()
+                LoadingScreen(walletColor)
             } else {
-                TrackEasyTheme(
-                    themeMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT
-                ) {
+                TrackEasyTheme(themeMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT) {
                     AddExpenseScreen(
-                        currency = currency,
-                        walletColor = walletColor,
-                        startingBalance = startingBalance,
-                        onBack = {
-                            finish()
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-                            } else {
-                                @Suppress("DEPRECATION")
-                                overridePendingTransition(0, 0)
+                            currency = currency,
+                            walletColor = walletColor,
+                            startingBalance = startingBalance,
+                            onBack = {
+                                finish()
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                    overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                                } else {
+                                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+                                }
+                            },
+                            onSaved = {
+                                setResult(RESULT_OK)
+                                finish()
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                    overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                                } else {
+                                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+                                }
                             }
-                        },
-                        onSaved = {
-                            setResult(RESULT_OK)
-                            finish()
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-                            } else {
-                                @Suppress("DEPRECATION")
-                                overridePendingTransition(0, 0)
-                            }
-                        }
                     )
                 }
             }
@@ -224,45 +214,43 @@ class AddExpenseActivity : ComponentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         try {
-            val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.show(WindowInsetsCompat.Type.navigationBars())
-        } catch (e: Exception) {
-            Log.w("AddExpenseActivity", "Could not restore navigation bar: ${e.message}")
-        }
+            WindowInsetsControllerCompat(window, window.decorView)
+                    .show(WindowInsetsCompat.Type.navigationBars())
+        } catch (_: Exception) {}
     }
 }
 
 /* ============================================================
-   LOADING SCREEN
-   ============================================================ */
+LOADING SCREEN
+============================================================ */
 @Composable
-fun LoadingScreen() {
+private fun LoadingScreen(color: Color) {
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .windowInsetsPadding(WindowInsets.systemBars),
-        contentAlignment = Alignment.Center
+            modifier =
+                    Modifier.fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .windowInsetsPadding(WindowInsets.systemBars),
+            contentAlignment = Alignment.Center
     ) {
         CircularProgressIndicator(
-            modifier = Modifier.size(50.dp),
-            color = MaterialTheme.colorScheme.primary,
-            strokeWidth = 4.dp
+                modifier = Modifier.size(50.dp),
+                color = color,
+                strokeWidth = 4.dp
         )
     }
 }
 
 /* ============================================================
-   MAIN ADD EXPENSE SCREEN — REDESIGNED
-   ============================================================ */
+MAIN ADD EXPENSE SCREEN — REDESIGNED
+============================================================ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddExpenseScreen(
-    currency: String,
-    walletColor: Color,
-    startingBalance: Double,
-    onBack: () -> Unit,
-    onSaved: () -> Unit
+private fun AddExpenseScreen(
+        currency: String,
+        walletColor: Color,
+        startingBalance: Double,
+        onBack: () -> Unit,
+        onSaved: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -282,184 +270,260 @@ fun AddExpenseScreen(
     var isSaving by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
 
-    val imagePicker = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri -> receiptUri = uri }
+    val imagePicker =
+            rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+                receiptUri = uri
+            }
 
+    // Staggered Animation State
+    var startAnimations by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        delay(100)
+        startAnimations = true
         val cal = Calendar.getInstance()
         date = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(cal.time)
         time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(cal.time)
+
+        // Wait for the AnimatedVisibility to compose the TextField before requesting focus
+        delay(300)
+        try {
+            amountFocus.requestFocus() // Auto-focus amount on start
+        } catch (e: Exception) {
+            Log.w("AddExpense", "Focus skipped: ${e.message}")
+        }
     }
 
     Scaffold(
-        topBar = {
-            ExpenseTopBar(onBack, walletColor)
-        }
+            topBar = { ExpenseTopBar(onBack) },
+            containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            // Subtle Background Mesh
+            AnimatedBackgroundMesh()
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .verticalScroll(rememberScrollState())
-                .padding(padding)
-                .padding(
-                    start = 16.dp,
-                    end = 16.dp,
-                    top = 12.dp,
-                    bottom = 32.dp
-                )
-        ) {
-
-            AmountInputSection(
-                amount = amount,
-                currency = currency,
-                onAmountChange = {
-                    if (it.isEmpty() || it.matches(Regex("^\\d{0,7}(\\.\\d{0,2})?$"))) amount = it
-                },
-                walletColor = walletColor,
-                focusManager = focusManager,
-                amountFocusRequester = amountFocus,
-                onNext = { noteFocus.requestFocus() }
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            CategorySection(
-                selectedCategory = selectedCategory,
-                onCategoryClick = { showCategoryPicker = true }
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            DetailsSection(
-                date = date,
-                time = time,
-                note = note,
-                onDateClick = {
-                    val cal = Calendar.getInstance()
-                    DatePickerDialog(
-                        context,
-                        { _, y, m, d ->
-                            cal.set(y, m, d)
-                            date = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(cal.time)
-                        },
-                        cal.get(Calendar.YEAR),
-                        cal.get(Calendar.MONTH),
-                        cal.get(Calendar.DAY_OF_MONTH)
-                    ).show()
-                },
-                onTimeClick = {
-                    val cal = Calendar.getInstance()
-                    TimePickerDialog(
-                        context,
-                        { _, h, min ->
-                            cal.set(Calendar.HOUR_OF_DAY, h)
-                            cal.set(Calendar.MINUTE, min)
-                            time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(cal.time)
-                        },
-                        cal.get(Calendar.HOUR_OF_DAY),
-                        cal.get(Calendar.MINUTE),
-                        false
-                    ).show()
-                },
-                onNoteChange = {
-                    if (it.length <= ValidationLimits.MAX_NOTE_LENGTH) note = it
-                },
-                noteFocusRequester = noteFocus,
-                onDone = {
-                    keyboard?.hide()
-                    focusManager.clearFocus(true)
-                }
-            )
-
-            Spacer(Modifier.height(12.dp))
-
-            ReceiptSection(
-                receiptUri = receiptUri,
-                onAddReceipt = { imagePicker.launch("image/*") },
-                onViewReceipt = { showImagePreview = true },
-                onRemoveReceipt = { receiptUri = null }
-            )
-
-            Spacer(Modifier.height(20.dp))
-
-            SaveButton(
-                onClick = {
-                    validateExpense(
-                        context = context,
-                        amount = amount,
-                        note = note,
-                        walletColor = walletColor,
-                        currency = currency,
-                        selectedCategory = selectedCategory,
-                        date = date,
-                        time = time,
-                        receiptUri = receiptUri,
-                        startingBalance = startingBalance,
-                        onInsufficientBalance = {
-                            amount = ""
-                            note = ""
-                            amountFocus.requestFocus()
-                        },
-                        onDone = { expenseMap ->
-                            saveExpenseToFirestore(
-                                context = context,
-                                scope = scope,
-                                expense = expenseMap,
-                                receiptUri = receiptUri,
-                                onSavingState = { isSaving = it },
-                                onSaved = onSaved
-                            )
-                        }
+            Column(
+                    modifier =
+                            Modifier.fillMaxSize()
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                // 1. Amount
+                AddExpenseAnimatedEntry(visible = startAnimations, delay = 100) {
+                    AmountInputSection(
+                            amount = amount,
+                            currency = currency,
+                            onAmountChange = {
+                                if (it.isEmpty() || it.matches(Regex("^\\d{0,7}(\\.\\d{0,2})?$")))
+                                        amount = it
+                            },
+                            amountFocusRequester = amountFocus,
+                            onNext = { noteFocus.requestFocus() }
                     )
-                },
-                enabled = amount.isNotEmpty() && !isSaving,
-                walletColor = walletColor
-            )
+                }
+
+                Spacer(Modifier.height(24.dp))
+
+                // 2. Category
+                AddExpenseAnimatedEntry(visible = startAnimations, delay = 200) {
+                    CategorySection(
+                            selectedCategory = selectedCategory,
+                            onCategoryClick = {
+                                keyboard?.hide()
+                                focusManager.clearFocus(true)
+                                showCategoryPicker = true
+                            }
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // 3. Details
+                AddExpenseAnimatedEntry(visible = startAnimations, delay = 300) {
+                    DetailsSection(
+                            date = date,
+                            time = time,
+                            note = note,
+                            onDateClick = {
+                                val cal = Calendar.getInstance()
+                                DatePickerDialog(
+                                                context,
+                                                { _, y, m, d ->
+                                                    cal.set(y, m, d)
+                                                    date =
+                                                            SimpleDateFormat(
+                                                                            "dd MMM yyyy",
+                                                                            Locale.getDefault()
+                                                                    )
+                                                                    .format(cal.time)
+                                                },
+                                                cal.get(Calendar.YEAR),
+                                                cal.get(Calendar.MONTH),
+                                                cal.get(Calendar.DAY_OF_MONTH)
+                                        )
+                                        .show()
+                            },
+                            onTimeClick = {
+                                val cal = Calendar.getInstance()
+                                TimePickerDialog(
+                                                context,
+                                                { _, h, min ->
+                                                    cal.set(Calendar.HOUR_OF_DAY, h)
+                                                    cal.set(Calendar.MINUTE, min)
+                                                    time =
+                                                            SimpleDateFormat(
+                                                                            "hh:mm a",
+                                                                            Locale.getDefault()
+                                                                    )
+                                                                    .format(cal.time)
+                                                },
+                                                cal.get(Calendar.HOUR_OF_DAY),
+                                                cal.get(Calendar.MINUTE),
+                                                false
+                                        )
+                                        .show()
+                            },
+                            onNoteChange = {
+                                if (it.length <= ValidationLimits.MAX_NOTE_LENGTH) note = it
+                            },
+                            noteFocusRequester = noteFocus,
+                            onDone = {
+                                keyboard?.hide()
+                                focusManager.clearFocus(true)
+                            }
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // 4. Receipt
+                AddExpenseAnimatedEntry(visible = startAnimations, delay = 400) {
+                    ReceiptSection(
+                            receiptUri = receiptUri,
+                            onAddReceipt = { imagePicker.launch("image/*") },
+                            onViewReceipt = { showImagePreview = true },
+                            onRemoveReceipt = { receiptUri = null }
+                    )
+                }
+
+                Spacer(Modifier.height(40.dp))
+
+                // 5. Save Button
+                AddExpenseAnimatedEntry(visible = startAnimations, delay = 500) {
+                    SaveButton(
+                            isSaving = isSaving,
+                            enabled = amount.isNotEmpty() && !isSaving,
+                            walletColor = walletColor,
+                            onClick = {
+                                keyboard?.hide()
+                                focusManager.clearFocus(true)
+                                validateExpense(
+                                        context = context,
+                                        amount = amount,
+                                        note = note,
+                                        currency = currency,
+                                        selectedCategory = selectedCategory,
+                                        date = date,
+                                        time = time,
+                                        startingBalance = startingBalance,
+                                        onInsufficientBalance = {
+                                            amount = ""
+                                            note = ""
+                                            amountFocus.requestFocus()
+                                            isSaving = false
+                                        },
+                                        onDone = { expenseMap ->
+                                            saveExpenseToFirestore(
+                                                    context = context,
+                                                    scope = scope,
+                                                    expense = expenseMap,
+                                                    receiptUri = receiptUri,
+                                                    onSavingState = { isSaving = it },
+                                                    onSaved = onSaved
+                                            )
+                                        }
+                                )
+                            }
+                    )
+                }
+                Spacer(Modifier.height(40.dp))
+            }
         }
 
         if (showCategoryPicker) {
-            CategoryPickerDialog(
-                selectedCategory = selectedCategory,
-                onCategorySelected = {
-                    selectedCategory = it
-                    showCategoryPicker = false
-                },
-                onDismiss = { showCategoryPicker = false }
+            CategoryBottomSheet(
+                    selectedCategory = selectedCategory,
+                    onCategorySelected = {
+                        selectedCategory = it
+                        showCategoryPicker = false
+                    },
+                    onDismiss = { showCategoryPicker = false }
             )
         }
 
         if (receiptUri != null && showImagePreview) {
-            ImagePreviewDialog(
-                imageUri = receiptUri!!,
-                onDismiss = { showImagePreview = false }
-            )
-        }
-
-        if (isSaving) {
-            SavingDialog()
+            ImagePreviewDialog(imageUri = receiptUri!!, onDismiss = { showImagePreview = false })
         }
     }
 }
 
 /* ============================================================
-   VALIDATION + SAVE HELPERS (with balance check and field clearing)
-   ============================================================ */
-fun validateExpense(
-    context: android.content.Context,
-    amount: String,
-    note: String,
-    walletColor: Color,
-    currency: String,
-    selectedCategory: String,
-    date: String,
-    time: String,
-    receiptUri: Uri?,
-    startingBalance: Double,
-    onInsufficientBalance: () -> Unit = {},
-    onDone: (HashMap<String, Any>) -> Unit
+BACKGROUND ANIMATION
+============================================================ */
+@Composable
+private fun AnimatedBackgroundMesh() {
+    val infiniteTransition = rememberInfiniteTransition()
+    val alphaAnim by
+            infiniteTransition.animateFloat(
+                    initialValue = 0.3f,
+                    targetValue = 0.6f,
+                    animationSpec =
+                            infiniteRepeatable(
+                                    tween(4000, easing = LinearEasing),
+                                    RepeatMode.Reverse
+                            )
+            )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawCircle(
+                brush =
+                        Brush.radialGradient(
+                                listOf(
+                                        Color(0xFFFF5252).copy(alpha = 0.1f * alphaAnim),
+                                        Color.Transparent
+                                )
+                        ),
+                radius = size.width * 0.8f,
+                center = Offset(size.width * 0.5f, size.height * 0.15f)
+        )
+    }
+}
+
+@Composable
+private fun AddExpenseAnimatedEntry(visible: Boolean, delay: Int, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+            visible = visible,
+            enter =
+                    slideInVertically(
+                            initialOffsetY = { 60 },
+                            animationSpec =
+                                    tween(600, delayMillis = delay, easing = FastOutSlowInEasing)
+                    ) + fadeIn(animationSpec = tween(600, delayMillis = delay))
+    ) { content() }
+}
+
+/* ============================================================
+VALIDATION + SAVE HELPERS
+============================================================ */
+private fun validateExpense(
+        context: android.content.Context,
+        amount: String,
+        note: String,
+        currency: String,
+        selectedCategory: String,
+        date: String,
+        time: String,
+        startingBalance: Double,
+        onInsufficientBalance: () -> Unit = {},
+        onDone: (HashMap<String, Any>) -> Unit
 ) {
     val cleanAmount = amount.replace(",", "").toDoubleOrNull()
 
@@ -477,7 +541,7 @@ fun validateExpense(
             return
         }
         cleanAmount > ValidationLimits.MAX_AMOUNT -> {
-            Toast.makeText(context, "Amount exceeds maximum limit", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Amount exceeds limit", Toast.LENGTH_SHORT).show()
             return
         }
         note.length > ValidationLimits.MAX_NOTE_LENGTH -> {
@@ -492,23 +556,24 @@ fun validateExpense(
         return
     }
 
-    // Balance check before proceeding
     CoroutineScope(Dispatchers.IO).launch {
         try {
-            val expenseQuery = FirebaseFirestore.getInstance()
-                .collection("users")
-                .document(uid)
-                .collection("expenses")
-                .get()
-                .await()
+            val expenseQuery =
+                    FirebaseFirestore.getInstance()
+                            .collection("users")
+                            .document(uid)
+                            .collection("expenses")
+                            .get()
+                            .await()
             val totalExpenses = expenseQuery.documents.sumOf { it.getDouble("amount") ?: 0.0 }
 
-            val incomeQuery = FirebaseFirestore.getInstance()
-                .collection("users")
-                .document(uid)
-                .collection("incomes")
-                .get()
-                .await()
+            val incomeQuery =
+                    FirebaseFirestore.getInstance()
+                            .collection("users")
+                            .document(uid)
+                            .collection("incomes")
+                            .get()
+                            .await()
             val totalIncomes = incomeQuery.documents.sumOf { it.getDouble("amount") ?: 0.0 }
 
             val currentBalance = startingBalance + totalIncomes - totalExpenses
@@ -516,71 +581,63 @@ fun validateExpense(
             if (cleanAmount > currentBalance) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
-                        context,
-                        "Insufficient wallet balance. Available: $currency${"%.2f".format(currentBalance)}",
-                        Toast.LENGTH_LONG
-                    ).show()
+                                    context,
+                                    "Insufficient balance. Available: $currency${"%.2f".format(currentBalance)}",
+                                    Toast.LENGTH_LONG
+                            )
+                            .show()
                     onInsufficientBalance()
                 }
                 return@launch
             }
 
-            // All good — proceed
-            val map = hashMapOf<String, Any>(
-                "ownerId" to uid,
-                "amount" to cleanAmount,
-                "currency" to currency,
-                "category" to selectedCategory,
-                "note" to note.trim().take(ValidationLimits.MAX_NOTE_LENGTH),
-                "date" to date,
-                "time" to time,
-                "createdAt" to Timestamp.now(),
-                "receiptStoredInCloud" to false
-            )
+            val map =
+                    hashMapOf<String, Any>(
+                            "ownerId" to uid,
+                            "amount" to cleanAmount,
+                            "currency" to currency,
+                            "category" to selectedCategory,
+                            "note" to note.trim().take(ValidationLimits.MAX_NOTE_LENGTH),
+                            "date" to date,
+                            "time" to time,
+                            "createdAt" to Timestamp.now(),
+                            "receiptStoredInCloud" to false
+                    )
 
-            withContext(Dispatchers.Main) {
-                onDone(map)
-            }
+            withContext(Dispatchers.Main) { onDone(map) }
         } catch (e: Exception) {
             withContext(Dispatchers.Main) {
-                Toast.makeText(context, "Failed to check balance: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, "Balance check failed: ${e.message}", Toast.LENGTH_LONG)
+                        .show()
             }
         }
     }
 }
 
-suspend fun uploadReceiptForExpense(
-    uid: String,
-    uri: Uri
-): String? {
+private suspend fun uploadReceiptForExpense(uid: String, uri: Uri): String? {
     return try {
         val fileName = "receipt_${System.currentTimeMillis()}.jpg"
-        val storageRef = FirebaseStorage.getInstance()
-            .reference
-            .child("expenses/$uid/$fileName")
-
+        val storageRef = FirebaseStorage.getInstance().reference.child("expenses/$uid/$fileName")
         val snapshot = storageRef.putFile(uri).await()
         snapshot.storage.downloadUrl.await().toString()
-    } catch (e: Exception) {
-        Log.e("UploadReceipt", "Failed: ${e.message}")
+    } catch (_: Exception) {
         null
     }
 }
 
-fun saveExpenseToFirestore(
-    context: android.content.Context,
-    scope: CoroutineScope,
-    expense: HashMap<String, Any>,
-    receiptUri: Uri?,
-    onSavingState: (Boolean) -> Unit,
-    onSaved: () -> Unit
+private fun saveExpenseToFirestore(
+        context: android.content.Context,
+        scope: CoroutineScope,
+        expense: HashMap<String, Any>,
+        receiptUri: Uri?,
+        onSavingState: (Boolean) -> Unit,
+        onSaved: () -> Unit
 ) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
     val firestore = FirebaseFirestore.getInstance()
 
     scope.launch {
         onSavingState(true)
-
         try {
             if (receiptUri != null) {
                 val url = uploadReceiptForExpense(uid, receiptUri)
@@ -589,426 +646,389 @@ fun saveExpenseToFirestore(
                     expense["receiptStoredInCloud"] = true
                 }
             }
-
-            firestore.collection("users")
-                .document(uid)
-                .collection("expenses")
-                .add(expense)
-                .await()
-
+            firestore.collection("users").document(uid).collection("expenses").add(expense).await()
+            NotificationStateTracker.markExpenseLogged(context)
             Toast.makeText(context, "Expense saved", Toast.LENGTH_SHORT).show()
-            delay(300)
+            delay(200)
             onSaved()
-
         } catch (e: Exception) {
             Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
-        } finally {
             onSavingState(false)
         }
     }
 }
 
 /* ============================================================
-   TOP BAR — Redesigned
-   ============================================================ */
+TOP BAR
+============================================================ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ExpenseTopBar(onBack: () -> Unit, walletColor: Color) {
+private fun ExpenseTopBar(onBack: () -> Unit) {
     TopAppBar(
-        title = {
-            Text(
-                "Add Expense",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
-            )
-        },
-        navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(
-                    Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
-                    tint = MaterialTheme.colorScheme.onSurface
+            title = {
+                Text(
+                        "Add Expense",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold
                 )
-            }
-        },
-        colors = TopAppBarDefaults.topAppBarColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        modifier = Modifier.shadow(3.dp)
+            },
+            navigationIcon = {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                }
+            },
+            colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
     )
 }
 
 /* ============================================================
-   AMOUNT INPUT — Improved Visual Balance
-   ============================================================ */
+AMOUNT INPUT — Premium Huge Input
+============================================================ */
 @Composable
-fun AmountInputSection(
-    amount: String,
-    currency: String,
-    onAmountChange: (String) -> Unit,
-    walletColor: Color,
-    focusManager: androidx.compose.ui.focus.FocusManager,
-    amountFocusRequester: FocusRequester,
-    onNext: () -> Unit
+private fun AmountInputSection(
+        amount: String,
+        currency: String,
+        onAmountChange: (String) -> Unit,
+        amountFocusRequester: FocusRequester,
+        onNext: () -> Unit
 ) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(22.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color(0xFFFF5252).copy(alpha = 0.08f)
-        ),
-        elevation = CardDefaults.cardElevation(0.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(24.dp),
+    Column(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-
-            Text(
-                "Enter Amount",
-                style = MaterialTheme.typography.bodyLarge.copy(
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            )
-
-            Spacer(Modifier.height(18.dp))
-
-            Row(
+    ) {
+        Text(
+                "How much?",
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.height(16.dp))
+        Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center
-            ) {
-                Text(
+        ) {
+            Text(
                     currency,
-                    style = MaterialTheme.typography.displayMedium,
+                    style = MaterialTheme.typography.displayLarge,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFFFF5252)
-                )
-
-                Spacer(Modifier.width(8.dp))
-
-                OutlinedTextField(
+            )
+            Spacer(Modifier.width(8.dp))
+            BasicTextField(
                     value = amount,
                     onValueChange = onAmountChange,
-                    placeholder = {
-                        Text(
-                            "0.00",
-                            style = MaterialTheme.typography.displayMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-                            )
-                        )
-                    },
-                    textStyle = MaterialTheme.typography.displayMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    ),
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Decimal,
-                        imeAction = ImeAction.Next
-                    ),
-                    keyboardActions = KeyboardActions(
-                        onNext = { onNext() }
-                    ),
+                    textStyle =
+                            TextStyle(
+                                    fontSize = 56.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Start
+                            ),
+                    keyboardOptions =
+                            KeyboardOptions(
+                                    keyboardType = KeyboardType.Decimal,
+                                    imeAction = ImeAction.Next
+                            ),
+                    keyboardActions = KeyboardActions(onNext = { onNext() }),
                     singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = Color.Transparent,
-                        unfocusedBorderColor = Color.Transparent
-                    ),
-                    modifier = Modifier
-                        .width(220.dp)
-                        .focusRequester(amountFocusRequester)
-                )
-            }
+                    cursorBrush = SolidColor(Color(0xFFFF5252)),
+                    modifier =
+                            Modifier.width(IntrinsicSize.Min)
+                                    .defaultMinSize(minWidth = 80.dp)
+                                    .focusRequester(amountFocusRequester),
+                    decorationBox = { innerTextField ->
+                        if (amount.isEmpty()) {
+                            Text(
+                                    "0.00",
+                                    style =
+                                            TextStyle(
+                                                    fontSize = 56.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    color =
+                                                            MaterialTheme.colorScheme.onSurface
+                                                                    .copy(alpha = 0.2f)
+                                            )
+                            )
+                        }
+                        innerTextField()
+                    }
+            )
         }
     }
 }
 
 /* ============================================================
-   CATEGORY SECTION — Cleaner + More Balanced UI
-   ============================================================ */
+CATEGORY SECTION — Premium Card
+============================================================ */
 @Composable
-fun CategorySection(
-    selectedCategory: String,
-    onCategoryClick: () -> Unit
-) {
-    val category = expenseCategories.find { it.name == selectedCategory }
-        ?: expenseCategories.first()
+private fun CategorySection(selectedCategory: String, onCategoryClick: () -> Unit) {
+    val category =
+            expenseCategories.find { it.name == selectedCategory } ?: expenseCategories.first()
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onCategoryClick),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
+            modifier = Modifier.fillMaxWidth().clickable(onClick = onCategoryClick),
+            shape = RoundedCornerShape(24.dp),
+            colors =
+                    CardDefaults.cardColors(
+                            containerColor =
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         Row(
-            modifier = Modifier
-                .padding(18.dp)
-                .fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+                modifier = Modifier.padding(20.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
         ) {
-
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(
-                            color = category.color.copy(alpha = 0.15f),
-                            shape = CircleShape
-                        ),
-                    contentAlignment = Alignment.Center
+                        modifier =
+                                Modifier.size(54.dp)
+                                        .background(
+                                                category.color.copy(alpha = 0.2f),
+                                                RoundedCornerShape(16.dp)
+                                        ),
+                        contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = category.icon,
-                        contentDescription = null,
-                        tint = category.color,
-                        modifier = Modifier.size(26.dp)
+                            category.icon,
+                            null,
+                            tint = category.color,
+                            modifier = Modifier.size(28.dp)
                     )
                 }
-
                 Spacer(Modifier.width(16.dp))
-
                 Column {
                     Text(
-                        "Category",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                            "Category",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        category.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                            category.name,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.Bold
                     )
                 }
             }
-
             Icon(
-                Icons.Default.KeyboardArrowDown,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    Icons.Default.KeyboardArrowDown,
+                    null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
 /* ============================================================
-   DETAILS SECTION — Cleaner Layout + Better Responsiveness
-   ============================================================ */
+DETAILS SECTION
+============================================================ */
 @Composable
-fun DetailsSection(
-    date: String,
-    time: String,
-    note: String,
-    onDateClick: () -> Unit,
-    onTimeClick: () -> Unit,
-    onNoteChange: (String) -> Unit,
-    noteFocusRequester: FocusRequester,
-    onDone: () -> Unit
+private fun DetailsSection(
+        date: String,
+        time: String,
+        note: String,
+        onDateClick: () -> Unit,
+        onTimeClick: () -> Unit,
+        onNoteChange: (String) -> Unit,
+        noteFocusRequester: FocusRequester,
+        onDone: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        )
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors =
+                    CardDefaults.cardColors(
+                            containerColor =
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
-        Column(
-            modifier = Modifier
-                .padding(18.dp)
-                .fillMaxWidth()
-        ) {
-
+        Column(modifier = Modifier.padding(20.dp).fillMaxWidth()) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClick = onDateClick),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Outlined.DateRange,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            date,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clickable(onClick = onTimeClick),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface
-                ) {
-                    Row(
-                        modifier = Modifier.padding(12.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                            Icons.Outlined.Schedule,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            time,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
+                DateTimerPill(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Outlined.DateRange,
+                        text = date,
+                        onClick = onDateClick
+                )
+                DateTimerPill(
+                        modifier = Modifier.weight(1f),
+                        icon = Icons.Outlined.Schedule,
+                        text = time,
+                        onClick = onTimeClick
+                )
             }
-
             Spacer(Modifier.height(16.dp))
-
             OutlinedTextField(
-                value = note,
-                onValueChange = onNoteChange,
-                label = { Text("Add note (optional)") },
-                placeholder = {
-                    Text("What was this expense for?")
-                },
-                leadingIcon = {
-                    Icon(
-                        Icons.Outlined.Description,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                },
-                supportingText = {
-                    Text(
-                        "${note.length}/${ValidationLimits.MAX_NOTE_LENGTH}",
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                },
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(noteFocusRequester),
-                shape = RoundedCornerShape(14.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onDone() })
+                    value = note,
+                    onValueChange = onNoteChange,
+                    placeholder = { Text("What was this expense for?") },
+                    leadingIcon = {
+                        Icon(
+                                Icons.Outlined.EditNote,
+                                null,
+                                tint = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    supportingText = {
+                        Text(
+                                "${note.length}/${ValidationLimits.MAX_NOTE_LENGTH}",
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    minLines = 2,
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth().focusRequester(noteFocusRequester),
+                    shape = RoundedCornerShape(16.dp),
+                    colors =
+                            OutlinedTextFieldDefaults.colors(
+                                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                                    unfocusedBorderColor = Color.Transparent,
+                                    focusedBorderColor =
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                            ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onDone() })
             )
         }
     }
 }
 
-/* ============================================================
-   RECEIPT SECTION — Cleaner + Better Spacing
-   ============================================================ */
 @Composable
-fun ReceiptSection(
-    receiptUri: Uri?,
-    onAddReceipt: () -> Unit,
-    onViewReceipt: () -> Unit,
-    onRemoveReceipt: () -> Unit
+private fun DateTimerPill(
+        modifier: Modifier,
+        icon: ImageVector,
+        text: String,
+        onClick: () -> Unit
+) {
+    Surface(
+            modifier = modifier.clickable(onClick = onClick),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface
+    ) {
+        Row(
+                modifier = Modifier.padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(
+                    icon,
+                    null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(8.dp))
+            Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/* ============================================================
+RECEIPT SECTION
+============================================================ */
+@Composable
+private fun ReceiptSection(
+        receiptUri: Uri?,
+        onAddReceipt: () -> Unit,
+        onViewReceipt: () -> Unit,
+        onRemoveReceipt: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        )
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(24.dp),
+            colors =
+                    CardDefaults.cardColors(
+                            containerColor =
+                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                    ),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
         if (receiptUri == null) {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onAddReceipt)
-                    .padding(16.dp),
-                shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.3f))
-            ) {
-                Row(
-                    modifier = Modifier.padding(16.dp),
+            Row(
+                    modifier =
+                            Modifier.fillMaxWidth()
+                                    .clickable(onClick = onAddReceipt)
+                                    .padding(20.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        Icons.Outlined.CameraAlt,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(
+            ) {
+                Icon(
+                        Icons.Outlined.AddPhotoAlternate,
+                        null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(28.dp)
+                )
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
                             "Attach Receipt",
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        Text(
-                            "Take photo or choose from gallery",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                            "Optional proof of purchase",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    )
                 }
             }
         } else {
             Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically
+                    modifier = Modifier.padding(20.dp),
+                    verticalAlignment = Alignment.CenterVertically
             ) {
-
                 Card(
-                    modifier = Modifier
-                        .size(80.dp)
-                        .clickable(onClick = onViewReceipt),
-                    shape = RoundedCornerShape(14.dp),
-                    elevation = CardDefaults.cardElevation(2.dp)
+                        modifier = Modifier.size(70.dp).clickable(onClick = onViewReceipt),
+                        shape = RoundedCornerShape(16.dp)
                 ) {
                     Image(
-                        painter = rememberAsyncImagePainter(receiptUri),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize()
+                            painter = rememberAsyncImagePainter(receiptUri),
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize()
                     )
                 }
-
                 Spacer(Modifier.width(16.dp))
-
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        "Receipt attached",
-                        style = MaterialTheme.typography.titleMedium
+                            "Receipt attached",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        "Tap to preview",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(Modifier.height(10.dp))
-
+                    Spacer(Modifier.height(8.dp))
                     Row {
-                        TextButton(onClick = onAddReceipt) {
-                            Text("Change")
-                        }
-                        TextButton(
-                            onClick = onRemoveReceipt,
-                            colors = ButtonDefaults.textButtonColors(
-                                contentColor = MaterialTheme.colorScheme.error
-                            )
+                        Surface(
+                                onClick = onAddReceipt,
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.surface
                         ) {
-                            Text("Remove")
+                            Text(
+                                    "Change",
+                                    modifier =
+                                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Surface(
+                                onClick = onRemoveReceipt,
+                                shape = RoundedCornerShape(8.dp),
+                                color = MaterialTheme.colorScheme.errorContainer
+                        ) {
+                            Text(
+                                    "Remove",
+                                    modifier =
+                                            Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                            )
                         }
                     }
                 }
@@ -1018,185 +1038,171 @@ fun ReceiptSection(
 }
 
 /* ============================================================
-   SAVE BUTTON — Polished + Modern
-   ============================================================ */
+SAVE BUTTON — Prevents Double Clicks Instantly
+============================================================ */
 @Composable
-fun SaveButton(
-    onClick: () -> Unit,
-    enabled: Boolean,
-    walletColor: Color
+private fun SaveButton(
+        isSaving: Boolean,
+        enabled: Boolean,
+        walletColor: Color,
+        onClick: () -> Unit
 ) {
-    var pressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.96f else 1f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
-        label = ""
-    )
+    var localClicked by remember { mutableStateOf(false) }
+
+    // Reset localClicked if parent resets isSaving (e.g. error occurred)
+    LaunchedEffect(isSaving) { if (!isSaving) localClicked = false }
+
+    val actualEnabled = enabled && !localClicked && !isSaving
 
     Button(
-        onClick = {
-            pressed = true
-            onClick()
-            pressed = false
-        },
-        enabled = enabled,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = walletColor,
-            disabledContainerColor = walletColor.copy(alpha = 0.4f)
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp)
-            .height(56.dp)
-            .scale(scale),
-        shape = RoundedCornerShape(16.dp)
+            onClick = {
+                if (actualEnabled) {
+                    localClicked = true
+                    onClick()
+                }
+            },
+            enabled = actualEnabled,
+            colors =
+                    ButtonDefaults.buttonColors(
+                            containerColor = walletColor,
+                            disabledContainerColor = walletColor.copy(alpha = 0.5f)
+                    ),
+            modifier = Modifier.fillMaxWidth().height(60.dp),
+            shape = RoundedCornerShape(20.dp)
     ) {
-        Text(
-            "Save Expense",
-            style = MaterialTheme.typography.titleMedium.copy(
-                fontWeight = FontWeight.Bold,
-                color = Color.White
-            )
-        )
+        AnimatedContent(targetState = localClicked || isSaving, label = "SaveButtonState") { saving
+            ->
+            if (saving) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = Color.White,
+                            strokeWidth = 2.dp
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Text(
+                            "Saving Expense...",
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White,
+                            fontSize = 16.sp
+                    )
+                }
+            } else {
+                Text(
+                        "Save Expense",
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        fontSize = 18.sp
+                )
+            }
+        }
     }
 }
 
 /* ============================================================
-   CATEGORY PICKER DIALOG — Cleaner Grid
-   ============================================================ */
+MODAL BOTTOM SHEET FOR CATEGORY (Replaces standard Dialog)
+============================================================ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoryPickerDialog(
-    selectedCategory: String,
-    onCategorySelected: (String) -> Unit,
-    onDismiss: () -> Unit
+private fun CategoryBottomSheet(
+        selectedCategory: String,
+        onCategorySelected: (String) -> Unit,
+        onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(
+            onDismissRequest = onDismiss,
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
             Text(
-                "Choose Category",
-                fontWeight = FontWeight.SemiBold,
-                style = MaterialTheme.typography.titleLarge
+                    "Choose Category",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold
             )
-        },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                expenseCategories.chunked(3).forEach { row ->
-                    Row(
+            Spacer(Modifier.height(24.dp))
+
+            expenseCategories.chunked(4).forEach { row ->
+                Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceEvenly
-                    ) {
-                        row.forEach { category ->
-                            Column(
-                                modifier = Modifier
-                                    .padding(8.dp)
-                                    .clickable { onCategorySelected(category.name) },
+                        horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    row.forEach { category ->
+                        val isSelected = category.name == selectedCategory
+                        Column(
+                                modifier =
+                                        Modifier.weight(1f)
+                                                .clickable { onCategorySelected(category.name) }
+                                                .padding(vertical = 8.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(54.dp)
-                                        .background(
-                                            category.color.copy(alpha = 0.2f),
-                                            CircleShape
-                                        ),
+                        ) {
+                            Box(
+                                    modifier =
+                                            Modifier.size(60.dp)
+                                                    .background(
+                                                            if (isSelected) category.color
+                                                            else category.color.copy(alpha = 0.15f),
+                                                            RoundedCornerShape(18.dp)
+                                                    ),
                                     contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
+                            ) {
+                                Icon(
                                         category.icon,
-                                        contentDescription = null,
-                                        tint = category.color,
-                                        modifier = Modifier.size(28.dp)
-                                    )
-                                }
-                                Spacer(Modifier.height(6.dp))
-                                Text(
-                                    category.name,
-                                    fontSize = 13.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                        null,
+                                        tint = if (isSelected) Color.White else category.color,
+                                        modifier = Modifier.size(30.dp)
                                 )
                             }
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                    category.name,
+                                    fontSize = 12.sp,
+                                    fontWeight =
+                                            if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
+                    // Add invisible spacers if row is not full to maintain alignment
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
+                Spacer(Modifier.height(16.dp))
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
-            }
-        }
-    )
-}
-
-/* ============================================================
-   IMAGE PREVIEW DIALOG
-   ============================================================ */
-@Composable
-fun ImagePreviewDialog(
-    imageUri: Uri,
-    onDismiss: () -> Unit
-) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black),
-            contentAlignment = Alignment.Center
-        ) {
-            Image(
-                painter = rememberAsyncImagePainter(imageUri),
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize()
-            )
-
-            IconButton(
-                onClick = onDismiss,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(20.dp)
-                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
-            ) {
-                Icon(
-                    Icons.Default.Close,
-                    contentDescription = null,
-                    tint = Color.White
-                )
-            }
+            Spacer(Modifier.height(32.dp)) // Padding for bottom nav bar
         }
     }
 }
 
 /* ============================================================
-   SAVING DIALOG
-   ============================================================ */
+IMAGE PREVIEW DIALOG
+============================================================ */
 @Composable
-fun SavingDialog() {
-    Dialog(onDismissRequest = {}) {
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            elevation = CardDefaults.cardElevation(6.dp)
+private fun ImagePreviewDialog(imageUri: Uri, onDismiss: () -> Unit) {
+    Dialog(
+            onDismissRequest = onDismiss,
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Box(
+                modifier = Modifier.fillMaxSize().background(Color.Black),
+                contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier.padding(32.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                CircularProgressIndicator(
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(42.dp)
-                )
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    "Saving expense...",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Medium
-                )
-            }
+            Image(
+                    painter = rememberAsyncImagePainter(imageUri),
+                    contentDescription = null,
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize()
+            )
+            IconButton(
+                    onClick = onDismiss,
+                    modifier =
+                            Modifier.align(Alignment.TopEnd)
+                                    .padding(20.dp)
+                                    .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+            ) { Icon(Icons.Default.Close, null, tint = Color.White) }
         }
     }
 }

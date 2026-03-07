@@ -3,31 +3,38 @@ package com.kishan.trackeasy.notifications.workers
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import com.kishan.trackeasy.notifications.NotificationCenter
-import com.kishan.trackeasy.notifications.ReminderManager
+import com.kishan.trackeasy.notifications.AppNotification
+import com.kishan.trackeasy.notifications.NotificationDispatcher
+import com.kishan.trackeasy.notifications.NotificationStateTracker
 
-class MotivationalReminderWorker(
-    context: Context,
-    params: WorkerParameters
-) : CoroutineWorker(context, params) {
+/**
+ * MotivationalReminderWorker
+ *
+ * Sends a motivational notification. Respects daily limit (3 per day). Triggered by AlarmReceiver
+ * at 9AM, 1PM, and 6PM via exact alarms, or as a fallback by SmartRandomReminderWorker.
+ */
+class MotivationalReminderWorker(context: Context, params: WorkerParameters) :
+        CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
-        if (!ReminderManager.canSendDailyReminder(applicationContext)) {
-            return Result.success() // Skip if limit reached (safety)
+        // Check if we can still send motivational notifications today
+        if (!NotificationStateTracker.canSendMotivation(applicationContext)) {
+            return Result.success() // Daily limit reached
         }
 
-        val title = inputData.getString("title") ?: "TrackEasy"
+        val title = inputData.getString("title") ?: "💡 TrackEasy"
         val message = inputData.getString("message") ?: "Stay on top of your finances!"
 
-        NotificationCenter.show(
-            context = applicationContext,
-            title = title,
-            message = message,
-            channelId = NotificationCenter.CHANNEL_GENERAL,
-            priority = androidx.core.app.NotificationCompat.PRIORITY_DEFAULT
+        NotificationDispatcher.dispatch(
+                context = applicationContext,
+                notification =
+                        AppNotification.Motivation(
+                                title = title,
+                                message = message,
+                        )
         )
 
-        ReminderManager.markReminderSent(applicationContext)
+        NotificationStateTracker.markMotivationSent(applicationContext)
         return Result.success()
     }
 }

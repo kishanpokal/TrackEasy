@@ -32,17 +32,19 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
     fun toggleRememberMe(checked: Boolean, email: String) {
         _rememberMe.value = checked
         _savedEmail.value = if (checked) email else ""
+        // Note: Real production apps should save this to DataStore/SharedPreferences here.
     }
 
     fun loginWithEmailOrUsername(identifier: String, password: String) {
         if (identifier.isBlank() || password.isBlank()) {
-            _uiState.value = LoginUiState.Error("Email/Username and password required")
+            _uiState.value = LoginUiState.Error("Please enter your credentials")
             return
         }
 
         _uiState.value = LoginUiState.Loading
         viewModelScope.launch {
             try {
+                // Hybrid logic: determine if identifier is Email or Username
                 val email = if (identifier.contains("@")) {
                     identifier.trim()
                 } else {
@@ -58,7 +60,7 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
                 if (!user.isEmailVerified) {
                     auth.signOut()
-                    _uiState.value = LoginUiState.Error("Please verify your email first")
+                    _uiState.value = LoginUiState.Error("Please verify your email address")
                     return@launch
                 }
 
@@ -67,122 +69,81 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
                 _uiState.value = LoginUiState.Success(onboardingDone)
             } catch (e: Exception) {
-                _uiState.value = LoginUiState.Error(e.message ?: "Login failed")
+                val msg = when (e) {
+                    is FirebaseAuthInvalidUserException -> "Account not found"
+                    is FirebaseAuthInvalidCredentialsException -> "Incorrect password"
+                    else -> e.localizedMessage ?: "Login failed"
+                }
+                _uiState.value = LoginUiState.Error(msg)
             }
         }
     }
 
-    /**
-     * Sign in with Google and ensure Firestore user document + mappings exist.
-     *
-     * @param account GoogleSignInAccount returned by Google sign-in flow
-     * @param termsAccepted true if the user accepted Terms & Conditions during sign-in
-     */
     fun loginWithGoogle(account: GoogleSignInAccount, termsAccepted: Boolean = false) {
-        val credential = GoogleAuthProvider.getCredential(account.idToken, null)
+        val idToken = account.idToken ?: return
+        val credential = GoogleAuthProvider.getCredential(idToken, null)
         _uiState.value = LoginUiState.Loading
 
         viewModelScope.launch {
             try {
                 val result = auth.signInWithCredential(credential).await()
-                val user = result.user ?: throw Exception("Google user null")
+                val user = result.user ?: throw Exception("Auth failed")
                 val uid = user.uid
-                val rawEmail = user.email ?: account.email ?: throw Exception("No email")
-                val email = rawEmail.trim()
-                val emailLower = email.lowercase()
+                val email = (user.email ?: account.email ?: "").trim().lowercase()
 
                 val userDocRef = firestore.collection("users").document(uid)
                 val snapshot = userDocRef.get().await()
 
                 if (!snapshot.exists()) {
-                    val baseUsername = email.substringBefore("@").let { if (it.length > 15) it.take(15) else it }
+                    // New User Setup
+                    val baseUsername = email.substringBefore("@").take(15)
                     val username = "$baseUsername${uid.takeLast(4)}"
 
-                    // Prepare new user data
-                    val userData = hashMapOf<String, Any>(
+                    val userData = hashMapOf(
                         "ownerId" to uid,
-                        "email" to emailLower,
-                        "email_lower" to emailLower,
+                        "email" to email,
+                        "email_lower" to email,
                         "username" to username,
                         "username_lower" to username.lowercase(),
                         "createdAt" to FieldValue.serverTimestamp(),
                         "onboardingDone" to false,
-                        "notificationsEnabled" to false,
-                        // store terms acceptance (boolean) and timestamp if accepted
                         "termsAccepted" to termsAccepted
                     )
 
-                    if (termsAccepted) {
-                        userData["termsAcceptedAt"] = FieldValue.serverTimestamp()
-                    }
+                    if (termsAccepted) userData["termsAcceptedAt"] = FieldValue.serverTimestamp()
 
-                    // Create users document (store both email and email_lower)
                     userDocRef.set(userData).await()
 
-                    // Ensure username mapping contains uid + email + email_lower and emails mapping exists
+                    // Atomically set mappings
                     firestore.runBatch { batch ->
-                        batch.set(
-                            firestore.collection("usernames").document(username.lowercase()),
-                            mapOf(
-                                "uid" to uid,
-                                "email" to emailLower,
-                                "email_lower" to emailLower
-                            )
-                        )
-                        batch.set(
-                            firestore.collection("emails").document(emailLower),
-                            mapOf("uid" to uid)
-                        )
+                        batch.set(firestore.collection("usernames").document(username.lowercase()), mapOf(
+                            "uid" to uid, "email" to email, "email_lower" to email
+                        ))
+                        batch.set(firestore.collection("emails").document(email), mapOf("uid" to uid))
                     }.await()
                 } else {
-                    // Existing user doc: ensure username mapping contains email fields
-                    val existingUsername = snapshot.getString("username") ?: snapshot.getString("username_lower") ?: ""
-                    if (existingUsername.isNotBlank()) {
-                        val usernameLower = existingUsername.lowercase()
-                        val usernameRef = firestore.collection("usernames").document(usernameLower)
-                        val usernameSnap = usernameRef.get().await()
-                        val usernameHasEmail = usernameSnap.exists() && (
-                                usernameSnap.getString("email") != null ||
-                                        usernameSnap.getString("email_lower") != null
-                                )
-                        if (!usernameHasEmail) {
-                            firestore.runBatch { batch ->
-                                batch.set(
-                                    usernameRef,
-                                    mapOf(
-                                        "uid" to uid,
-                                        "email" to emailLower,
-                                        "email_lower" to emailLower
-                                    )
-                                )
-                                batch.set(
-                                    firestore.collection("emails").document(emailLower),
-                                    mapOf("uid" to uid)
-                                )
-                            }.await()
-                        }
-                    }
-
-                    // If caller indicates termsAccepted == true, update user doc (idempotent)
+                    // Existing User Update (Idempotent terms acceptance)
                     if (termsAccepted) {
-                        val updates = hashMapOf<String, Any>(
+                        userDocRef.update(mapOf(
                             "termsAccepted" to true,
                             "termsAcceptedAt" to FieldValue.serverTimestamp()
-                        )
-                        userDocRef.update(updates as Map<String, Any>).await()
+                        )).await()
                     }
                 }
 
                 val onboardingDone = userDocRef.get().await().getBoolean("onboardingDone") ?: false
                 _uiState.value = LoginUiState.Success(onboardingDone)
             } catch (e: Exception) {
-                Log.e("LoginVM", "Google login failed", e)
-                _uiState.value = LoginUiState.Error("Google login failed: ${e.message ?: "unknown error"}")
+                Log.e("LoginVM", "Google error", e)
+                _uiState.value = LoginUiState.Error("Social login failed. Try email/password.")
             }
         }
     }
 }
 
+/**
+ * UI State for the Login screen.
+ */
 sealed class LoginUiState {
     object Idle : LoginUiState()
     object Loading : LoginUiState()

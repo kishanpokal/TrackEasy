@@ -6,13 +6,15 @@ import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,14 +27,19 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -51,6 +58,7 @@ class ForgotPasswordActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        // Edge-to-edge + Dark system bars
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.navigationBarColor = android.graphics.Color.BLACK
         window.statusBarColor = android.graphics.Color.TRANSPARENT
@@ -85,7 +93,7 @@ fun maskEmail(email: String): String {
     return "$visibleStart$masked$visibleEnd@$domain"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
 @Composable
 fun ForgotPasswordScreen(
     auth: FirebaseAuth,
@@ -102,302 +110,487 @@ fun ForgotPasswordScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val colorScheme = MaterialTheme.colorScheme
 
-    // Entrance animation
-    val alpha = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { alpha.animateTo(1f, animationSpec = tween(800, easing = FastOutSlowInEasing)) }
+    // Entrance Animations State
+    var startAnimations by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(100)
+        startAnimations = true
+    }
 
-    // Sending animation
-    val sendingScale = remember { Animatable(1f) }
-    val sendingAlpha = remember { Animatable(1f) }
-
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(colorScheme.background)
-            .windowInsetsPadding(WindowInsets.systemBars)
-            .verticalScroll(rememberScrollState())
     ) {
+        val maxWidth = maxWidth
+        val isTablet = maxWidth > 600.dp
+
+        // Subtle animated background shapes
+        ForgotPassAnimatedBackground()
+
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp, vertical = 32.dp)
-                .alpha(alpha.value),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .statusBarsPadding()
+                .navigationBarsPadding()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = if (isTablet) Arrangement.Center else Arrangement.Top
         ) {
-            Image(
-                painter = painterResource(R.drawable.wallet_logo),
-                contentDescription = "Logo",
-                modifier = Modifier.size(90.dp)
-            )
-            Spacer(Modifier.height(8.dp))
-            Text("TrackEasy", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = colorScheme.primary)
-            Spacer(Modifier.height(16.dp))
-            Text("Reset Your Password", fontSize = 18.sp, color = colorScheme.onBackground.copy(alpha = 0.8f))
-            Spacer(Modifier.height(40.dp))
+            // Adaptive Container
+            val containerModifier = if (isTablet) {
+                Modifier
+                    .width(480.dp)
+                    .padding(24.dp)
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(colorScheme.surface.copy(alpha = 0.95f))
+                    .border(1.dp, colorScheme.outlineVariant, RoundedCornerShape(28.dp))
+                    .padding(32.dp)
+            } else {
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 48.dp)
+            }
 
-            OutlinedTextField(
-                value = identifier,
-                onValueChange = { identifier = it },
-                label = { Text("Username or Email") },
-                leadingIcon = { Icon(Icons.Default.AccountCircle, null) },
-                enabled = !accountFound && !isLoading,
-                singleLine = true,
-                shape = RoundedCornerShape(16.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
-                modifier = Modifier.fillMaxWidth()
-            )
+            AnimatedContent(
+                targetState = resetSent,
+                transitionSpec = {
+                    fadeIn(animationSpec = tween(600)) togetherWith fadeOut(animationSpec = tween(300))
+                }, label = "Reset State Transition",
+                modifier = containerModifier
+            ) { isSent ->
+                if (isSent) {
+                    // --- SUCCESS SCREEN ---
+                    ResetSuccessContent(email = resolvedEmail, onBack = onBack)
+                } else {
+                    // --- RECOVERY FORM ---
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
 
-            Spacer(Modifier.height(32.dp))
-
-            if (!accountFound) {
-                Button(
-                    onClick = {
-                        val inputRaw = identifier.trim()
-                        if (inputRaw.isBlank()) {
-                            Toast.makeText(context, "Enter username or email", Toast.LENGTH_SHORT).show()
-                            return@Button
+                        // 1. Header Section
+                        ForgotPassStaggeredEntry(visible = startAnimations, delay = 100) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Surface(
+                                    modifier = Modifier.size(72.dp),
+                                    shape = RoundedCornerShape(20.dp),
+                                    color = colorScheme.primaryContainer
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.LockReset,
+                                        contentDescription = null,
+                                        tint = colorScheme.primary,
+                                        modifier = Modifier
+                                            .padding(16.dp)
+                                            .fillMaxSize()
+                                    )
+                                }
+                                Spacer(Modifier.height(16.dp))
+                                Text(
+                                    text = "Reset Password",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = colorScheme.onSurface // EXPLICIT COLOR FIX FOR DARK THEME
+                                )
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    text = if (accountFound) "Account found! We'll send a recovery link." else "Enter your username or email to recover your account.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = colorScheme.onSurfaceVariant,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
                         }
 
-                        isLoading = true
-                        scope.launch {
-                            try {
-                                var foundEmail: String? = null
-                                val inputLower = inputRaw.lowercase()
+                        Spacer(Modifier.height(40.dp))
 
-                                if (inputRaw.contains("@")) {
-                                    // direct email path: normalize + verify exists in Firebase Auth
-                                    val cleaned = java.text.Normalizer.normalize(inputRaw.trim(), java.text.Normalizer.Form.NFKC)
-                                        .replace("\uFEFF", "")
-                                        .replace("\u200B", "")
-                                        .replace(Regex("\\s+"), "")
-                                        .lowercase()
-                                    Log.d("ForgotPass", "User entered email (cleaned): $cleaned")
-
-                                    try {
-                                        val methods = auth.fetchSignInMethodsForEmail(cleaned).await().signInMethods
-                                        if (!methods.isNullOrEmpty()) {
-                                            foundEmail = cleaned
-                                            Log.d("ForgotPass", "Email exists in Auth: $foundEmail")
-                                        } else {
-                                            Log.d("ForgotPass", "Email NOT registered in Auth: $cleaned")
-                                            // Fallback: attempt direct send to detect acceptance
-                                            try {
-                                                auth.sendPasswordResetEmail(cleaned).await()
-                                                // If no exception, treat as success
-                                                foundEmail = cleaned
-                                                Log.d("ForgotPass", "Fallback sendPasswordResetEmail succeeded for $cleaned")
-                                                Toast.makeText(context, "Reset link sent to $cleaned", Toast.LENGTH_LONG).show()
-                                                // Optionally finish or show success UI
-                                            } catch (sendEx: Exception) {
-                                                Log.w("ForgotPass", "Fallback sendPasswordResetEmail failed for $cleaned", sendEx)
-                                                Toast.makeText(context, "No account found with that email", Toast.LENGTH_LONG).show()
+                        // 2. Input / Found Card Section
+                        ForgotPassStaggeredEntry(visible = startAnimations, delay = 200) {
+                            AnimatedContent(
+                                targetState = accountFound,
+                                transitionSpec = {
+                                    (slideInHorizontally { width -> width } + fadeIn()).togetherWith(slideOutHorizontally { width -> -width } + fadeOut())
+                                }, label = "Account Found Transition"
+                            ) { found ->
+                                if (!found) {
+                                    OutlinedTextField(
+                                        value = identifier,
+                                        onValueChange = { identifier = it },
+                                        label = { Text("Username or Email") },
+                                        leadingIcon = { Icon(Icons.Default.AccountCircle, null, tint = colorScheme.primary) },
+                                        enabled = !isLoading,
+                                        singleLine = true,
+                                        shape = RoundedCornerShape(16.dp),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                        keyboardActions = KeyboardActions(onDone = {
+                                            keyboardController?.hide()
+                                            focusManager.clearFocus()
+                                        }),
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                } else {
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = CardDefaults.cardColors(containerColor = colorScheme.primaryContainer.copy(alpha = 0.4f)),
+                                        border = BorderStroke(1.dp, colorScheme.primary.copy(alpha = 0.2f))
+                                    ) {
+                                        Column(modifier = Modifier.padding(20.dp)) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = colorScheme.primary.copy(alpha = 0.2f),
+                                                    modifier = Modifier.size(40.dp)
+                                                ) {
+                                                    Icon(Icons.Default.Email, null, tint = colorScheme.primary, modifier = Modifier.padding(8.dp))
+                                                }
+                                                Spacer(Modifier.width(16.dp))
+                                                Column {
+                                                    Text("Send reset link to:", style = MaterialTheme.typography.labelMedium, color = colorScheme.onSurfaceVariant)
+                                                    Text(maskEmail(resolvedEmail), fontSize = 18.sp, fontWeight = FontWeight.Bold, color = colorScheme.onSurface)
+                                                }
                                             }
                                         }
-                                    } catch (e: Exception) {
-                                        Log.w("ForgotPass", "fetchSignInMethodsForEmail failed for $cleaned", e)
-                                        Toast.makeText(context, "Invalid email or lookup failed", Toast.LENGTH_SHORT).show()
                                     }
-                                } else {
-                                    // username path — ROBUST HANDLING
-                                    val usernameLower = inputLower
-                                    Log.d("ForgotPass", "User entered username: $usernameLower — reading /usernames/$usernameLower")
-                                    try {
-                                        val usernameDocRef = db.collection("usernames").document(usernameLower)
-                                        val usernameDoc = usernameDocRef.get().await()
+                                }
+                            }
+                        }
 
-                                        if (!usernameDoc.exists()) {
-                                            Log.d("ForgotPass", "/usernames/$usernameLower DOES NOT exist")
-                                            Toast.makeText(context, "No account found with that username", Toast.LENGTH_LONG).show()
-                                        } else {
-                                            // helper to normalize possible email strings
-                                            fun normalizeEmailCandidate(raw: String?): String? {
-                                                if (raw.isNullOrBlank()) return null
-                                                val cleaned = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC)
-                                                    .replace("\uFEFF", "") // BOM
-                                                    .replace("\u200B", "") // zero-width space
-                                                    .trim()
-                                                    .lowercase()
-                                                return if (cleaned.isBlank()) null else cleaned
-                                            }
+                        Spacer(Modifier.height(32.dp))
 
-                                            var emailFromUsernameDoc: String? =
-                                                normalizeEmailCandidate(usernameDoc.getString("email"))
-                                                    ?: normalizeEmailCandidate(usernameDoc.getString("email_lower"))
-                                                    ?: normalizeEmailCandidate(usernameDoc.getString("emailLower"))
-                                                    ?: normalizeEmailCandidate(usernameDoc.getString("emailLowerCase"))
+                        // 3. Action Buttons Section
+                        ForgotPassStaggeredEntry(visible = startAnimations, delay = 300) {
+                            if (!accountFound) {
+                                Button(
+                                    onClick = {
+                                        val inputRaw = identifier.trim()
+                                        if (inputRaw.isBlank()) {
+                                            Toast.makeText(context, "Enter username or email", Toast.LENGTH_SHORT).show()
+                                            return@Button
+                                        }
+                                        keyboardController?.hide()
+                                        isLoading = true
 
-                                            // If no email in username doc, try to auto-fix using users/{uid}
-                                            if (emailFromUsernameDoc.isNullOrBlank()) {
-                                                val uid = usernameDoc.getString("uid")
-                                                Log.d("ForgotPass", "username doc email missing, uid='$uid'")
-                                                if (!uid.isNullOrBlank()) {
+                                        // --- PRESERVED ROBUST FIREBASE LOOKUP LOGIC ---
+                                        scope.launch {
+                                            try {
+                                                var foundEmail: String? = null
+                                                val inputLower = inputRaw.lowercase()
+
+                                                if (inputRaw.contains("@")) {
+                                                    val cleaned = java.text.Normalizer.normalize(inputRaw.trim(), java.text.Normalizer.Form.NFKC)
+                                                        .replace("\uFEFF", "")
+                                                        .replace("\u200B", "")
+                                                        .replace(Regex("\\s+"), "")
+                                                        .lowercase()
+                                                    Log.d("ForgotPass", "User entered email (cleaned): $cleaned")
+
                                                     try {
-                                                        val userSnap = db.collection("users").document(uid).get().await()
-                                                        if (userSnap.exists()) {
-                                                            val emailFix = normalizeEmailCandidate(userSnap.getString("email"))
-                                                                ?: normalizeEmailCandidate(userSnap.getString("email_lower"))
-                                                            if (!emailFix.isNullOrBlank()) {
-                                                                // write back to username doc (merge) so future lookups are fast
-                                                                usernameDocRef.set(
-                                                                    mapOf("email" to emailFix, "email_lower" to emailFix),
-                                                                    SetOptions.merge()
-                                                                ).await()
-                                                                emailFromUsernameDoc = emailFix
-                                                                Log.d("ForgotPass", "Auto-fixed /usernames/$usernameLower -> $emailFix")
-                                                            } else {
-                                                                Log.w("ForgotPass", "users/$uid has no email/email_lower to fix username mapping")
-                                                            }
+                                                        val methods = auth.fetchSignInMethodsForEmail(cleaned).await().signInMethods
+                                                        if (!methods.isNullOrEmpty()) {
+                                                            foundEmail = cleaned
+                                                            Log.d("ForgotPass", "Email exists in Auth: $foundEmail")
                                                         } else {
-                                                            Log.w("ForgotPass", "users/$uid does not exist for auto-fix")
+                                                            Log.d("ForgotPass", "Email NOT registered in Auth: $cleaned")
+                                                            try {
+                                                                auth.sendPasswordResetEmail(cleaned).await()
+                                                                foundEmail = cleaned
+                                                                Log.d("ForgotPass", "Fallback sendPasswordResetEmail succeeded for $cleaned")
+                                                                Toast.makeText(context, "Reset link sent to $cleaned", Toast.LENGTH_LONG).show()
+                                                            } catch (sendEx: Exception) {
+                                                                Log.w("ForgotPass", "Fallback sendPasswordResetEmail failed for $cleaned", sendEx)
+                                                                Toast.makeText(context, "No account found with that email", Toast.LENGTH_LONG).show()
+                                                            }
                                                         }
                                                     } catch (e: Exception) {
-                                                        Log.w("ForgotPass", "Auto-fix attempt failed for $usernameLower: ${e.message}")
+                                                        Log.w("ForgotPass", "fetchSignInMethodsForEmail failed for $cleaned", e)
+                                                        Toast.makeText(context, "Invalid email or lookup failed", Toast.LENGTH_SHORT).show()
                                                     }
                                                 } else {
-                                                    Log.w("ForgotPass", "/usernames/$usernameLower has no uid field for auto-fix")
-                                                }
-                                            } else {
-                                                Log.d("ForgotPass", "Found email in username doc: $emailFromUsernameDoc")
-                                            }
-
-                                            if (emailFromUsernameDoc.isNullOrBlank()) {
-                                                Log.w("ForgotPass", "/usernames/$usernameLower has no email field after auto-fix attempt")
-                                                Toast.makeText(context, "This username has no public email mapping. Try logging in with email.", Toast.LENGTH_LONG).show()
-                                            } else {
-                                                val candidate = emailFromUsernameDoc.trim().lowercase()
-                                                // verify that the email actually exists in Auth
-                                                val methods = try { auth.fetchSignInMethodsForEmail(candidate).await().signInMethods } catch (e: Exception) { null }
-                                                if (!methods.isNullOrEmpty()) {
-                                                    foundEmail = candidate
-                                                    Log.d("ForgotPass", "Username->email exists and registered in Auth: $foundEmail")
-                                                } else {
-                                                    Log.w("ForgotPass", "fetchSignInMethodsForEmail returned empty for $candidate")
-                                                    // Final fallback: try sending reset email directly
+                                                    val usernameLower = inputLower
+                                                    Log.d("ForgotPass", "User entered username: $usernameLower — reading /usernames/$usernameLower")
                                                     try {
-                                                        auth.sendPasswordResetEmail(candidate).await()
-                                                        Log.d("ForgotPass", "Fallback sendPasswordResetEmail succeeded for $candidate")
-                                                        foundEmail = candidate
-                                                        Toast.makeText(context, "Reset link sent to $candidate", Toast.LENGTH_LONG).show()
-                                                    } catch (sendEx: Exception) {
-                                                        Log.w("ForgotPass", "Fallback sendPasswordResetEmail failed for $candidate: ${sendEx.message}")
-                                                        Toast.makeText(context, "Account found but email not registered (data mismatch).", Toast.LENGTH_LONG).show()
+                                                        val usernameDocRef = db.collection("usernames").document(usernameLower)
+                                                        val usernameDoc = usernameDocRef.get().await()
+
+                                                        if (!usernameDoc.exists()) {
+                                                            Log.d("ForgotPass", "/usernames/$usernameLower DOES NOT exist")
+                                                            Toast.makeText(context, "No account found with that username", Toast.LENGTH_LONG).show()
+                                                        } else {
+                                                            fun normalizeEmailCandidate(raw: String?): String? {
+                                                                if (raw.isNullOrBlank()) return null
+                                                                val cleaned = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFKC)
+                                                                    .replace("\uFEFF", "")
+                                                                    .replace("\u200B", "")
+                                                                    .trim()
+                                                                    .lowercase()
+                                                                return if (cleaned.isBlank()) null else cleaned
+                                                            }
+
+                                                            var emailFromUsernameDoc: String? =
+                                                                normalizeEmailCandidate(usernameDoc.getString("email"))
+                                                                    ?: normalizeEmailCandidate(usernameDoc.getString("email_lower"))
+                                                                    ?: normalizeEmailCandidate(usernameDoc.getString("emailLower"))
+                                                                    ?: normalizeEmailCandidate(usernameDoc.getString("emailLowerCase"))
+
+                                                            if (emailFromUsernameDoc.isNullOrBlank()) {
+                                                                val uid = usernameDoc.getString("uid")
+                                                                Log.d("ForgotPass", "username doc email missing, uid='$uid'")
+                                                                if (!uid.isNullOrBlank()) {
+                                                                    try {
+                                                                        val userSnap = db.collection("users").document(uid).get().await()
+                                                                        if (userSnap.exists()) {
+                                                                            val emailFix = normalizeEmailCandidate(userSnap.getString("email"))
+                                                                                ?: normalizeEmailCandidate(userSnap.getString("email_lower"))
+                                                                            if (!emailFix.isNullOrBlank()) {
+                                                                                usernameDocRef.set(
+                                                                                    mapOf("email" to emailFix, "email_lower" to emailFix),
+                                                                                    SetOptions.merge()
+                                                                                ).await()
+                                                                                emailFromUsernameDoc = emailFix
+                                                                                Log.d("ForgotPass", "Auto-fixed /usernames/$usernameLower -> $emailFix")
+                                                                            } else {
+                                                                                Log.w("ForgotPass", "users/$uid has no email/email_lower to fix username mapping")
+                                                                            }
+                                                                        } else {
+                                                                            Log.w("ForgotPass", "users/$uid does not exist for auto-fix")
+                                                                        }
+                                                                    } catch (e: Exception) {
+                                                                        Log.w("ForgotPass", "Auto-fix attempt failed for $usernameLower: ${e.message}")
+                                                                    }
+                                                                } else {
+                                                                    Log.w("ForgotPass", "/usernames/$usernameLower has no uid field for auto-fix")
+                                                                }
+                                                            } else {
+                                                                Log.d("ForgotPass", "Found email in username doc: $emailFromUsernameDoc")
+                                                            }
+
+                                                            if (emailFromUsernameDoc.isNullOrBlank()) {
+                                                                Log.w("ForgotPass", "/usernames/$usernameLower has no email field after auto-fix attempt")
+                                                                Toast.makeText(context, "This username has no public email mapping. Try logging in with email.", Toast.LENGTH_LONG).show()
+                                                            } else {
+                                                                val candidate = emailFromUsernameDoc.trim().lowercase()
+                                                                val methods = try { auth.fetchSignInMethodsForEmail(candidate).await().signInMethods } catch (e: Exception) { null }
+                                                                if (!methods.isNullOrEmpty()) {
+                                                                    foundEmail = candidate
+                                                                    Log.d("ForgotPass", "Username->email exists and registered in Auth: $foundEmail")
+                                                                } else {
+                                                                    Log.w("ForgotPass", "fetchSignInMethodsForEmail returned empty for $candidate")
+                                                                    try {
+                                                                        auth.sendPasswordResetEmail(candidate).await()
+                                                                        Log.d("ForgotPass", "Fallback sendPasswordResetEmail succeeded for $candidate")
+                                                                        foundEmail = candidate
+                                                                        Toast.makeText(context, "Reset link sent to $candidate", Toast.LENGTH_LONG).show()
+                                                                    } catch (sendEx: Exception) {
+                                                                        Log.w("ForgotPass", "Fallback sendPasswordResetEmail failed for $candidate: ${sendEx.message}")
+                                                                        Toast.makeText(context, "Account found but email not registered (data mismatch).", Toast.LENGTH_LONG).show()
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                    } catch (e: Exception) {
+                                                        Log.e("ForgotPass", "Error reading /usernames/$usernameLower", e)
+                                                        Toast.makeText(context, "Lookup failed: ${e.message}", Toast.LENGTH_SHORT).show()
                                                     }
                                                 }
+
+                                                if (!foundEmail.isNullOrBlank()) {
+                                                    resolvedEmail = foundEmail
+                                                    accountFound = true
+                                                }
+                                            } catch (e: Exception) {
+                                                Log.e("ForgotPass", "Lookup flow failed", e)
+                                                Toast.makeText(context, "Lookup failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                            } finally {
+                                                isLoading = false
                                             }
                                         }
-                                    } catch (e: Exception) {
-                                        Log.e("ForgotPass", "Error reading /usernames/$usernameLower", e)
-                                        Toast.makeText(context, "Lookup failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                        // --- END PRESERVED FIREBASE LOGIC ---
+                                    },
+                                    enabled = !isLoading,
+                                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    if (isLoading) {
+                                        CircularProgressIndicator(color = colorScheme.onPrimary, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Text("Find Account", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colorScheme.onPrimary)
                                     }
                                 }
-
-                                if (!foundEmail.isNullOrBlank()) {
-                                    resolvedEmail = foundEmail
-                                    accountFound = true
-                                }
-                            } catch (e: Exception) {
-                                Log.e("ForgotPass", "Lookup flow failed", e)
-                                Toast.makeText(context, "Lookup failed: ${e.message}", Toast.LENGTH_SHORT).show()
-                            } finally {
-                                isLoading = false
-                            }
-                        }
-                    },
-                    enabled = !isLoading,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(color = colorScheme.onPrimary, modifier = Modifier.size(24.dp))
-                    } else {
-                        Text("Find Account", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            } else {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = colorScheme.primaryContainer.copy(alpha = 0.3f))
-                ) {
-                    Column(modifier = Modifier.padding(20.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Email, null, tint = colorScheme.primary)
-                            Spacer(Modifier.width(12.dp))
-                            Text("Send reset link to:", fontWeight = FontWeight.Medium)
-                        }
-                        Spacer(Modifier.height(12.dp))
-                        Text(maskEmail(resolvedEmail), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                Spacer(Modifier.height(32.dp))
-
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    Button(
-                        onClick = {
-                            sendingReset = true
-                            scope.launch {
-                                sendingScale.animateTo(0.95f, tween(100))
-                                sendingScale.animateTo(1f, tween(100))
-
-                                try {
-                                    auth.sendPasswordResetEmail(resolvedEmail).await()
-                                    resetSent = true
-                                    sendingAlpha.animateTo(0f, tween(600))
-                                    delay(300)
-                                    Toast.makeText(context, "Reset link sent to $resolvedEmail", Toast.LENGTH_LONG).show()
-                                    delay(1500)
-                                    onBack()
-                                } catch (e: Exception) {
-                                    sendingReset = false
-                                    Log.e("ForgotPass", "sendPasswordResetEmail failed", e)
-                                    Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Button(
+                                    onClick = {
+                                        sendingReset = true
+                                        scope.launch {
+                                            try {
+                                                auth.sendPasswordResetEmail(resolvedEmail).await()
+                                                resetSent = true
+                                            } catch (e: Exception) {
+                                                sendingReset = false
+                                                Log.e("ForgotPass", "sendPasswordResetEmail failed", e)
+                                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                            }
+                                        }
+                                    },
+                                    enabled = !sendingReset,
+                                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                                    shape = RoundedCornerShape(16.dp)
+                                ) {
+                                    if (sendingReset) {
+                                        CircularProgressIndicator(color = colorScheme.onPrimary, modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
+                                        Spacer(Modifier.width(12.dp))
+                                        Text("Sending...", fontWeight = FontWeight.Medium, color = colorScheme.onPrimary)
+                                    } else {
+                                        Text("Send Reset Email", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = colorScheme.onPrimary)
+                                    }
                                 }
                             }
-                        },
-                        enabled = !sendingReset && !resetSent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(60.dp)
-                            .scale(sendingScale.value)
-                            .alpha(sendingAlpha.value),
-                        shape = RoundedCornerShape(16.dp)
-                    ) {
-                        if (sendingReset) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 3.dp)
-                                Spacer(Modifier.width(12.dp))
-                                Text("Sending Reset Link...", fontWeight = FontWeight.Medium)
-                            }
-                        } else {
-                            Text("Send Password Reset Email", fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                         }
-                    }
 
-                    if (resetSent) {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Icon(Icons.Default.CheckCircle, null, tint = Color(0xFF4CAF50), modifier = Modifier.size(64.dp))
-                                Spacer(Modifier.height(12.dp))
-                                Text("Reset Link Sent!", color = Color(0xFF4CAF50), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(24.dp))
+
+                        // 4. Footer Section
+                        ForgotPassStaggeredEntry(visible = startAnimations, delay = 400) {
+                            TextButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = colorScheme.primary)
+                                Spacer(Modifier.width(8.dp))
+                                Text("Back to Login", color = colorScheme.primary, fontWeight = FontWeight.SemiBold)
                             }
                         }
                     }
                 }
-
-                Spacer(Modifier.height(40.dp))
-            }
-
-            TextButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = colorScheme.primary)
-                Spacer(Modifier.width(8.dp))
-                Text("Back to Login", color = colorScheme.primary, fontWeight = FontWeight.SemiBold)
             }
         }
+    }
+}
+
+@Composable
+private fun ResetSuccessContent(email: String, onBack: () -> Unit) {
+    val colorScheme = MaterialTheme.colorScheme
+    val infiniteTransition = rememberInfiniteTransition()
+    val pulseScale by infiniteTransition.animateFloat(
+        initialValue = 1f,
+        targetValue = 1.15f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(1400, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ), label = "pulse"
+    )
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 48.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .size(250.dp)
+                .scale(pulseScale)
+                .clip(CircleShape)
+                .background(colorScheme.primary.copy(alpha = 0.1f))
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            val checkScale = remember { Animatable(0f) }
+            LaunchedEffect(Unit) {
+                checkScale.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = 200f)
+                )
+            }
+
+            Icon(
+                imageVector = Icons.Default.MarkEmailRead,
+                contentDescription = "Success",
+                tint = Color(0xFF4CAF50),
+                modifier = Modifier
+                    .size(100.dp)
+                    .scale(checkScale.value)
+            )
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            var textVisible by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                delay(400)
+                textVisible = true
+            }
+
+            AnimatedVisibility(
+                visible = textVisible,
+                enter = fadeIn(tween(800)) + slideInVertically(tween(600))
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "Reset Link Sent!",
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = colorScheme.onSurface // EXPLICIT COLOR FIX
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Check your inbox to recover",
+                        fontSize = 14.sp,
+                        color = colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = maskEmail(email),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colorScheme.onSurface // EXPLICIT COLOR FIX
+                    )
+
+                    Spacer(Modifier.height(48.dp))
+
+                    Button(
+                        onClick = onBack,
+                        modifier = Modifier.fillMaxWidth(0.8f).height(50.dp),
+                        shape = RoundedCornerShape(16.dp)
+                    ) {
+                        Text("Return to Login", fontWeight = FontWeight.Bold, color = colorScheme.onPrimary)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ForgotPassStaggeredEntry(
+    visible: Boolean,
+    delay: Int,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(
+            initialOffsetY = { 40 },
+            animationSpec = tween(durationMillis = 600, delayMillis = delay, easing = FastOutSlowInEasing)
+        ) + fadeIn(animationSpec = tween(durationMillis = 600, delayMillis = delay))
+    ) {
+        content()
+    }
+}
+
+@Composable
+private fun ForgotPassAnimatedBackground() {
+    val infiniteTransition = rememberInfiniteTransition()
+    val color1 by infiniteTransition.animateColor(
+        initialValue = MaterialTheme.colorScheme.primary.copy(alpha = 0.05f),
+        targetValue = MaterialTheme.colorScheme.secondary.copy(alpha = 0.08f),
+        animationSpec = infiniteRepeatable(tween(5500), RepeatMode.Reverse)
+    )
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawCircle(
+            brush = Brush.radialGradient(listOf(color1, Color.Transparent)),
+            radius = size.maxDimension * 0.7f,
+            center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.1f) // Placed top-center
+        )
     }
 }

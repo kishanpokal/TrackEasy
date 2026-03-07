@@ -9,27 +9,30 @@ import java.util.concurrent.TimeUnit
 /**
  * DailyNotificationWorker
  *
- * Single DAILY orchestration point.
- * It ENQUEUES checker workers.
+ * Single DAILY orchestration point for data-driven notifications. It ENQUEUES Goal and Budget
+ * checker workers that need Firestore access.
+ *
+ * Scheduled as a periodic worker (24h) with network constraint since checkers read from Firestore.
  */
-class DailyNotificationWorker(
-    context: Context,
-    params: WorkerParameters
-) : CoroutineWorker(context, params) {
+class DailyNotificationWorker(context: Context, params: WorkerParameters) :
+        CoroutineWorker(context, params) {
 
     override suspend fun doWork(): Result {
         return try {
-
             val workManager = WorkManager.getInstance(applicationContext)
 
-            // 🔔 Goal notifications
+            // 🔔 Goal notifications (deadline, progress, inactivity, completion)
             workManager.enqueue(
-                OneTimeWorkRequestBuilder<GoalNotificationChecker>().build()
+                    OneTimeWorkRequestBuilder<GoalNotificationChecker>()
+                            .addTag("goal_checker")
+                            .build()
             )
 
-            // 🔔 Budget notifications
+            // 🔔 Budget notifications (near limit, exceeded)
             workManager.enqueue(
-                OneTimeWorkRequestBuilder<BudgetNotificationChecker>().build()
+                    OneTimeWorkRequestBuilder<BudgetNotificationChecker>()
+                            .addTag("budget_checker")
+                            .build()
             )
 
             Result.success()
@@ -43,27 +46,27 @@ class DailyNotificationWorker(
         private const val UNIQUE_WORK_NAME = "daily_notification_worker"
 
         /**
-         * Call once (app start / login).
-         * Safe to call multiple times.
+         * Call once (app start / boot). Safe to call multiple times — uses KEEP policy.
+         *
+         * NO battery constraint — notifications must always fire. Network constraint because
+         * checkers need Firestore.
          */
         fun schedule(context: Context) {
-            val constraints = Constraints.Builder()
-                .setRequiresBatteryNotLow(true)
-                .build()
+            val constraints =
+                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
 
             val request =
-                PeriodicWorkRequestBuilder<DailyNotificationWorker>(
-                    1, TimeUnit.DAYS
-                )
-                    .setConstraints(constraints)
-                    .build()
+                    PeriodicWorkRequestBuilder<DailyNotificationWorker>(24, TimeUnit.HOURS)
+                            .setConstraints(constraints)
+                            .addTag("daily_notification_checker")
+                            .build()
 
             WorkManager.getInstance(context)
-                .enqueueUniquePeriodicWork(
-                    UNIQUE_WORK_NAME,
-                    ExistingPeriodicWorkPolicy.UPDATE,
-                    request
-                )
+                    .enqueueUniquePeriodicWork(
+                            UNIQUE_WORK_NAME,
+                            ExistingPeriodicWorkPolicy.KEEP,
+                            request
+                    )
         }
     }
 }

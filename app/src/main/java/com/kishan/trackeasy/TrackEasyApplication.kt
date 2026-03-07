@@ -1,75 +1,122 @@
 package com.kishan.trackeasy
 
 import android.app.Application
-import androidx.work.ExistingWorkPolicy
-import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.WorkManager
+import android.util.Log
+import androidx.work.*
 import com.kishan.trackeasy.notifications.DailyNotificationWorker
 import com.kishan.trackeasy.notifications.DailyReminderOrchestratorWorker
-import com.kishan.trackeasy.notifications.NotificationCenter
-import java.time.ZoneId
-import java.time.ZonedDateTime
-import java.util.concurrent.TimeUnit
+import com.kishan.trackeasy.notifications.ExactAlarmScheduler
+import com.kishan.trackeasy.notifications.NotificationDispatcher
+import com.kishan.trackeasy.notifications.NotificationStateTracker
+import com.kishan.trackeasy.notifications.SafetyNotificationWorker
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 /**
  * TrackEasyApplication
  *
- * Global app initialization point.
- * This is the ONLY place where background workers are scheduled.
+ * Global app initialization point. This is the ONLY place where background workers and alarms are
+ * scheduled on fresh app start.
+ *
+ * After device reboot, BootReceiver handles re-scheduling.
  */
 class TrackEasyApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
 
-        // 1️⃣ Initialize notification channels
-        NotificationCenter.initialize(this)
+        // 1️⃣ Initialize notification channels immediately
+        NotificationDispatcher.initialize(this)
 
-        // 2️⃣ Schedule Goal/Budget daily orchestration (unchanged)
-        DailyNotificationWorker.schedule(this)
+        // 2️⃣ Schedule EXACT alarms (8PM reminder, midnight orchestrator, 3 motivational)
+        ExactAlarmScheduler.scheduleAllDailyAlarms(this)
 
-        // 3️⃣ Schedule Daily Reminder Orchestrator (NEW SYSTEM)
-        scheduleDailyReminderOrchestratorIfNeeded()
-    }
+        // 3️⃣ Schedule periodic WorkManager workers as fallback/safety nets
+        scheduleDailyNotificationWorker() // Goal & Budget checks (daily)
+        DailyReminderOrchestratorWorker.schedule(this) // Orchestrator (daily)
+        SafetyNotificationWorker.schedule(this) // Safety fallback (6h)
 
-    /**
-     * Schedules the DailyReminderOrchestratorWorker at 00:05 AM.
-     * Replaces old DailyResetWorker.
-     */
-    private fun scheduleDailyReminderOrchestratorIfNeeded() {
-        val workManager = WorkManager.getInstance(this)
+        // 4️⃣ Track user activity & check orchestrator health
+        MainScope().launch {
+            NotificationStateTracker.markUserActive(this@TrackEasyApplication)
 
-        val initialDelay = calculateInitialDelay(0, 5) // 00:05 AM
-
-        val request = OneTimeWorkRequestBuilder<DailyReminderOrchestratorWorker>()
-            .setInitialDelay(initialDelay, TimeUnit.MILLISECONDS)
-            .build()
-
-        workManager.enqueueUniqueWork(
-            DailyReminderOrchestratorWorker::class.java.simpleName,
-            ExistingWorkPolicy.KEEP, // Never duplicate
-            request
-        )
-    }
-
-    /**
-     * Calculates delay until next target time.
-     */
-    private fun calculateInitialDelay(hour: Int, minute: Int): Long {
-        val zone = ZoneId.systemDefault()
-        val now = ZonedDateTime.now(zone)
-
-        var nextRun = now
-            .withHour(hour)
-            .withMinute(minute)
-            .withSecond(0)
-            .withNano(0)
-
-        if (!nextRun.isAfter(now)) {
-            nextRun = nextRun.plusDays(1)
+            // If orchestrator hasn't run recently, trigger one-time run immediately
+            if (!NotificationStateTracker.hasOrchestratorRunRecently(this@TrackEasyApplication)) {
+                Log.w("TrackEasyApp", "Orchestrator hasn't run recently — triggering safety run")
+                val oneTimeTrigger =
+                        OneTimeWorkRequestBuilder<DailyReminderOrchestratorWorker>()
+                                .addTag("safety_trigger")
+                                .build()
+                WorkManager.getInstance(this@TrackEasyApplication).enqueue(oneTimeTrigger)
+            }
         }
 
-        return nextRun.toInstant().toEpochMilli() -
-                now.toInstant().toEpochMilli()
+        // 5️⃣ Clean up old notification fire-once keys (older than 60 days)
+        cleanupOldNotificationKeys()
+
+        Log.d("TrackEasyApp", "Notification system fully initialized")
+    }
+
+    /**
+     * Schedules the DailyNotificationWorker that triggers Goal and Budget checkers. Uses KEEP
+     * policy so it won't restart if already running.
+     */
+    private fun scheduleDailyNotificationWorker() {
+        val constraints =
+                Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED) // Needs Firestore
+                        .build()
+
+        val request =
+                PeriodicWorkRequestBuilder<DailyNotificationWorker>(
+                                24,
+                                java.util.concurrent.TimeUnit.HOURS
+                        )
+                        .setConstraints(constraints)
+                        .addTag("daily_notification_checker")
+                        .build()
+
+        WorkManager.getInstance(this)
+                .enqueueUniquePeriodicWork(
+                        "daily_notification_worker",
+                        ExistingPeriodicWorkPolicy.KEEP,
+                        request
+                )
+    }
+
+    /**
+     * Cleans up SharedPreferences fire-once keys older than 60 days to prevent unbounded growth.
+     */
+    private fun cleanupOldNotificationKeys() {
+        try {
+            val prefs = getSharedPreferences("notification_state", MODE_PRIVATE)
+            val allKeys = prefs.all.keys.toList()
+            val cutoff = System.currentTimeMillis() - (60L * 24 * 60 * 60 * 1000) // 60 days
+
+            // Budget notification keys are date-stamped, clean old ones
+            val budgetPrefs = getSharedPreferences("budget_notifications", MODE_PRIVATE)
+            val budgetEditor = budgetPrefs.edit()
+            var budgetCleaned = 0
+            budgetPrefs.all.keys.forEach { key ->
+                // Keys contain month like "budgetId_2026-01"
+                val monthMatch = Regex("\\d{4}-\\d{2}").find(key)
+                if (monthMatch != null) {
+                    try {
+                        val keyMonth = java.time.YearMonth.parse(monthMatch.value)
+                        val twoMonthsAgo = java.time.YearMonth.now().minusMonths(2)
+                        if (keyMonth.isBefore(twoMonthsAgo)) {
+                            budgetEditor.remove(key)
+                            budgetCleaned++
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+            if (budgetCleaned > 0) {
+                budgetEditor.apply()
+                Log.d("TrackEasyApp", "Cleaned $budgetCleaned old budget notification keys")
+            }
+        } catch (e: Exception) {
+            Log.e("TrackEasyApp", "Error cleaning up notification keys", e)
+        }
     }
 }

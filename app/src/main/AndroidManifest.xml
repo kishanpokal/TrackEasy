@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -76,7 +78,7 @@
         <activity android:name=".ScanBillActivity" android:exported="false" />
         <activity android:name=".EditOnboardingActivity" android:exported="false" />
 
-        <!-- Boot Receiver -->
+        <!-- Boot Receiver — re-schedules all notifications on reboot -->
         <receiver
             android:name=".receivers.BootReceiver"
             android:enabled="true"
@@ -87,6 +89,12 @@
                 <action android:name="android.intent.action.QUICKBOOT_POWERON" />
             </intent-filter>
         </receiver>
+
+        <!-- Alarm Receiver — handles exact alarm triggers for notifications -->
+        <receiver
+            android:name=".receivers.AlarmReceiver"
+            android:enabled="true"
+            android:exported="false" />
 
     </application>
 </manifest>

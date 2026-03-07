@@ -2,47 +2,57 @@ package com.kishan.trackeasy.ui.components
 
 import android.app.Activity
 import android.content.Intent
+import androidx.activity.ComponentActivity
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.TrendingDown
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import android.graphics.BlurMaskFilter
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.activity.ComponentActivity
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.kishan.trackeasy.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
-import android.os.Build
 
 /* ==================== DATA CLASSES ==================== */
 
@@ -59,9 +69,8 @@ data class ExpenseColors(
     val background: Color = Color(0xFFFFEBEE)
 )
 
-/* ==================== MAIN NAVIGATION BAR COMPONENT ==================== */
+/* ==================== LIQUID GLASS NAV BAR ==================== */
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppNavigationBar(
     selectedItem: String,
@@ -69,7 +78,6 @@ fun AppNavigationBar(
     walletColor: Color,
     onAddClick: () -> Unit
 ) {
-    // State management
     var showPlannerDialog by remember { mutableStateOf(false) }
     var showAddDialog by remember { mutableStateOf(false) }
     var showExpenseDialog by remember { mutableStateOf(false) }
@@ -78,18 +86,19 @@ fun AppNavigationBar(
     val haptics = LocalHapticFeedback.current
     val context = LocalContext.current
 
-    // Fetch expense colors from Firestore
+    // CRITICAL FIX: Base dark/light mode on the actual app theme, not the system setting!
+    val isDarkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+
     var expenseColors by remember { mutableStateOf(ExpenseColors()) }
+
     LaunchedEffect(Unit) {
         fetchExpenseColors { colors -> expenseColors = colors }
     }
 
-    // Update current route when selectedItem changes
     LaunchedEffect(selectedItem) {
         currentRoute = selectedItem
     }
 
-    // Activity lifecycle observer to sync route
     DisposableEffect(context) {
         val activity = context as? Activity
         val lifecycleOwner = (activity as? ComponentActivity)
@@ -105,13 +114,10 @@ fun AppNavigationBar(
                 }
             }
             lifecycleOwner.lifecycle.addObserver(observer)
-            onDispose {
-                lifecycleOwner.lifecycle.removeObserver(observer)
-            }
+            onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
         }
     }
 
-    // Navigation items configuration
     val navItems = listOf(
         NavItem("Home", "Home", Icons.Filled.Home, Icons.Outlined.Home),
         NavItem("Analytics", "Analytics", Icons.Filled.BarChart, Icons.Outlined.BarChart),
@@ -119,733 +125,479 @@ fun AppNavigationBar(
         NavItem("Profile", "Profile", Icons.Filled.Person, Icons.Outlined.Person)
     )
 
-    // FAB rotation and scale animations
-    val isFabRotated = showAddDialog || showExpenseDialog
+    val isFabActive = showAddDialog || showExpenseDialog
     val fabRotation by animateFloatAsState(
-        targetValue = if (isFabRotated) 45f else 0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
+        targetValue = if (isFabActive) 45f else 0f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow),
         label = "fab_rotation"
     )
-
     val fabScale by animateFloatAsState(
-        targetValue = if (isFabRotated) 0.92f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isFabActive) 0.88f else 1f,
+        animationSpec = spring(dampingRatio = 0.55f, stiffness = Spring.StiffnessMedium),
         label = "fab_scale"
     )
+    val fabElevation by animateDpAsState(
+        targetValue = if (isFabActive) 6.dp else 20.dp,
+        animationSpec = tween(300),
+        label = "fab_elevation"
+    )
 
-    // Main Navigation Container
+    // ── Theme-aware Liquid Glass tokens ──────────────────────────────────────
+    val glassBg     = if (isDarkTheme) Color(0xF00D0D0D) else Color(0xFBFFFFFF)  // Bright white in light mode
+    val glassStroke = if (isDarkTheme) Color(0x2EFFFFFF) else Color(0x40000000)  // Darker border in light mode for contrast
+    val glassShine  = if (isDarkTheme) Color(0x12FFFFFF) else Color(0x80FFFFFF)  // Stronger shine in light mode
+    val glassBottom = if (isDarkTheme) Color(0x0AFFFFFF) else Color(0x08000000)
+
+    // Clean shadow for light mode instead of a muddy colored shadow
+    val shadowColor  = if (isDarkTheme) Color(0xFF000000) else Color(0xFF999999)
+
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(bottom = 8.dp, start = 12.dp, end = 12.dp)
+            .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // Elevated Navigation Bar Surface
-        // In the main AppNavigationBar function, replace the Surface content with this:
-
-        Surface(
+        // ── Glow halo behind pill ──────────────────────────────────────────
+        Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .height(72.dp)
-                .shadow(
-                    elevation = 16.dp,
-                    shape = RoundedCornerShape(36.dp),
-                    clip = false,
-                    ambientColor = walletColor.copy(alpha = 0.1f),
-                    spotColor = walletColor.copy(alpha = 0.15f)
-                ),
-            shape = RoundedCornerShape(36.dp),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 4.dp
-        ) {
-            // Subtle gradient overlay for depth
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.surface,
-                                MaterialTheme.colorScheme.surface.copy(alpha = 0.98f)
-                            )
-                        )
+                .height(68.dp)
+                .coloredShadow(
+                    color = shadowColor.copy(alpha = if (isDarkTheme) 0.25f else 0.15f),
+                    borderRadius = 34.dp,
+                    blurRadius = 28.dp,
+                    offsetY = 6.dp
+                )
+        )
+
+        // ── Glass Pill ────────────────────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .height(68.dp)
+                .clip(RoundedCornerShape(34.dp))
+                .background(glassBg)
+                // Top shine stripe
+                .background(
+                    Brush.verticalGradient(
+                        0.0f to glassShine,
+                        0.45f to Color.Transparent
                     )
+                )
+                // Bottom depth strip
+                .background(
+                    Brush.verticalGradient(
+                        0.65f to Color.Transparent,
+                        1.0f to glassBottom
+                    )
+                )
+                .border(
+                    width = 1.dp,
+                    brush = Brush.verticalGradient(
+                        0f to glassStroke,
+                        1f to glassStroke.copy(alpha = 0.05f)
+                    ),
+                    shape = RoundedCornerShape(34.dp)
+                )
+        ) {
+            Row(
+                modifier = Modifier.fillMaxSize(),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                // Left nav items
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(),
-                    horizontalArrangement = Arrangement.Center, // Center everything
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Left section - Home & Analytics
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        for (i in 0..1) {
-                            val item = navItems[i]
-                            EnhancedNavBarItem(
-                                item = item,
-                                isSelected = currentRoute == item.route,
-                                walletColor = walletColor,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    navItems.subList(0, 2).forEach { item ->
+                        GlassNavItem(
+                            item = item,
+                            isSelected = currentRoute == item.route,
+                            walletColor = walletColor,
+                            isDarkTheme = isDarkTheme,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                currentRoute = item.route
+                                onItemSelected(item.route)
+                            }
+                        )
+                    }
+                }
+
+                // FAB cutout space
+                Spacer(modifier = Modifier.width(76.dp))
+
+                // Right nav items
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    navItems.subList(2, 4).forEach { item ->
+                        GlassNavItem(
+                            item = item,
+                            isSelected = currentRoute == item.route,
+                            walletColor = walletColor,
+                            isDarkTheme = isDarkTheme,
+                            onClick = {
+                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (item.route == "Planner") {
+                                    showPlannerDialog = true
+                                } else {
                                     currentRoute = item.route
                                     onItemSelected(item.route)
                                 }
-                            )
-                        }
-                    }
-
-                    // Center space for FAB - EXACTLY CENTERED
-                    Spacer(modifier = Modifier.width(100.dp))
-
-                    // Right section - Planner & Profile
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        horizontalArrangement = Arrangement.SpaceEvenly,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        for (i in 2..3) {
-                            val item = navItems[i]
-                            EnhancedNavBarItem(
-                                item = item,
-                                isSelected = currentRoute == item.route,
-                                walletColor = walletColor,
-                                onClick = {
-                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-
-                                    // CRITICAL FIX: Only show planner dialog, don't navigate
-                                    if (item.route == "Planner") {
-                                        showPlannerDialog = true
-                                    } else {
-                                        currentRoute = item.route
-                                        onItemSelected(item.route)
-                                    }
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Centered Premium FAB
-        FloatingActionButton(
-            onClick = {
-                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                if (showAddDialog || showExpenseDialog) {
-                    showAddDialog = false
-                    showExpenseDialog = false
-                } else {
-                    showAddDialog = true
-                }
-                // Call onAddClick only when opening dialog
-                if (!showAddDialog && !showExpenseDialog) {
-                    onAddClick()
-                }
-            },
-            containerColor = walletColor,
-            contentColor = Color.White,
-            modifier = Modifier
-                .size(68.dp)
-                .align(Alignment.TopCenter)
-                .offset(y = (-34).dp)
-                .scale(fabScale)
-                .shadow(
-                    elevation = 20.dp,
-                    shape = CircleShape,
-                    clip = false,
-                    ambientColor = walletColor.copy(alpha = 0.3f),
-                    spotColor = walletColor.copy(alpha = 0.4f)
-                )
-                .zIndex(10f),
-            shape = CircleShape,
-            elevation = FloatingActionButtonDefaults.elevation(
-                defaultElevation = 12.dp,
-                pressedElevation = 16.dp,
-                hoveredElevation = 14.dp
-            )
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                walletColor,
-                                walletColor.copy(alpha = 0.9f)
-                            )
-                        )
-                    ),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Add,
-                    contentDescription = "Add Transaction",
-                    modifier = Modifier
-                        .rotate(fabRotation)
-                        .size(30.dp),
-                    tint = Color.White
-                )
-            }
-        }
-    }
-
-    // DIALOGS - Using Dialog composable to prevent bottom bar reflow
-
-    // Planner Dialog
-    if (showPlannerDialog) {
-        Dialog(
-            onDismissRequest = { showPlannerDialog = false },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                dismissOnClickOutside = true,
-                dismissOnBackPress = true
-            )
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .wrapContentHeight()
-                    .padding(vertical = 16.dp),
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 24.dp)
-            ) {
-                PlannerDialog(
-                    walletColor = walletColor,
-                    onDismiss = { showPlannerDialog = false }
-                )
-            }
-        }
-    }
-
-    // Add Transaction Dialog
-    if (showAddDialog) {
-        Dialog(
-            onDismissRequest = { showAddDialog = false },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                dismissOnClickOutside = true,
-                dismissOnBackPress = true
-            )
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .wrapContentHeight()
-                    .padding(vertical = 16.dp),
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 24.dp)
-            ) {
-                AddNewDialog(
-                    walletColor = walletColor,
-                    expenseColor = expenseColors.primary,
-                    onDismiss = { showAddDialog = false },
-                    onIncomeClick = {
-                        showAddDialog = false
-                        context.startActivity(Intent(context, AddIncomeActivity::class.java))
-                    },
-                    onExpenseClick = {
-                        showAddDialog = false
-                        showExpenseDialog = true
-                    }
-                )
-            }
-        }
-    }
-
-    // Expense Method Dialog
-    if (showExpenseDialog) {
-        Dialog(
-            onDismissRequest = { showExpenseDialog = false },
-            properties = DialogProperties(
-                usePlatformDefaultWidth = false,
-                dismissOnClickOutside = true,
-                dismissOnBackPress = true
-            )
-        ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .wrapContentHeight()
-                    .padding(vertical = 16.dp),
-                shape = RoundedCornerShape(32.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surface
-                ),
-                elevation = CardDefaults.cardElevation(defaultElevation = 24.dp)
-            ) {
-                AddExpenseDialog(
-                    walletColor = walletColor,
-                    expenseColors = expenseColors,
-                    onDismiss = { showExpenseDialog = false },
-                    onManualClick = {
-                        showExpenseDialog = false
-                        val intent = Intent(context, AddExpenseActivity::class.java)
-                        context.startActivity(intent)
-                        if (context is Activity) {
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                context.overrideActivityTransition(
-                                    Activity.OVERRIDE_TRANSITION_OPEN,
-                                    0,
-                                    0
-                                )
-                            } else {
-                                @Suppress("DEPRECATION")
-                                context.overridePendingTransition(0, 0)
                             }
-                        }
+                        )
                     }
+                }
+            }
+        }
+
+        // ── Floating Action Button ────────────────────────────────────────
+        Box(
+            modifier = Modifier
+                .size(62.dp)
+                .align(Alignment.TopCenter)
+                .offset(y = (-20).dp)
+                .scale(fabScale)
+                .zIndex(10f)
+                .coloredShadow(
+                    color = walletColor.copy(alpha = 0.55f),
+                    borderRadius = 31.dp,
+                    blurRadius = fabElevation + 8.dp,
+                    offsetY = 4.dp
                 )
+                .clip(CircleShape)
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            lighten(walletColor, 0.15f),
+                            walletColor,
+                            darken(walletColor, 0.08f)
+                        ),
+                        start = Offset(0f, 0f),
+                        end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
+                    )
+                )
+                // Shine overlay
+                .background(
+                    Brush.verticalGradient(
+                        0f to Color.White.copy(alpha = 0.25f),
+                        0.45f to Color.Transparent
+                    )
+                )
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    if (showAddDialog || showExpenseDialog) {
+                        showAddDialog = false; showExpenseDialog = false
+                    } else {
+                        showAddDialog = true
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Add,
+                contentDescription = "Add Transaction",
+                modifier = Modifier
+                    .rotate(fabRotation)
+                    .size(30.dp),
+                tint = Color.White
+            )
+        }
+    }
+
+    // ── Dialogs ──────────────────────────────────────────────────────────────
+    val dialogProps = DialogProperties(
+        usePlatformDefaultWidth = false,
+        dismissOnClickOutside = false,
+        dismissOnBackPress = true
+    )
+
+    if (showPlannerDialog) {
+        Dialog(onDismissRequest = { showPlannerDialog = false }, properties = dialogProps) {
+            PremiumDialogContainer(
+                title = "Financial Planner",
+                subtitle = "Choose your planning tool",
+                walletColor = walletColor,
+                isDarkTheme = isDarkTheme,
+                onDismiss = { showPlannerDialog = false }
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    PlannerOptionCard(
+                        modifier = Modifier.weight(1f), icon = Icons.Default.Flag,
+                        title = "Goals", description = "Set & track financial goals",
+                        backgroundColor = walletColor,
+                        isDarkTheme = isDarkTheme,
+                        onClick = { showPlannerDialog = false; context.startActivity(Intent(context, GoalsActivity::class.java)) }
+                    )
+                    PlannerOptionCard(
+                        modifier = Modifier.weight(1f), icon = Icons.Default.AccountBalanceWallet,
+                        title = "Budget", description = "Manage spending limits",
+                        backgroundColor = Color(0xFF00BCD4),
+                        isDarkTheme = isDarkTheme,
+                        onClick = { showPlannerDialog = false; context.startActivity(Intent(context, BudgetActivity::class.java)) }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showAddDialog) {
+        Dialog(onDismissRequest = { showAddDialog = false }, properties = dialogProps) {
+            PremiumDialogContainer(
+                title = "Add Transaction",
+                subtitle = "Record your financial activity",
+                walletColor = walletColor,
+                isDarkTheme = isDarkTheme,
+                onDismiss = { showAddDialog = false }
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    PlannerOptionCard(
+                        modifier = Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.TrendingUp,
+                        title = "Income", description = "Add money in",
+                        backgroundColor = Color(0xFF4CAF50),
+                        isDarkTheme = isDarkTheme,
+                        onClick = { showAddDialog = false; context.startActivity(Intent(context, AddIncomeActivity::class.java)) }
+                    )
+                    PlannerOptionCard(
+                        modifier = Modifier.weight(1f), icon = Icons.AutoMirrored.Filled.TrendingDown,
+                        title = "Expense", description = "Add money out",
+                        backgroundColor = expenseColors.primary,
+                        isDarkTheme = isDarkTheme,
+                        onClick = { showAddDialog = false; showExpenseDialog = true }
+                    )
+                }
+            }
+        }
+    }
+
+    if (showExpenseDialog) {
+        Dialog(onDismissRequest = { showExpenseDialog = false }, properties = dialogProps) {
+            PremiumDialogContainer(
+                title = "Add Expense",
+                subtitle = "Choose input method",
+                walletColor = walletColor,
+                isDarkTheme = isDarkTheme,
+                onDismiss = { showExpenseDialog = false }
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    PlannerOptionCard(
+                        modifier = Modifier.weight(1f), icon = Icons.Default.CameraAlt,
+                        title = "Scan", description = "Capture receipt",
+                        backgroundColor = walletColor,
+                        isDarkTheme = isDarkTheme,
+                        onClick = { showExpenseDialog = false; context.startActivity(Intent(context, ScanBillActivity::class.java)) }
+                    )
+                    PlannerOptionCard(
+                        modifier = Modifier.weight(1f), icon = Icons.Default.Edit,
+                        title = "Manual", description = "Enter details",
+                        backgroundColor = Color(0xFF673AB7),
+                        isDarkTheme = isDarkTheme,
+                        onClick = { showExpenseDialog = false; context.startActivity(Intent(context, AddExpenseActivity::class.java)) }
+                    )
+                }
             }
         }
     }
 }
 
-/* ==================== ENHANCED NAVIGATION ITEM COMPONENT (FIXED) ==================== */
+/* ==================== GLASS NAV ITEM ==================== */
 
 @Composable
-fun EnhancedNavBarItem(
+fun GlassNavItem(
     item: NavItem,
     isSelected: Boolean,
     walletColor: Color,
+    isDarkTheme: Boolean,
     onClick: () -> Unit
 ) {
-    // Smooth animations for selected state
-    val scale by animateFloatAsState(
-        targetValue = if (isSelected) 1.05f else 1.0f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
-        label = "nav_item_scale"
+    val itemScale by animateFloatAsState(
+        targetValue = if (isSelected) 1.12f else 1f,
+        animationSpec = spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessLow),
+        label = "nav_scale"
     )
-
     val iconTint by animateColorAsState(
-        targetValue = if (isSelected) walletColor else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        targetValue = if (isSelected) walletColor else
+            if (isDarkTheme) Color(0xFF8A8A8A) else Color(0xFF9E9E9E),
+        animationSpec = tween(250, easing = EaseInOutCubic),
         label = "icon_tint"
     )
-
-    val labelAlpha by animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0f,
-        animationSpec = tween(durationMillis = 200),
-        label = "label_alpha"
-    )
+    val pillBg = walletColor.copy(alpha = if (isDarkTheme) 0.18f else 0.12f)
 
     Column(
         modifier = Modifier
-            .width(72.dp) // Fixed width for consistent spacing
-            .clip(RoundedCornerShape(20.dp))
+            .width(60.dp)
+            .clip(RoundedCornerShape(18.dp))
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
-            ) {
-                onClick()
-            }
+            ) { onClick() }
             .padding(vertical = 6.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
+        // Pill indicator + icon
         Box(
             modifier = Modifier
-                .size(56.dp) // Larger container for icon
-                .scale(scale),
+                .size(44.dp)
+                .scale(itemScale),
             contentAlignment = Alignment.Center
         ) {
-            // Background indicator for selected item
             if (isSelected) {
                 Box(
                     modifier = Modifier
-                        .size(56.dp)
+                        .fillMaxSize()
                         .background(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    walletColor.copy(alpha = 0.18f),
-                                    walletColor.copy(alpha = 0.08f),
-                                    Color.Transparent
-                                )
-                            ),
-                            shape = CircleShape
+                            color = pillBg,
+                            shape = RoundedCornerShape(14.dp)
                         )
                 )
             }
 
-            // Icon - Much larger and clearer
             Icon(
                 imageVector = if (isSelected) item.selectedIcon else item.unselectedIcon,
                 contentDescription = item.label,
                 tint = iconTint,
-                modifier = Modifier.size(28.dp) // Increased from 26dp to 28dp
+                modifier = Modifier.size(24.dp)
             )
         }
 
-        // Label with smooth fade - only show when selected
-        if (isSelected) {
-            Text(
-                text = item.label,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                color = walletColor.copy(alpha = labelAlpha),
-                modifier = Modifier.padding(top = 2.dp),
-                maxLines = 1,
-                textAlign = TextAlign.Center
-            )
-        } else {
-            // Spacer to maintain height consistency
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-    }
-}
-
-/* ==================== PLANNER DIALOG ==================== */
-
-@Composable
-fun PlannerDialog(
-    walletColor: Color,
-    onDismiss: () -> Unit
-) {
-    val haptics = LocalHapticFeedback.current
-    val context = LocalContext.current
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Header with close button
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        AnimatedVisibility(
+            visible = isSelected,
+            enter = scaleIn(spring(0.4f, Spring.StiffnessMediumLow)) + fadeIn(tween(200)),
+            exit = scaleOut(tween(150)) + fadeOut(tween(150))
         ) {
-            Column {
-                Text(
-                    text = "Financial Planner",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Choose your planning tool",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
-            // Close button
-            Surface(
+            Box(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onDismiss()
-                    },
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                shape = CircleShape
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // Planning options
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            PlannerOptionCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.Flag,
-                title = "Goals",
-                description = "Set and track financial goals",
-                backgroundColor = walletColor.copy(alpha = 0.08f),
-                iconColor = walletColor,
-                gradientColors = listOf(
-                    walletColor.copy(alpha = 0.15f),
-                    walletColor.copy(alpha = 0.05f)
-                ),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onDismiss()
-                    context.startActivity(Intent(context, GoalsActivity::class.java))
-                }
-            )
-
-            PlannerOptionCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.AccountBalanceWallet,
-                title = "Budget",
-                description = "Manage monthly budget",
-                backgroundColor = Color(0xFF00BCD4).copy(alpha = 0.08f),
-                iconColor = Color(0xFF00BCD4),
-                gradientColors = listOf(
-                    Color(0xFF00BCD4).copy(alpha = 0.15f),
-                    Color(0xFF00BCD4).copy(alpha = 0.05f)
-                ),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onDismiss()
-                    context.startActivity(Intent(context, BudgetActivity::class.java))
-                }
+                    .padding(top = 3.dp)
+                    .size(4.dp)
+                    .background(walletColor, CircleShape)
             )
         }
+        if (!isSelected) Spacer(Modifier.height(7.dp))
     }
 }
 
-/* ==================== ADD NEW DIALOG ==================== */
+/* ==================== PREMIUM DIALOG CONTAINER ==================== */
 
 @Composable
-fun AddNewDialog(
+fun PremiumDialogContainer(
+    title: String,
+    subtitle: String,
     walletColor: Color,
-    expenseColor: Color,
+    isDarkTheme: Boolean,
     onDismiss: () -> Unit,
-    onIncomeClick: () -> Unit,
-    onExpenseClick: () -> Unit
+    content: @Composable () -> Unit
 ) {
     val haptics = LocalHapticFeedback.current
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Add Transaction",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Record your financial activity",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
+    val cardBg     = if (isDarkTheme) Color(0xFF161616) else Color(0xFFFFFFFF)
+    val cardStroke = if (isDarkTheme) Color(0x22FFFFFF) else Color(0x1A000000)
+    val shineColor = if (isDarkTheme) Color(0x0EFFFFFF) else Color(0x30FFFFFF)
 
-            Surface(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onDismiss()
-                    },
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                shape = CircleShape
+    Box(
+        modifier = Modifier
+            .fillMaxWidth(0.94f)
+            .wrapContentHeight()
+            .coloredShadow(
+                color = if (isDarkTheme) walletColor.copy(alpha = 0.20f) else Color.Black.copy(alpha = 0.15f),
+                borderRadius = 32.dp,
+                blurRadius = 30.dp,
+                offsetY = 8.dp
+            )
+            .clip(RoundedCornerShape(32.dp))
+            .background(cardBg)
+            .background(Brush.verticalGradient(0f to shineColor, 0.4f to Color.Transparent))
+            .border(1.dp, Brush.verticalGradient(0f to cardStroke, 1f to cardStroke.copy(alpha = 0.1f)), RoundedCornerShape(32.dp))
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 24.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(3.dp)
+                            .background(walletColor, RoundedCornerShape(2.dp))
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isDarkTheme) Color.White else Color(0xFF1A1A1A)
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (isDarkTheme) Color(0xFF909090) else Color(0xFF6E6E6E)
+                    )
+                }
+
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (isDarkTheme) Color(0xFF2A2A2A) else Color(0xFFF0F0F0)
+                        )
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null
+                        ) {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            onDismiss()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        Icons.Default.Close,
                         contentDescription = "Close",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        modifier = Modifier.size(16.dp),
+                        tint = if (isDarkTheme) Color(0xFFAAAAAA) else Color(0xFF666666)
                     )
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // Transaction type options
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            PlannerOptionCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.TrendingUp,
-                title = "Income",
-                description = "Add money received",
-                backgroundColor = Color(0xFF4CAF50).copy(alpha = 0.08f),
-                iconColor = Color(0xFF4CAF50),
-                gradientColors = listOf(
-                    Color(0xFF4CAF50).copy(alpha = 0.15f),
-                    Color(0xFF4CAF50).copy(alpha = 0.05f)
-                ),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onIncomeClick()
-                }
+            Spacer(Modifier.height(20.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            0f to Color.Transparent,
+                            0.3f to (if (isDarkTheme) Color(0xFF2E2E2E) else Color(0xFFE0E0E0)),
+                            0.7f to (if (isDarkTheme) Color(0xFF2E2E2E) else Color(0xFFE0E0E0)),
+                            1f to Color.Transparent
+                        )
+                    )
             )
+            Spacer(Modifier.height(20.dp))
 
-            PlannerOptionCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.TrendingDown,
-                title = "Expense",
-                description = "Add money spent",
-                backgroundColor = expenseColor.copy(alpha = 0.08f),
-                iconColor = expenseColor,
-                gradientColors = listOf(
-                    expenseColor.copy(alpha = 0.15f),
-                    expenseColor.copy(alpha = 0.05f)
-                ),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onExpenseClick()
-                }
-            )
+            content()
         }
     }
 }
 
-/* ==================== ADD EXPENSE DIALOG ==================== */
-
-@Composable
-fun AddExpenseDialog(
-    walletColor: Color,
-    expenseColors: ExpenseColors,
-    onDismiss: () -> Unit,
-    onManualClick: () -> Unit
-) {
-    val haptics = LocalHapticFeedback.current
-    val context = LocalContext.current
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        // Header
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                Text(
-                    text = "Add Expense",
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "Choose input method",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 4.dp)
-                )
-            }
-
-            Surface(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .clickable {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onDismiss()
-                    },
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                shape = CircleShape
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
-                        modifier = Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(32.dp))
-
-        // Input method options
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            PlannerOptionCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.CameraAlt,
-                title = "Scan",
-                description = "Capture receipt with camera",
-                backgroundColor = walletColor.copy(alpha = 0.08f),
-                iconColor = walletColor,
-                gradientColors = listOf(
-                    walletColor.copy(alpha = 0.15f),
-                    walletColor.copy(alpha = 0.05f)
-                ),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onDismiss()
-                    val intent = Intent(context, ScanBillActivity::class.java)
-                    context.startActivity(intent)
-                    if (context is Activity) {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                            context.overrideActivityTransition(
-                                Activity.OVERRIDE_TRANSITION_OPEN,
-                                0,
-                                0
-                            )
-                        } else {
-                            @Suppress("DEPRECATION")
-                            context.overridePendingTransition(0, 0)
-                        }
-                    }
-                }
-            )
-
-            PlannerOptionCard(
-                modifier = Modifier.weight(1f),
-                icon = Icons.Default.Edit,
-                title = "Manual",
-                description = "Enter details manually",
-                backgroundColor = Color(0xFF673AB7).copy(alpha = 0.08f),
-                iconColor = Color(0xFF673AB7),
-                gradientColors = listOf(
-                    Color(0xFF673AB7).copy(alpha = 0.15f),
-                    Color(0xFF673AB7).copy(alpha = 0.05f)
-                ),
-                onClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onDismiss()
-                    onManualClick()
-                }
-            )
-        }
-    }
-}
-
-/* ==================== PLANNER OPTION CARD ==================== */
+/* ==================== PREMIUM OPTION CARD ==================== */
 
 @Composable
 fun PlannerOptionCard(
@@ -854,413 +606,184 @@ fun PlannerOptionCard(
     title: String,
     description: String,
     backgroundColor: Color,
-    iconColor: Color,
-    gradientColors: List<Color> = listOf(backgroundColor, backgroundColor),
+    isDarkTheme: Boolean,
     onClick: () -> Unit
 ) {
     var isPressed by remember { mutableStateOf(false) }
-
     val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.94f else 1f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessMedium
-        ),
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.5f, stiffness = Spring.StiffnessMedium),
         label = "card_scale"
     )
 
-    Surface(
+    Box(
         modifier = modifier
             .scale(scale)
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(22.dp))
+            .background(
+                if (isDarkTheme) backgroundColor.copy(alpha = 0.10f)
+                else backgroundColor.copy(alpha = 0.07f)
+            )
+            .border(
+                1.dp,
+                if (isDarkTheme) backgroundColor.copy(alpha = 0.22f) else backgroundColor.copy(alpha = 0.18f),
+                RoundedCornerShape(22.dp)
+            )
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) {
                 isPressed = true
                 onClick()
-            },
-        shape = RoundedCornerShape(24.dp),
-        color = Color.Transparent,
-        tonalElevation = 2.dp
+            }
+            .padding(18.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .background(
-                    brush = Brush.verticalGradient(
-                        colors = gradientColors
-                    )
-                )
-                .padding(20.dp)
-                .fillMaxWidth()
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center
-            ) {
-                // Icon container
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .background(
-                            color = iconColor.copy(alpha = 0.15f),
-                            shape = CircleShape
+            Box(
+                modifier = Modifier
+                    .size(54.dp)
+                    .background(
+                        Brush.radialGradient(
+                            colors = listOf(backgroundColor.copy(alpha = 0.22f), backgroundColor.copy(alpha = 0.08f))
                         ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconColor,
-                        modifier = Modifier.size(32.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // Title
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                // Description
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 18.sp
+                        CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    icon,
+                    contentDescription = null,
+                    tint = backgroundColor,
+                    modifier = Modifier.size(26.dp)
                 )
             }
+            Spacer(Modifier.height(14.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = if (isDarkTheme) Color.White else Color(0xFF1A1A1A),
+                textAlign = TextAlign.Center
+            )
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (isDarkTheme) Color(0xFF8A8A8A) else Color(0xFF6E6E6E),
+                textAlign = TextAlign.Center,
+                lineHeight = 15.sp
+            )
         }
     }
 
-    // Reset pressed state after animation
     LaunchedEffect(isPressed) {
-        if (isPressed) {
-            kotlinx.coroutines.delay(100)
-            isPressed = false
-        }
+        if (isPressed) { delay(120); isPressed = false }
     }
 }
 
-/* ==================== FIRESTORE COLOR HELPERS ==================== */
+/* ==================== UTILS & HELPERS ==================== */
 
-/**
- * Fetches expense colors from Firestore for the current user.
- * Falls back to wallet color if no custom expense colors are set.
- */
+fun Modifier.coloredShadow(
+    color: Color,
+    borderRadius: Dp = 0.dp,
+    blurRadius: Dp = 20.dp,
+    offsetY: Dp = 0.dp,
+    offsetX: Dp = 0.dp,
+    spread: Dp = 0.dp
+): Modifier = this.drawBehind {
+    this.drawIntoCanvas {
+        val paint = Paint()
+        val frameworkPaint = paint.asFrameworkPaint()
+        val spreadPixel = spread.toPx()
+        val leftPixel = (0f - spreadPixel) + offsetX.toPx()
+        val topPixel = (0f - spreadPixel) + offsetY.toPx()
+        val rightPixel = (this.size.width + spreadPixel)
+        val bottomPixel = (this.size.height + spreadPixel)
+
+        if (blurRadius != 0.dp) {
+            frameworkPaint.maskFilter = BlurMaskFilter(blurRadius.toPx(), BlurMaskFilter.Blur.NORMAL)
+        }
+        frameworkPaint.color = color.toArgb()
+        it.drawRoundRect(
+            left = leftPixel,
+            top = topPixel,
+            right = rightPixel,
+            bottom = bottomPixel,
+            radiusX = borderRadius.toPx(),
+            radiusY = borderRadius.toPx(),
+            paint = paint
+        )
+    }
+}
+
+fun lighten(color: Color, factor: Float): Color {
+    return Color(
+        red = (color.red + (1f - color.red) * factor).coerceIn(0f, 1f),
+        green = (color.green + (1f - color.green) * factor).coerceIn(0f, 1f),
+        blue = (color.blue + (1f - color.blue) * factor).coerceIn(0f, 1f),
+        alpha = color.alpha
+    )
+}
+
+fun darken(color: Color, factor: Float): Color {
+    return Color(
+        red = (color.red * (1f - factor)).coerceIn(0f, 1f),
+        green = (color.green * (1f - factor)).coerceIn(0f, 1f),
+        blue = (color.blue * (1f - factor)).coerceIn(0f, 1f),
+        alpha = color.alpha
+    )
+}
+
 private suspend fun fetchExpenseColors(onColorsLoaded: (ExpenseColors) -> Unit) {
     try {
         val userId = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val db = FirebaseFirestore.getInstance()
+        val doc = db.collection("users").document(userId)
+            .collection("settings").document("expenseColors").get().await()
 
-        // Try to get custom expense colors from settings
-        val expenseSettingsDoc = db.collection("users")
-            .document(userId)
-            .collection("settings")
-            .document("expenseColors")
-            .get()
-            .await()
-
-        if (expenseSettingsDoc.exists()) {
-            val primaryHex = expenseSettingsDoc.getString("primary") ?: "#FF5252"
-            val secondaryHex = expenseSettingsDoc.getString("secondary") ?: "#FF8A80"
-            val backgroundHex = expenseSettingsDoc.getString("background") ?: "#FFEBEE"
-
-            onColorsLoaded(
-                ExpenseColors(
-                    primary = Color(android.graphics.Color.parseColor(primaryHex)),
-                    secondary = Color(android.graphics.Color.parseColor(secondaryHex)),
-                    background = Color(android.graphics.Color.parseColor(backgroundHex))
-                )
-            )
+        if (doc.exists()) {
+            val p = doc.getString("primary") ?: "#FF5252"
+            val s = doc.getString("secondary") ?: "#FF8A80"
+            val b = doc.getString("background") ?: "#FFEBEE"
+            onColorsLoaded(ExpenseColors(
+                Color(android.graphics.Color.parseColor(p)),
+                Color(android.graphics.Color.parseColor(s)),
+                Color(android.graphics.Color.parseColor(b))
+            ))
         } else {
-            // Fallback: generate expense colors based on wallet color
-            val walletDoc = db.collection("users")
-                .document(userId)
-                .get()
-                .await()
-
-            val walletColorHex = walletDoc.getString("walletColor") ?: "#4CAF50"
-            val walletColorInt = try {
-                android.graphics.Color.parseColor(walletColorHex)
-            } catch (e: Exception) {
-                android.graphics.Color.parseColor("#4CAF50")
-            }
-
-            val expenseColor = generateExpenseColor(walletColorInt)
-
-            onColorsLoaded(
-                ExpenseColors(
-                    primary = Color(expenseColor),
-                    secondary = Color(expenseColor).copy(alpha = 0.7f),
-                    background = Color(expenseColor).copy(alpha = 0.1f)
-                )
-            )
+            val walletDoc = db.collection("users").document(userId).get().await()
+            val hex = walletDoc.getString("walletColor") ?: "#4CAF50"
+            val int = try { android.graphics.Color.parseColor(hex) } catch (e: Exception) { android.graphics.Color.parseColor("#4CAF50") }
+            val exp = generateExpenseColor(int)
+            onColorsLoaded(ExpenseColors(Color(exp), Color(exp).copy(alpha = 0.7f), Color(exp).copy(alpha = 0.1f)))
         }
     } catch (e: Exception) {
-        // Fallback to default red colors on error
         onColorsLoaded(ExpenseColors())
     }
 }
 
-/* ==================== COLOR GENERATION UTILITY ==================== */
-
-/**
- * Generates an expense color (red/orange tones) based on the wallet color.
- * Uses HSV color space to ensure a complementary red/orange shade.
- */
 private fun generateExpenseColor(walletColor: Int): Int {
     val hsv = FloatArray(3)
     android.graphics.Color.colorToHSV(walletColor, hsv)
-
-    val currentHue = hsv[0]
-    val redHue = 0f      // Pure red
-    val orangeHue = 30f  // Orange-red
-
-    // Choose red or orange based on wallet color hue
-    val newHue = when {
-        currentHue < 60 -> redHue      // If yellow/green, use red
-        currentHue < 180 -> orangeHue  // If cyan/blue, use orange
-        else -> redHue                 // Otherwise use red
-    }
-
-    // Adjust saturation and value for vibrant expense color
-    hsv[0] = newHue
-    hsv[1] = minOf(hsv[1] * 1.1f, 1f)  // Increase saturation slightly
-    hsv[2] = minOf(hsv[2] * 0.95f, 1f) // Slightly darker
-
+    val h = hsv[0]
+    hsv[0] = when { h < 60 -> 0f; h < 180 -> 30f; else -> 0f }
+    hsv[1] = minOf(hsv[1] * 1.1f, 1f)
+    hsv[2] = minOf(hsv[2] * 0.95f, 1f)
     return android.graphics.Color.HSVToColor(hsv)
 }
 
-/* ==================== ACTIVITY ROUTE INFERENCE ==================== */
-
-/**
- * Infers the navigation route based on the current activity class name.
- * Used to sync the bottom navigation selection when returning to an activity.
- */
 private fun inferRouteFromActivity(activity: Activity?): String? {
     if (activity == null) return null
-
-    val className = activity::class.simpleName ?: return null
-
+    val name = activity::class.simpleName ?: return null
     return when {
-        className.contains("MainActivity", ignoreCase = true) -> "Home"
-        className.contains("Analytics", ignoreCase = true) -> "Analytics"
-        className.contains("Goal", ignoreCase = true) ||
-                className.contains("Goals", ignoreCase = true) -> "Planner"
-        className.contains("Budget", ignoreCase = true) -> "Planner"
-        className.contains("Profile", ignoreCase = true) -> "Profile"
+        name.contains("MainActivity", true) -> "Home"
+        name.contains("Analytics", true) -> "Analytics"
+        name.contains("Goal", true) || name.contains("Budget", true) -> "Planner"
+        name.contains("Profile", true) -> "Profile"
         else -> null
     }
 }
-
-/* ==================== IMPORT STATEMENTS (Add to top of file) ==================== */
-
-/*
-Make sure these imports are at the top of your AppNavigationBar.kt file:
-
-import android.app.Activity
-import android.content.Intent
-import android.os.Build
-import androidx.compose.animation.*
-import androidx.compose.animation.core.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.zIndex
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.activity.ComponentActivity
-import com.google.firebase.auth.FirebaseAuth
-import com.google.firebase.firestore.FirebaseFirestore
-import com.kishan.trackeasy.*
-import kotlinx.coroutines.tasks.await
-import kotlinx.coroutines.delay
-*/
-
-/* ==================== USAGE GUIDE ==================== */
-
-/*
-HOW TO USE THIS NAVIGATION BAR:
-
-1. REPLACE your existing AppNavigationBar.kt file with all 3 parts combined
-
-2. In MainActivity.kt, HomeScreen composable should already use it like this:
-
-    Scaffold(
-        bottomBar = {
-            AppNavigationBar(
-                selectedItem = "Home",
-                onItemSelected = { route ->
-                    when (route) {
-                        "Analytics" -> context.startActivity(Intent(context, AnalyticsActivity::class.java))
-                        "Budget" -> context.startActivity(Intent(context, BudgetActivity::class.java))
-                        "Profile" -> context.startActivity(Intent(context, ProfileActivity::class.java))
-                        // Note: "Planner" is handled internally by the navigation bar
-                    }
-                },
-                walletColor = walletColor,
-                onAddClick = { } // This is now properly controlled
-            )
-        }
-    ) { padding ->
-        // Your content here
-    }
-
-3. In BudgetActivity.kt, use it like this:
-
-    bottomBar = {
-        AppNavigationBar(
-            selectedItem = "Budget",
-            onItemSelected = { route ->
-                when (route) {
-                    "Home" -> context.startActivity(Intent(context, MainActivity::class.java))
-                    "Analytics" -> context.startActivity(Intent(context, AnalyticsActivity::class.java))
-                    "Profile" -> context.startActivity(Intent(context, ProfileActivity::class.java))
-                }
-            },
-            walletColor = walletColor,
-            onAddClick = { } // Don't trigger budget dialog from here
-        )
-    }
-
-4. In GoalsActivity.kt, use it like this:
-
-    bottomBar = {
-        AppNavigationBar(
-            selectedItem = "Goals",
-            onItemSelected = { route ->
-                when (route) {
-                    "Home" -> context.startActivity(Intent(context, MainActivity::class.java))
-                    "Budget" -> context.startActivity(Intent(context, BudgetActivity::class.java))
-                    "Analytics" -> context.startActivity(Intent(context, AnalyticsActivity::class.java))
-                    "Profile" -> context.startActivity(Intent(context, ProfileActivity::class.java))
-                }
-            },
-            walletColor = walletColor,
-            onAddClick = { } // Don't trigger goal dialog from here
-        )
-    }
-
-IMPORTANT NOTES:
-- The "Planner" button now shows a dialog instead of navigating
-- The + button behavior is now centralized in the navigation bar
-- Budget and Goals pages won't accidentally trigger their dialogs when clicking +
-- All animations are smooth and responsive
-- Works perfectly in both light and dark themes
-- Fully responsive across all screen sizes
-*/
-
-/* ==================== ADDITIONAL FEATURES & CUSTOMIZATION ==================== */
-
-/*
-CUSTOMIZATION OPTIONS:
-
-1. Change FAB size:
-   - Modify `.size(68.dp)` to your preferred size
-   - Adjust `.offset(y = (-34).dp)` accordingly (half the size)
-
-2. Change navigation bar height:
-   - Modify `.height(72.dp)` in the Surface
-
-3. Adjust corner radius:
-   - Change `RoundedCornerShape(36.dp)` values
-
-4. Modify elevation/shadow:
-   - Adjust `elevation = 16.dp` value
-   - Change shadow colors in `ambientColor` and `spotColor`
-
-5. Add more navigation items:
-   - Add new NavItem to the navItems list
-   - Update the layout logic if adding 5+ items
-
-6. Change animation timing:
-   - Modify `spring()` parameters for different bounce effects
-   - Adjust `tween(durationMillis = 200)` for fade speeds
-
-7. Custom colors per route:
-   - Add color logic in EnhancedNavBarItem based on item.route
-   - Example: Different accent color for each section
-*/
-
-/* ==================== TROUBLESHOOTING ==================== */
-
-/*
-COMMON ISSUES & FIXES:
-
-1. Dialogs not showing:
-   - Ensure all Activity classes are imported correctly
-   - Check AndroidManifest.xml has all activities registered
-
-2. Navigation not working:
-   - Verify Intent targets match actual Activity class names
-   - Check that context is properly cast to Activity where needed
-
-3. Colors not loading:
-   - Ensure Firebase is initialized in your Application class
-   - Check Firestore security rules allow read access
-
-4. Animation stuttering:
-   - Reduce number of concurrent animations
-   - Check for heavy operations on main thread
-
-5. Bottom bar overlapping content:
-   - Ensure Scaffold's content uses the padding parameter
-   - Add .navigationBarsPadding() to content if needed
-
-6. FAB not centered:
-   - Check that parent Box has proper alignment
-   - Verify offset values are correct
-*/
-
-/* ==================== PERFORMANCE OPTIMIZATION TIPS ==================== */
-
-/*
-BEST PRACTICES:
-
-1. ✅ Use remember { } for static values
-2. ✅ Use derivedStateOf for computed values
-3. ✅ Avoid heavy operations in composables
-4. ✅ Use LaunchedEffect for side effects
-5. ✅ Keep animations smooth with spring physics
-6. ✅ Cache Firestore queries when possible
-7. ✅ Use proper disposal in DisposableEffect
-8. ✅ Test on multiple screen sizes and orientations
-9. ✅ Profile with Layout Inspector for performance
-10. ✅ Keep dialog content lightweight
-*/

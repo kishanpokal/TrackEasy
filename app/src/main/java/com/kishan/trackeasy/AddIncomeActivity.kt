@@ -6,18 +6,19 @@ import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
-import android.view.WindowInsetsController
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.*
+import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -31,36 +32,57 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.unit.sp
 import androidx.core.graphics.toColorInt
 import androidx.core.view.WindowCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.kishan.trackeasy.ui.theme.TrackEasyTheme
 import com.kishan.trackeasy.ui.theme.ThemeMode
+import com.kishan.trackeasy.ui.theme.TrackEasyTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.*
 
-/* ---------------- DATA ---------------- */
+/* ============================================================
+   CONSTANTS
+   ============================================================ */
+object IncomeValidationLimits {
+    const val MAX_AMOUNT = 9_999_999.99
+    const val MIN_AMOUNT = 0.01
+    const val MAX_SOURCE_LENGTH = 30
+    const val MAX_NOTE_LENGTH = 200
+}
+
+/* ============================================================
+   DATA CLASSES
+   ============================================================ */
 data class IncomeCategory(
     val name: String,
     val icon: ImageVector,
@@ -76,15 +98,9 @@ val incomeCategories = listOf(
     IncomeCategory("Other", Icons.Default.MoreHoriz, Color(0xFF9E9E9E))
 )
 
-/* ---------------- Validation Limits (shared) ---------------- */
-object IncomeValidationLimits {
-    const val MAX_AMOUNT = 9_999_999.99
-    const val MIN_AMOUNT = 0.01
-    const val MAX_SOURCE_LENGTH = 30
-    const val MAX_NOTE_LENGTH = 200
-}
-
-/* ---------------- Activity ---------------- */
+/* ============================================================
+   ACTIVITY
+   ============================================================ */
 class AddIncomeActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -92,11 +108,9 @@ class AddIncomeActivity : ComponentActivity() {
         // Let Compose handle window insets
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        // Try to hide the system navigation bar while this Activity is visible.
         try {
             val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             controller.hide(WindowInsetsCompat.Type.navigationBars())
         } catch (e: Exception) {
             Log.w("AddIncomeActivity", "Could not hide navigation bar: ${e.message}")
@@ -110,115 +124,98 @@ class AddIncomeActivity : ComponentActivity() {
             var currency by remember { mutableStateOf("₹") }
             var walletColor by remember { mutableStateOf(Color(0xFF4CAF50)) }
 
-            val activity = this@AddIncomeActivity
-
-            // Fetch local settings for currency and wallet color
             LaunchedEffect(Unit) {
                 try {
                     val settings = userPreferences.getUserSettings()
                     val uid = FirebaseAuth.getInstance().currentUser?.uid
                     if (uid != null) {
-                        val doc = FirebaseFirestore.getInstance()
-                            .collection("users")
-                            .document(uid)
-                            .get()
-                            .await()
+                        val doc = FirebaseFirestore.getInstance().collection("users").document(uid).get().await()
                         if (doc.exists()) {
                             currency = doc.getString("currency") ?: settings.preferredCurrency ?: "₹"
                             isDark = doc.getString("theme") == "dark"
-                        } else {
-                            currency = settings.preferredCurrency ?: "₹"
-                        }
-                    } else {
-                        currency = settings.preferredCurrency ?: "₹"
-                    }
+                        } else currency = settings.preferredCurrency ?: "₹"
+                    } else currency = settings.preferredCurrency ?: "₹"
 
                     settings.preferredWalletColor?.let { colorHex ->
-                        try {
-                            walletColor = Color(colorHex.toColorInt())
-                        } catch (e: Exception) {
-                            Log.e("AddIncomeActivity", "Invalid color hex: $colorHex", e)
-                        }
+                        try { walletColor = Color(colorHex.toColorInt()) } catch (_: Exception) {}
                     }
                 } catch (e: Exception) {
-                    Log.e("AddIncomeActivity", "Settings load failed", e)
                     val settings = userPreferences.getUserSettings()
                     currency = settings.preferredCurrency ?: "₹"
-                } finally {
-                    settingsLoaded = true
-                }
+                } finally { settingsLoaded = true }
             }
 
-            // Real-time listener for theme and currency from Firestore
             LaunchedEffect(Unit) {
                 val uid = FirebaseAuth.getInstance().currentUser?.uid
                 if (uid != null) {
-                    FirebaseFirestore.getInstance()
-                        .collection("users")
-                        .document(uid)
-                        .addSnapshotListener { doc, _ ->
-                            if (doc != null && doc.exists()) {
-                                val theme = doc.getString("theme") ?: "light"
-                                isDark = theme == "dark"
-                                currency = doc.getString("currency") ?: currency
-                            }
+                    FirebaseFirestore.getInstance().collection("users").document(uid).addSnapshotListener { doc, _ ->
+                        if (doc != null && doc.exists()) {
+                            isDark = doc.getString("theme") == "dark"
+                            currency = doc.getString("currency") ?: currency
                         }
+                    }
                 }
             }
 
             if (!settingsLoaded) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
+                LoadingScreen(walletColor)
             } else {
-                TrackEasyTheme(
-                    themeMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT,
-                    content = {
-                        AddIncomeScreen(
-                            currency = currency,
-                            walletColor = walletColor,
-                            onBack = {
-                                finish()
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                    overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    overridePendingTransition(0, 0)
-                                }
-                            },
-                            onSaved = {
-                                setResult(RESULT_OK)
-                                finish()
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                    overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    overridePendingTransition(0, 0)
-                                }
+                TrackEasyTheme(themeMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT) {
+                    AddIncomeScreen(
+                        currency = currency,
+                        walletColor = walletColor,
+                        onBack = {
+                            finish()
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                overridePendingTransition(0, 0)
                             }
-                        )
-                    },
-                )
+                        },
+                        onSaved = {
+                            setResult(RESULT_OK)
+                            finish()
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                            } else {
+                                @Suppress("DEPRECATION")
+                                overridePendingTransition(0, 0)
+                            }
+                        }
+                    )
+                }
             }
         }
     }
 
     override fun onDestroy() {
         super.onDestroy()
-        // Restore the system navigation bar when leaving this Activity
         try {
-            val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.show(WindowInsetsCompat.Type.navigationBars())
-        } catch (e: Exception) {
-            Log.w("AddIncomeActivity", "Could not restore navigation bar: ${e.message}")
-        }
+            WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.navigationBars())
+        } catch (_: Exception) { }
     }
 }
 
-/* ---------------- UI ---------------- */
+/* ============================================================
+   LOADING SCREEN
+   ============================================================ */
+@Composable
+private fun LoadingScreen(color: Color) {
+    Box(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator(modifier = Modifier.size(50.dp), color = color, strokeWidth = 4.dp)
+    }
+}
+
+/* ============================================================
+   MAIN ADD INCOME SCREEN — REDESIGNED
+   ============================================================ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AddIncomeScreen(
+private fun AddIncomeScreen(
     currency: String,
     walletColor: Color,
     onBack: () -> Unit,
@@ -227,12 +224,11 @@ fun AddIncomeScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
-    val keyboardController = LocalSoftwareKeyboardController.current
+    val keyboard = LocalSoftwareKeyboardController.current
 
-    // Focus requesters for keyboard "Next" behaviour
-    val amountFocusRequester = remember { FocusRequester() }
-    val sourceFocusRequester = remember { FocusRequester() }
-    val noteFocusRequester = remember { FocusRequester() }
+    val amountFocus = remember { FocusRequester() }
+    val sourceFocus = remember { FocusRequester() }
+    val noteFocus = remember { FocusRequester() }
 
     var amount by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf("Salary") }
@@ -242,147 +238,125 @@ fun AddIncomeScreen(
     var isSaving by remember { mutableStateOf(false) }
     var showCategoryPicker by remember { mutableStateOf(false) }
 
+    // Staggered Animation State
+    var startAnimations by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
+        delay(100)
+        startAnimations = true
         val cal = Calendar.getInstance()
         date = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(cal.time)
-    }
 
-    fun validateAndSave() {
-        keyboardController?.hide()
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
-        if (uid == null) {
-            Toast.makeText(context, "Please sign in", Toast.LENGTH_SHORT).show()
-            return
-        }
-
-        val cleanAmount = amount.replace(",", "").toDoubleOrNull()
-        when {
-            cleanAmount == null -> {
-                Toast.makeText(context, "Enter a valid amount", Toast.LENGTH_SHORT).show()
-                return
-            }
-            cleanAmount <= 0.0 -> {
-                Toast.makeText(context, "Amount must be greater than 0", Toast.LENGTH_SHORT).show()
-                return
-            }
-            cleanAmount < IncomeValidationLimits.MIN_AMOUNT -> {
-                Toast.makeText(context, "Amount is too small", Toast.LENGTH_SHORT).show()
-                return
-            }
-            cleanAmount > IncomeValidationLimits.MAX_AMOUNT -> {
-                Toast.makeText(context, "Amount exceeds maximum allowed", Toast.LENGTH_SHORT).show()
-                return
-            }
-            source.trim().isEmpty() -> {
-                Toast.makeText(context, "Please enter a source", Toast.LENGTH_SHORT).show()
-                return
-            }
-            source.trim().length > IncomeValidationLimits.MAX_SOURCE_LENGTH -> {
-                Toast.makeText(context, "Source is too long (max ${IncomeValidationLimits.MAX_SOURCE_LENGTH})", Toast.LENGTH_SHORT).show()
-                return
-            }
-            note.length > IncomeValidationLimits.MAX_NOTE_LENGTH -> {
-                Toast.makeText(context, "Note is too long", Toast.LENGTH_SHORT).show()
-                return
-            }
-        }
-
-        // Construct income document with ownerId and createdAt (Timestamp)
-        val income = hashMapOf<String, Any>(
-            "ownerId" to uid,
-            "amount" to cleanAmount,
-            "currency" to currency,
-            "category" to selectedCategory,
-            "source" to source.trim().take(IncomeValidationLimits.MAX_SOURCE_LENGTH),
-            "note" to note.trim().take(IncomeValidationLimits.MAX_NOTE_LENGTH),
-            "date" to date,
-            "createdAt" to Timestamp.now()
-        )
-
-        scope.launch {
-            isSaving = true
-            try {
-                FirebaseFirestore.getInstance()
-                    .collection("users").document(uid)
-                    .collection("incomes")
-                    .add(income)
-                    .await()
-
-                Toast.makeText(context, "Income saved", Toast.LENGTH_SHORT).show()
-                onSaved()
-            } catch (e: Exception) {
-                Log.e("AddIncome", "Save failed: ${e.message}", e)
-                Toast.makeText(context, "Failed to save: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
-            } finally {
-                isSaving = false
-            }
+        // Wait for AnimatedVisibility to compose the TextField before requesting focus
+        delay(300)
+        try {
+            amountFocus.requestFocus()
+        } catch (e: Exception) {
+            Log.w("AddIncome", "Focus skipped: ${e.message}")
         }
     }
 
     Scaffold(
-        topBar = { IncomeTopBar(onBack = onBack) }
-        // bottomBar intentionally removed (in-app navigation removed here)
+        topBar = { IncomeTopBar(onBack) },
+        containerColor = MaterialTheme.colorScheme.background
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(padding)
-                .verticalScroll(rememberScrollState())
-        ) {
-            AmountInputSectionIncome(
-                amount = amount,
-                currency = currency,
-                onAmountChange = { new ->
-                    if (new.isEmpty() || new.matches(Regex("^\\d{0,7}(\\.\\d{0,2})?$"))) amount = new
-                },
-                walletColor = walletColor,
-                focusManager = focusManager,
-                amountFocusRequester = amountFocusRequester,
-                onNext = { sourceFocusRequester.requestFocus() }
-            )
+        Box(modifier = Modifier.fillMaxSize().padding(padding)) {
+            // Subtle Background Mesh
+            AnimatedBackgroundMeshIncome()
 
-            CategorySectionIncome(
-                selectedCategory = selectedCategory,
-                onCategoryClick = { showCategoryPicker = true }
-            )
-
-            DetailsSectionIncome(
-                date = date,
-                source = source,
-                note = note,
-                onDateClick = {
-                    val cal = Calendar.getInstance()
-                    DatePickerDialog(
-                        context,
-                        { _, y, m, d ->
-                            cal.set(y, m, d)
-                            date = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(cal.time)
-                        },
-                        cal.get(Calendar.YEAR),
-                        cal.get(Calendar.MONTH),
-                        cal.get(Calendar.DAY_OF_MONTH)
-                    ).show()
-                },
-                onSourceChange = { if (it.length <= IncomeValidationLimits.MAX_SOURCE_LENGTH) source = it },
-                onNoteChange = { if (it.length <= IncomeValidationLimits.MAX_NOTE_LENGTH) note = it },
-                sourceFocusRequester = sourceFocusRequester,
-                noteFocusRequester = noteFocusRequester,
-                onDone = {
-                    keyboardController?.hide()
-                    focusManager.clearFocus(true)
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
+            ) {
+                // 1. Amount
+                AddIncomeAnimatedEntry(visible = startAnimations, delay = 100) {
+                    AmountInputSectionIncome(
+                        amount = amount,
+                        currency = currency,
+                        onAmountChange = { if (it.isEmpty() || it.matches(Regex("^\\d{0,7}(\\.\\d{0,2})?$"))) amount = it },
+                        amountFocusRequester = amountFocus,
+                        onNext = { sourceFocus.requestFocus() }
+                    )
                 }
-            )
 
-            SaveButtonIncome(
-                onClick = { validateAndSave() },
-                enabled = amount.isNotEmpty() && !isSaving,
-                walletColor = walletColor
-            )
+                Spacer(Modifier.height(24.dp))
+
+                // 2. Category
+                AddIncomeAnimatedEntry(visible = startAnimations, delay = 200) {
+                    CategorySectionIncome(
+                        selectedCategory = selectedCategory,
+                        onCategoryClick = {
+                            keyboard?.hide()
+                            focusManager.clearFocus(true)
+                            showCategoryPicker = true
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(16.dp))
+
+                // 3. Details
+                AddIncomeAnimatedEntry(visible = startAnimations, delay = 300) {
+                    DetailsSectionIncome(
+                        date = date,
+                        source = source,
+                        note = note,
+                        onDateClick = {
+                            val cal = Calendar.getInstance()
+                            DatePickerDialog(
+                                context,
+                                { _, y, m, d ->
+                                    cal.set(y, m, d)
+                                    date = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(cal.time)
+                                },
+                                cal.get(Calendar.YEAR), cal.get(Calendar.MONTH), cal.get(Calendar.DAY_OF_MONTH)
+                            ).show()
+                        },
+                        onSourceChange = { if (it.length <= IncomeValidationLimits.MAX_SOURCE_LENGTH) source = it },
+                        onNoteChange = { if (it.length <= IncomeValidationLimits.MAX_NOTE_LENGTH) note = it },
+                        sourceFocusRequester = sourceFocus,
+                        noteFocusRequester = noteFocus,
+                        onNextSource = { noteFocus.requestFocus() },
+                        onDone = {
+                            keyboard?.hide()
+                            focusManager.clearFocus(true)
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(40.dp))
+
+                // 4. Save Button
+                AddIncomeAnimatedEntry(visible = startAnimations, delay = 400) {
+                    SaveButtonIncome(
+                        isSaving = isSaving,
+                        enabled = amount.isNotEmpty() && source.isNotBlank() && !isSaving,
+                        walletColor = walletColor,
+                        onClick = {
+                            keyboard?.hide()
+                            focusManager.clearFocus(true)
+                            validateAndSaveIncome(
+                                context = context,
+                                scope = scope,
+                                amount = amount,
+                                source = source,
+                                note = note,
+                                currency = currency,
+                                selectedCategory = selectedCategory,
+                                date = date,
+                                onSavingState = { isSaving = it },
+                                onSaved = onSaved
+                            )
+                        }
+                    )
+                }
+                Spacer(Modifier.height(40.dp))
+            }
         }
 
         if (showCategoryPicker) {
-            CategoryPickerDialogIncome(
+            CategoryBottomSheetIncome(
                 selectedCategory = selectedCategory,
                 onCategorySelected = {
                     selectedCategory = it
@@ -391,171 +365,267 @@ fun AddIncomeScreen(
                 onDismiss = { showCategoryPicker = false }
             )
         }
+    }
+}
 
-        if (isSaving) {
-            Dialog(onDismissRequest = {}) {
-                Card(shape = RoundedCornerShape(16.dp)) {
-                    Column(
-                        modifier = Modifier.padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        CircularProgressIndicator()
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text("Saving income...")
-                    }
-                }
-            }
+/* ============================================================
+   BACKGROUND ANIMATION
+   ============================================================ */
+@Composable
+private fun AnimatedBackgroundMeshIncome() {
+    val infiniteTransition = rememberInfiniteTransition()
+    val alphaAnim by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.6f,
+        animationSpec = infiniteRepeatable(tween(4000, easing = LinearEasing), RepeatMode.Reverse)
+    )
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        drawCircle(
+            brush = Brush.radialGradient(listOf(Color(0xFF4CAF50).copy(alpha = 0.1f * alphaAnim), Color.Transparent)),
+            radius = size.width * 0.8f,
+            center = Offset(size.width * 0.5f, size.height * 0.15f)
+        )
+    }
+}
+
+@Composable
+private fun AddIncomeAnimatedEntry(visible: Boolean, delay: Int, content: @Composable () -> Unit) {
+    AnimatedVisibility(
+        visible = visible,
+        enter = slideInVertically(initialOffsetY = { 60 }, animationSpec = tween(600, delayMillis = delay, easing = FastOutSlowInEasing)) +
+                fadeIn(animationSpec = tween(600, delayMillis = delay))
+    ) { content() }
+}
+
+/* ============================================================
+   VALIDATION + SAVE HELPERS
+   ============================================================ */
+private fun validateAndSaveIncome(
+    context: android.content.Context,
+    scope: CoroutineScope,
+    amount: String,
+    source: String,
+    note: String,
+    currency: String,
+    selectedCategory: String,
+    date: String,
+    onSavingState: (Boolean) -> Unit,
+    onSaved: () -> Unit
+) {
+    val cleanAmount = amount.replace(",", "").toDoubleOrNull()
+
+    when {
+        cleanAmount == null -> { Toast.makeText(context, "Enter a valid amount", Toast.LENGTH_SHORT).show(); return }
+        cleanAmount <= 0.0 -> { Toast.makeText(context, "Amount must be greater than 0", Toast.LENGTH_SHORT).show(); return }
+        cleanAmount < IncomeValidationLimits.MIN_AMOUNT -> { Toast.makeText(context, "Amount is too small", Toast.LENGTH_SHORT).show(); return }
+        cleanAmount > IncomeValidationLimits.MAX_AMOUNT -> { Toast.makeText(context, "Amount exceeds maximum allowed", Toast.LENGTH_SHORT).show(); return }
+        source.trim().isEmpty() -> { Toast.makeText(context, "Please enter a source", Toast.LENGTH_SHORT).show(); return }
+        source.trim().length > IncomeValidationLimits.MAX_SOURCE_LENGTH -> { Toast.makeText(context, "Source is too long", Toast.LENGTH_SHORT).show(); return }
+        note.length > IncomeValidationLimits.MAX_NOTE_LENGTH -> { Toast.makeText(context, "Note is too long", Toast.LENGTH_SHORT).show(); return }
+    }
+
+    val uid = FirebaseAuth.getInstance().currentUser?.uid
+    if (uid == null) { Toast.makeText(context, "Please sign in", Toast.LENGTH_SHORT).show(); return }
+
+    val income = hashMapOf<String, Any>(
+        "ownerId" to uid,
+        "amount" to cleanAmount,
+        "currency" to currency,
+        "category" to selectedCategory,
+        "source" to source.trim().take(IncomeValidationLimits.MAX_SOURCE_LENGTH),
+        "note" to note.trim().take(IncomeValidationLimits.MAX_NOTE_LENGTH),
+        "date" to date,
+        "createdAt" to Timestamp.now()
+    )
+
+    scope.launch {
+        onSavingState(true)
+        try {
+            FirebaseFirestore.getInstance().collection("users").document(uid).collection("incomes").add(income).await()
+            Toast.makeText(context, "Income saved", Toast.LENGTH_SHORT).show()
+            delay(200)
+            onSaved()
+        } catch (e: Exception) {
+            Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_LONG).show()
+            onSavingState(false)
         }
     }
 }
 
-/* ---------------- COMPONENTS ---------------- */
+/* ============================================================
+   TOP BAR
+   ============================================================ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun IncomeTopBar(onBack: () -> Unit) {
+private fun IncomeTopBar(onBack: () -> Unit) {
     TopAppBar(
-        title = { Text("Add Income", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold) },
+        title = { Text("Add Income", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold) },
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-            }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back") }
         },
-        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-        modifier = Modifier.shadow(4.dp)
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
     )
 }
 
+/* ============================================================
+   AMOUNT INPUT — Premium Huge Input
+   ============================================================ */
 @Composable
-fun AmountInputSectionIncome(
+private fun AmountInputSectionIncome(
     amount: String,
     currency: String,
     onAmountChange: (String) -> Unit,
-    walletColor: Color,
-    focusManager: androidx.compose.ui.focus.FocusManager,
     amountFocusRequester: FocusRequester,
     onNext: () -> Unit
 ) {
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(16.dp),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = walletColor.copy(alpha = 0.08f))
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Text("How much?", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(16.dp))
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Text("Enter Amount", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
-                Text(currency, style = MaterialTheme.typography.displaySmall, color = Color(0xFF4CAF50), fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.width(8.dp))
-                OutlinedTextField(
-                    value = amount,
-                    onValueChange = onAmountChange,
-                    placeholder = { Text("0.00", style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)) },
-                    textStyle = MaterialTheme.typography.displaySmall.copy(fontWeight = FontWeight.Bold),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
-                    keyboardActions = KeyboardActions(onNext = { onNext() }),
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Color.Transparent, unfocusedBorderColor = Color.Transparent),
-                    modifier = Modifier.width(200.dp).focusRequester(amountFocusRequester)
-                )
-            }
+            // INCOME THEME: GREEN COLOR
+            Text(currency, style = MaterialTheme.typography.displayLarge, fontWeight = FontWeight.Bold, color = Color(0xFF4CAF50))
+            Spacer(Modifier.width(8.dp))
+            BasicTextField(
+                value = amount,
+                onValueChange = onAmountChange,
+                textStyle = TextStyle(
+                    fontSize = 56.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Start
+                ),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Next),
+                keyboardActions = KeyboardActions(onNext = { onNext() }),
+                singleLine = true,
+                cursorBrush = SolidColor(Color(0xFF4CAF50)),
+                modifier = Modifier
+                    .width(IntrinsicSize.Min)
+                    .defaultMinSize(minWidth = 80.dp)
+                    .focusRequester(amountFocusRequester),
+                decorationBox = { innerTextField ->
+                    if (amount.isEmpty()) {
+                        Text("0.00", style = TextStyle(fontSize = 56.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.2f)))
+                    }
+                    innerTextField()
+                }
+            )
         }
     }
 }
 
+/* ============================================================
+   CATEGORY SECTION — Premium Card
+   ============================================================ */
 @Composable
-fun CategorySectionIncome(selectedCategory: String, onCategoryClick: () -> Unit) {
-    val category = incomeCategories.find { it.name == selectedCategory } ?: incomeCategories[0]
+private fun CategorySectionIncome(selectedCategory: String, onCategoryClick: () -> Unit) {
+    val category = incomeCategories.find { it.name == selectedCategory } ?: incomeCategories.first()
+
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp)
-            .clickable { onCategoryClick() },
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onCategoryClick),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
-        Row(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            modifier = Modifier.padding(20.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(modifier = Modifier.size(48.dp).background(category.color.copy(alpha = 0.15f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(imageVector = category.icon, contentDescription = null, tint = category.color, modifier = Modifier.size(28.dp))
+                Box(
+                    modifier = Modifier.size(54.dp).background(category.color.copy(alpha = 0.2f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(category.icon, null, tint = category.color, modifier = Modifier.size(28.dp))
                 }
-                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(Modifier.width(16.dp))
                 Column {
                     Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(category.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.SemiBold)
+                    Text(category.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
             }
-            Icon(Icons.Default.ArrowDropDown, contentDescription = "Change", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Default.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
+/* ============================================================
+   DETAILS SECTION
+   ============================================================ */
 @Composable
-fun DetailsSectionIncome(
-    date: String,
-    source: String,
-    note: String,
+private fun DetailsSectionIncome(
+    date: String, source: String, note: String,
     onDateClick: () -> Unit,
-    onSourceChange: (String) -> Unit,
-    onNoteChange: (String) -> Unit,
-    sourceFocusRequester: FocusRequester,
-    noteFocusRequester: FocusRequester,
-    onDone: () -> Unit
+    onSourceChange: (String) -> Unit, onNoteChange: (String) -> Unit,
+    sourceFocusRequester: FocusRequester, noteFocusRequester: FocusRequester,
+    onNextSource: () -> Unit, onDone: () -> Unit
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().padding(16.dp),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f))
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(24.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(modifier = Modifier.padding(20.dp).fillMaxWidth()) {
+
+            // Date Pill
             Surface(
-                modifier = Modifier.fillMaxWidth().clickable { onDateClick() },
-                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().clickable(onClick = onDateClick),
+                shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface
             ) {
-                Row(modifier = Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Outlined.DateRange, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(date, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                    Icon(Icons.Outlined.DateRange, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(date, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(16.dp))
 
+            // Source Input
             OutlinedTextField(
                 value = source,
                 onValueChange = onSourceChange,
-                label = { Text("Source (e.g., Client, Company)") },
-                leadingIcon = { Icon(Icons.Default.Work, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(sourceFocusRequester),
-                shape = RoundedCornerShape(12.dp),
+                placeholder = { Text("Source (e.g., Client, Company)") },
+                leadingIcon = { Icon(Icons.Outlined.Business, null, tint = MaterialTheme.colorScheme.primary) },
+                modifier = Modifier.fillMaxWidth().focusRequester(sourceFocusRequester),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                ),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                keyboardActions = KeyboardActions(onNext = { noteFocusRequester.requestFocus() })
+                keyboardActions = KeyboardActions(onNext = { onNextSource() })
             )
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
 
+            // Note Input
             OutlinedTextField(
                 value = note,
                 onValueChange = onNoteChange,
-                label = { Text("Add note (optional)") },
-                leadingIcon = { Icon(Icons.Outlined.Description, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-                supportingText = { Text("${note.length}/${IncomeValidationLimits.MAX_NOTE_LENGTH}") },
-                minLines = 2,
-                maxLines = 4,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(noteFocusRequester),
-                shape = RoundedCornerShape(12.dp),
+                placeholder = { Text("Add note (optional)") },
+                leadingIcon = { Icon(Icons.Outlined.EditNote, null, tint = MaterialTheme.colorScheme.primary) },
+                supportingText = { Text("${note.length}/${IncomeValidationLimits.MAX_NOTE_LENGTH}", textAlign = TextAlign.End, modifier = Modifier.fillMaxWidth()) },
+                minLines = 2, maxLines = 4,
+                modifier = Modifier.fillMaxWidth().focusRequester(noteFocusRequester),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedBorderColor = Color.Transparent,
+                    focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)
+                ),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onDone() })
             )
@@ -563,73 +633,81 @@ fun DetailsSectionIncome(
     }
 }
 
+/* ============================================================
+   SAVE BUTTON — Prevents Double Clicks Instantly
+   ============================================================ */
 @Composable
-fun SaveButtonIncome(onClick: () -> Unit, enabled: Boolean, walletColor: Color) {
-    var isPressed by remember { mutableStateOf(false) }
-    val scale by animateFloatAsState(targetValue = if (isPressed) 0.95f else 1f, animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy), label = "button_scale")
+private fun SaveButtonIncome(isSaving: Boolean, enabled: Boolean, walletColor: Color, onClick: () -> Unit) {
+    var localClicked by remember { mutableStateOf(false) }
+
+    LaunchedEffect(isSaving) { if (!isSaving) localClicked = false }
+
+    val actualEnabled = enabled && !localClicked && !isSaving
 
     Button(
-        onClick = { isPressed = true; onClick(); isPressed = false },
-        enabled = enabled,
-        colors = ButtonDefaults.buttonColors(containerColor = walletColor, disabledContainerColor = walletColor.copy(alpha = 0.4f)),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(20.dp)
-            .scale(scale),
-        shape = RoundedCornerShape(16.dp)
+        onClick = {
+            if (actualEnabled) {
+                localClicked = true
+                onClick()
+            }
+        },
+        enabled = actualEnabled,
+        colors = ButtonDefaults.buttonColors(containerColor = walletColor, disabledContainerColor = walletColor.copy(alpha = 0.5f)),
+        modifier = Modifier.fillMaxWidth().height(60.dp),
+        shape = RoundedCornerShape(20.dp)
     ) {
-        Text("Save Income", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, color = Color.White), modifier = Modifier.padding(vertical = 8.dp))
+        AnimatedContent(targetState = localClicked || isSaving, label = "SaveButtonState") { saving ->
+            if (saving) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(24.dp), color = Color.White, strokeWidth = 2.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Text("Saving Income...", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 16.sp)
+                }
+            } else {
+                Text("Save Income", fontWeight = FontWeight.Bold, color = Color.White, fontSize = 18.sp)
+            }
+        }
     }
 }
 
+/* ============================================================
+   MODAL BOTTOM SHEET FOR CATEGORY
+   ============================================================ */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CategoryPickerDialogIncome(selectedCategory: String, onCategorySelected: (String) -> Unit, onDismiss: () -> Unit) {
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(24.dp),
-            shape = RoundedCornerShape(28.dp)
-        ) {
-            Column(modifier = Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Choose Category", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Spacer(modifier = Modifier.height(32.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    incomeCategories.take(3).forEach { cat ->
-                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun CategoryBottomSheetIncome(selectedCategory: String, onCategorySelected: (String) -> Unit, onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+
+    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
+            Text("Choose Category", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(24.dp))
+
+            incomeCategories.chunked(4).forEach { row ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    row.forEach { category ->
+                        val isSelected = category.name == selectedCategory
+                        Column(
+                            modifier = Modifier.weight(1f).clickable { onCategorySelected(category.name) }.padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
                             Box(
                                 modifier = Modifier
-                                    .size(56.dp)
-                                    .background(cat.color.copy(alpha = 0.12f), CircleShape)
-                                    .then(if (cat.name == selectedCategory) Modifier.scale(1.1f) else Modifier)
-                                    .clickable { onCategorySelected(cat.name) },
+                                    .size(60.dp)
+                                    .background(if (isSelected) category.color else category.color.copy(alpha = 0.15f), RoundedCornerShape(18.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(cat.icon, contentDescription = null, tint = cat.color, modifier = Modifier.size(32.dp))
+                                Icon(category.icon, null, tint = if (isSelected) Color.White else category.color, modifier = Modifier.size(30.dp))
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(cat.name, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
+                            Spacer(Modifier.height(8.dp))
+                            Text(category.name, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
+                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    incomeCategories.drop(3).forEach { cat ->
-                        Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .background(cat.color.copy(alpha = 0.12f), CircleShape)
-                                    .then(if (cat.name == selectedCategory) Modifier.scale(1.1f) else Modifier)
-                                    .clickable { onCategorySelected(cat.name) },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(cat.icon, contentDescription = null, tint = cat.color, modifier = Modifier.size(32.dp))
-                            }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            Text(cat.name, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
+                Spacer(Modifier.height(16.dp))
             }
+            Spacer(Modifier.height(32.dp))
         }
     }
 }
