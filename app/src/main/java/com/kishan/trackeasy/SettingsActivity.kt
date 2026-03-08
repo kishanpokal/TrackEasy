@@ -17,7 +17,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -32,10 +31,20 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
 // Full screens that slide horizontally
-enum class SettingsDest { Main, Username, Email, Password, Country }
+enum class SettingsDest {
+    Main,
+    Email,
+    Country
+}
 
 // Quick actions that slide up as bottom sheets
-enum class SettingsSheet { None, Theme, Logout }
+enum class SettingsSheet {
+    None,
+    Theme,
+    Logout,
+    Username,
+    Password
+}
 
 class SettingsActivity : ComponentActivity() {
     private val themeViewModel: ThemeViewModel by viewModels()
@@ -44,7 +53,8 @@ class SettingsActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.systemBarsBehavior =
+                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         controller.hide(WindowInsetsCompat.Type.systemBars())
 
         setContent {
@@ -98,77 +108,90 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
     }
 
     Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Text(
-                        text = if (currentScreen == SettingsDest.Main) "Settings"
-                        else currentScreen.name,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp
-                        )
-                    )
-                },
-                navigationIcon = {
-                    IconButton(
-                        onClick = {
-                            if (currentScreen == SettingsDest.Main) {
-                                (context as? Activity)?.finish()
-                            } else {
-                                currentScreen = SettingsDest.Main
+            topBar = {
+                TopAppBar(
+                        title = {
+                            Text(
+                                    text =
+                                            if (currentScreen == SettingsDest.Main) "Settings"
+                                            else currentScreen.name,
+                                    style =
+                                            MaterialTheme.typography.titleLarge.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = (-0.5).sp
+                                            )
+                            )
+                        },
+                        navigationIcon = {
+                            IconButton(
+                                    onClick = {
+                                        if (currentScreen == SettingsDest.Main) {
+                                            (context as? Activity)?.finish()
+                                        } else {
+                                            currentScreen = SettingsDest.Main
+                                        }
+                                    }
+                            ) {
+                                Icon(
+                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                        contentDescription = "Back"
+                                )
                             }
-                        }
-                    ) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent)
-            )
-        },
-        containerColor = MaterialTheme.colorScheme.background // Solid, non-gradient background
+                        },
+                        colors =
+                                TopAppBarDefaults.topAppBarColors(
+                                        containerColor = Color.Transparent
+                                )
+                )
+            },
+            containerColor = MaterialTheme.colorScheme.background // Solid, non-gradient background
     ) { padding ->
 
         // Smooth iOS-style slide animations for forms
         AnimatedContent(
-            targetState = currentScreen,
-            transitionSpec = {
-                if (targetState != SettingsDest.Main) {
-                    slideInHorizontally(tween(300)) { it } + fadeIn() togetherWith
-                            slideOutHorizontally(tween(300)) { -it } + fadeOut()
-                } else {
-                    slideInHorizontally(tween(300)) { -it } + fadeIn() togetherWith
-                            slideOutHorizontally(tween(300)) { it } + fadeOut()
-                }
-            },
-            label = "Screen Transition"
+                targetState = currentScreen,
+                transitionSpec = {
+                    if (targetState != SettingsDest.Main) {
+                        slideInHorizontally(tween(300)) { it } + fadeIn() togetherWith
+                                slideOutHorizontally(tween(300)) { -it } + fadeOut()
+                    } else {
+                        slideInHorizontally(tween(300)) { -it } + fadeIn() togetherWith
+                                slideOutHorizontally(tween(300)) { it } + fadeOut()
+                    }
+                },
+                label = "Screen Transition"
         ) { targetScreen ->
             Box(modifier = Modifier.padding(padding)) {
                 when (targetScreen) {
-                    SettingsDest.Main -> MainSettingsScreen(
-                        username = username, email = email, country = country, currency = currency,
-                        themeViewModel = themeViewModel,
-                        onNavigateScreen = { currentScreen = it },
-                        onNavigateSheet = { activeSheet = it },
-                        uid = uid, context = context, coroutineScope = coroutineScope, db = db
-                    )
-                    SettingsDest.Username -> UsernameScreen(
-                        currentUsername = username,
-                        onBack = { currentScreen = SettingsDest.Main },
-                        onUsernameUpdated = { username = it }
-                    )
-                    SettingsDest.Email -> EmailScreen(
-                        currentEmail = email,
-                        onBack = { currentScreen = SettingsDest.Main }
-                    )
-                    SettingsDest.Password -> PasswordScreen(
-                        onBack = { currentScreen = SettingsDest.Main }
-                    )
-                    SettingsDest.Country -> CountryScreen(
-                        currentCountry = country, countries = countries,
-                        onBack = { currentScreen = SettingsDest.Main },
-                        onCountrySelected = { country = it.name; currency = it.currency }
-                    )
+                    SettingsDest.Main ->
+                            MainSettingsScreen(
+                                    username = username,
+                                    email = email,
+                                    country = country,
+                                    currency = currency,
+                                    themeViewModel = themeViewModel,
+                                    onNavigateScreen = { currentScreen = it },
+                                    onNavigateSheet = { activeSheet = it },
+                                    uid = uid,
+                                    context = context,
+                                    coroutineScope = coroutineScope,
+                                    db = db
+                            )
+                    SettingsDest.Email ->
+                            EmailScreen(
+                                    currentEmail = email,
+                                    onBack = { currentScreen = SettingsDest.Main }
+                            )
+                    SettingsDest.Country ->
+                            CountryScreen(
+                                    currentCountry = country,
+                                    countries = countries,
+                                    onBack = { currentScreen = SettingsDest.Main },
+                                    onCountrySelected = {
+                                        country = it.name
+                                        currency = it.currency
+                                    }
+                            )
                 }
             }
         }
@@ -176,29 +199,38 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
         // Bottom Sheets for quick actions
         if (activeSheet != SettingsSheet.None) {
             ModalBottomSheet(
-                onDismissRequest = { activeSheet = SettingsSheet.None },
-                sheetState = sheetState,
-                containerColor = MaterialTheme.colorScheme.surface,
+                    onDismissRequest = { activeSheet = SettingsSheet.None },
+                    sheetState = sheetState,
+                    containerColor = MaterialTheme.colorScheme.surface,
             ) {
+                val dismissSheet: () -> Unit = {
+                    coroutineScope.launch { sheetState.hide() }.invokeOnCompletion {
+                        activeSheet = SettingsSheet.None
+                    }
+                }
                 when (activeSheet) {
                     SettingsSheet.Theme -> {
                         BottomSheetHeader("Choose Appearance")
-                        ThemeScreen(
-                            themeViewModel = themeViewModel,
-                            onBack = {
-                                coroutineScope.launch { sheetState.hide() }
-                                    .invokeOnCompletion { activeSheet = SettingsSheet.None }
-                            }
-                        )
+                        ThemeScreen(themeViewModel = themeViewModel, onBack = dismissSheet)
                     }
                     SettingsSheet.Logout -> {
                         BottomSheetHeader("Confirm Sign Out")
-                        LogoutScreen(
-                            onBack = {
-                                coroutineScope.launch { sheetState.hide() }
-                                    .invokeOnCompletion { activeSheet = SettingsSheet.None }
-                            }
+                        LogoutScreen(onBack = dismissSheet)
+                    }
+                    SettingsSheet.Username -> {
+                        BottomSheetHeader("Update Username")
+                        UsernameSheetContent(
+                                currentUsername = username,
+                                onDismiss = dismissSheet,
+                                onUsernameUpdated = { newName ->
+                                    username = newName
+                                    dismissSheet()
+                                }
                         )
+                    }
+                    SettingsSheet.Password -> {
+                        BottomSheetHeader("Change Password")
+                        PasswordSheetContent(onDismiss = dismissSheet)
                     }
                     else -> {}
                 }

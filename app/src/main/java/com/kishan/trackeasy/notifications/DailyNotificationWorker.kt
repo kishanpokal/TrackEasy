@@ -17,56 +17,79 @@ import java.util.concurrent.TimeUnit
 class DailyNotificationWorker(context: Context, params: WorkerParameters) :
         CoroutineWorker(context, params) {
 
-    override suspend fun doWork(): Result {
-        return try {
-            val workManager = WorkManager.getInstance(applicationContext)
+        override suspend fun doWork(): Result {
+                return try {
+                        val workManager = WorkManager.getInstance(applicationContext)
 
-            // 🔔 Goal notifications (deadline, progress, inactivity, completion)
-            workManager.enqueue(
-                    OneTimeWorkRequestBuilder<GoalNotificationChecker>()
-                            .addTag("goal_checker")
-                            .build()
-            )
+                        // 🔔 Goal notifications (deadline, progress, inactivity, completion)
+                        workManager.enqueue(
+                                OneTimeWorkRequestBuilder<GoalNotificationChecker>()
+                                        .addTag("goal_checker")
+                                        .build()
+                        )
 
-            // 🔔 Budget notifications (near limit, exceeded)
-            workManager.enqueue(
-                    OneTimeWorkRequestBuilder<BudgetNotificationChecker>()
-                            .addTag("budget_checker")
-                            .build()
-            )
+                        // 🔔 Budget notifications (near limit, exceeded)
+                        workManager.enqueue(
+                                OneTimeWorkRequestBuilder<BudgetNotificationChecker>()
+                                        .addTag("budget_checker")
+                                        .build()
+                        )
 
-            Result.success()
-        } catch (e: Exception) {
-            Result.retry()
+                        Result.success()
+                } catch (e: Exception) {
+                        Result.retry()
+                }
         }
-    }
 
-    companion object {
+        companion object {
 
-        private const val UNIQUE_WORK_NAME = "daily_notification_worker"
+                private const val UNIQUE_WORK_NAME = "daily_notification_worker"
 
-        /**
-         * Call once (app start / boot). Safe to call multiple times — uses KEEP policy.
-         *
-         * NO battery constraint — notifications must always fire. Network constraint because
-         * checkers need Firestore.
-         */
-        fun schedule(context: Context) {
-            val constraints =
-                    Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
+                /**
+                 * Call once (app start / boot). Safe to call multiple times — uses KEEP policy.
+                 *
+                 * NO battery constraint — notifications must always fire. Network constraint
+                 * because checkers need Firestore.
+                 */
+                fun schedule(context: Context) {
+                        val constraints =
+                                Constraints.Builder()
+                                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                                        .build()
 
-            val request =
-                    PeriodicWorkRequestBuilder<DailyNotificationWorker>(24, TimeUnit.HOURS)
-                            .setConstraints(constraints)
-                            .addTag("daily_notification_checker")
-                            .build()
+                        val request =
+                                PeriodicWorkRequestBuilder<DailyNotificationWorker>(
+                                                24,
+                                                TimeUnit.HOURS
+                                        )
+                                        .setConstraints(constraints)
+                                        .addTag("daily_notification_checker")
+                                        .build()
 
-            WorkManager.getInstance(context)
-                    .enqueueUniquePeriodicWork(
-                            UNIQUE_WORK_NAME,
-                            ExistingPeriodicWorkPolicy.KEEP,
-                            request
-                    )
+                        WorkManager.getInstance(context)
+                                .enqueueUniquePeriodicWork(
+                                        UNIQUE_WORK_NAME,
+                                        ExistingPeriodicWorkPolicy.KEEP,
+                                        request
+                                )
+                }
+
+                /**
+                 * Call immediately after an expense or contribution is saved to guarantee instant
+                 * notification Delivery without waiting for the 24h periodic worker.
+                 */
+                fun triggerImmediateChecks(context: Context) {
+                        val workManager = WorkManager.getInstance(context)
+                        workManager.enqueue(
+                                OneTimeWorkRequestBuilder<GoalNotificationChecker>()
+                                        .addTag("immediate_goal_checker")
+                                        .build()
+                        )
+                        workManager.enqueue(
+                                OneTimeWorkRequestBuilder<BudgetNotificationChecker>()
+                                        .addTag("immediate_budget_checker")
+                                        .build()
+                        )
+                }
         }
-    }
 }

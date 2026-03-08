@@ -13,27 +13,34 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.TrendingUp
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -49,6 +56,7 @@ import androidx.work.*
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.kishan.trackeasy.notifications.AppNotification
+import com.kishan.trackeasy.notifications.DailyNotificationWorker
 import com.kishan.trackeasy.notifications.NotificationDispatcher
 import com.kishan.trackeasy.ui.components.AppNavigationBar
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
@@ -72,7 +80,7 @@ val goalCategories =
                 GoalCategory("Vehicle", Icons.Filled.DirectionsCar, Color(0xFF29B6F6)),
                 GoalCategory("Home", Icons.Filled.Home, Color(0xFFAB47BC)),
                 GoalCategory("Debt", Icons.Filled.MoneyOff, Color(0xFFFFEB3B)),
-                GoalCategory("Investment", Icons.Filled.TrendingUp, Color(0xFF4CAF50)),
+                GoalCategory("Investment", Icons.AutoMirrored.Filled.TrendingUp, Color(0xFF4CAF50)),
                 GoalCategory("Custom", Icons.Filled.Category, Color(0xFF9E9E9E))
         )
 
@@ -256,9 +264,8 @@ class GoalReminderWorker(appContext: Context, params: WorkerParameters) :
                                 context = applicationContext,
                                 notification =
                                         AppNotification.GoalAlert(
-                                                title = "Goal Reached!",
-                                                message =
-                                                        "Congratulations! You've reached your goal: $goalName",
+                                                title = title,
+                                                message = message,
                                                 goalId = goalId
                                         )
                         )
@@ -392,7 +399,9 @@ fun GoalScreen(
                         }
 
                         goals = goals.map { it.copy(currentAmount = sumMap[it.id] ?: 0.0) }
-                        totalSaved = goals.sumOf { it.currentAmount }
+                        // Cap each goal's contribution at its target so over-saved amounts don't
+                        // inflate overall progress
+                        totalSaved = goals.sumOf { minOf(it.currentAmount, it.targetAmount) }
                 }
         }
 
@@ -627,14 +636,17 @@ fun GoalScreen(
                                                                         title = "Active Goals",
                                                                         count = activeGoals.size,
                                                                         icon =
-                                                                                Icons.Filled
+                                                                                Icons.AutoMirrored
+                                                                                        .Filled
                                                                                         .TrendingUp,
-                                                                        color = Color(0xFF4CAF50)
+                                                                        color = walletColor
                                                                 )
                                                         }
 
-                                                        items(activeGoals, key = { it.id }) { goal
-                                                                ->
+                                                        itemsIndexed(
+                                                                activeGoals,
+                                                                key = { _, it -> it.id }
+                                                        ) { index, goal ->
                                                                 val progress =
                                                                         if (goal.targetAmount > 0) {
                                                                                 (goal.currentAmount /
@@ -644,27 +656,60 @@ fun GoalScreen(
                                                                                         )
                                                                         } else 0.0
 
-                                                                EnhancedGoalCard(
-                                                                        goal = goal,
-                                                                        progress = progress,
-                                                                        currency = currency,
-                                                                        walletColor = walletColor,
-                                                                        status = GoalStatus.ACTIVE,
-                                                                        modifier =
-                                                                                Modifier.animateItemPlacement(),
-                                                                        onClick = {
-                                                                                editGoal = goal
-                                                                        },
-                                                                        onDelete = {
-                                                                                goalToDelete = goal
-                                                                        },
-                                                                        onAddContribution = {
-                                                                                selectedGoalForContribution =
-                                                                                        goal
-                                                                                showAddContribution =
-                                                                                        true
-                                                                        }
-                                                                )
+                                                                // Staggered entry animation
+                                                                val animVisible = remember {
+                                                                        mutableStateOf(false)
+                                                                }
+                                                                LaunchedEffect(goal.id) {
+                                                                        kotlinx.coroutines.delay(
+                                                                                index * 80L
+                                                                        )
+                                                                        animVisible.value = true
+                                                                }
+                                                                AnimatedVisibility(
+                                                                        visible = animVisible.value,
+                                                                        enter =
+                                                                                fadeIn(tween(400)) +
+                                                                                        slideInVertically(
+                                                                                                initialOffsetY = {
+                                                                                                        it /
+                                                                                                                3
+                                                                                                },
+                                                                                                animationSpec =
+                                                                                                        tween(
+                                                                                                                400,
+                                                                                                                easing =
+                                                                                                                        FastOutSlowInEasing
+                                                                                                        )
+                                                                                        )
+                                                                ) {
+                                                                        EnhancedGoalCard(
+                                                                                goal = goal,
+                                                                                progress = progress,
+                                                                                currency = currency,
+                                                                                walletColor =
+                                                                                        walletColor,
+                                                                                status =
+                                                                                        GoalStatus
+                                                                                                .ACTIVE,
+                                                                                modifier =
+                                                                                        Modifier.animateItemPlacement(),
+                                                                                onClick = {
+                                                                                        editGoal =
+                                                                                                goal
+                                                                                },
+                                                                                onDelete = {
+                                                                                        goalToDelete =
+                                                                                                goal
+                                                                                },
+                                                                                onAddContribution = {
+                                                                                        selectedGoalForContribution =
+                                                                                                goal
+                                                                                        showAddContribution =
+                                                                                                true
+                                                                                }
+                                                                        )
+                                                                }
                                                         }
                                                 }
 
@@ -685,8 +730,10 @@ fun GoalScreen(
                                                                 )
                                                         }
 
-                                                        items(overdueGoals, key = { it.id }) { goal
-                                                                ->
+                                                        itemsIndexed(
+                                                                overdueGoals,
+                                                                key = { _, it -> it.id }
+                                                        ) { index, goal ->
                                                                 val progress =
                                                                         if (goal.targetAmount > 0) {
                                                                                 (goal.currentAmount /
@@ -696,27 +743,59 @@ fun GoalScreen(
                                                                                         )
                                                                         } else 0.0
 
-                                                                EnhancedGoalCard(
-                                                                        goal = goal,
-                                                                        progress = progress,
-                                                                        currency = currency,
-                                                                        walletColor = walletColor,
-                                                                        status = GoalStatus.OVERDUE,
-                                                                        modifier =
-                                                                                Modifier.animateItemPlacement(),
-                                                                        onClick = {
-                                                                                editGoal = goal
-                                                                        },
-                                                                        onDelete = {
-                                                                                goalToDelete = goal
-                                                                        },
-                                                                        onAddContribution = {
-                                                                                selectedGoalForContribution =
-                                                                                        goal
-                                                                                showAddContribution =
-                                                                                        true
-                                                                        }
-                                                                )
+                                                                val animVisible = remember {
+                                                                        mutableStateOf(false)
+                                                                }
+                                                                LaunchedEffect(goal.id) {
+                                                                        kotlinx.coroutines.delay(
+                                                                                index * 80L
+                                                                        )
+                                                                        animVisible.value = true
+                                                                }
+                                                                AnimatedVisibility(
+                                                                        visible = animVisible.value,
+                                                                        enter =
+                                                                                fadeIn(tween(400)) +
+                                                                                        slideInVertically(
+                                                                                                initialOffsetY = {
+                                                                                                        it /
+                                                                                                                3
+                                                                                                },
+                                                                                                animationSpec =
+                                                                                                        tween(
+                                                                                                                400,
+                                                                                                                easing =
+                                                                                                                        FastOutSlowInEasing
+                                                                                                        )
+                                                                                        )
+                                                                ) {
+                                                                        EnhancedGoalCard(
+                                                                                goal = goal,
+                                                                                progress = progress,
+                                                                                currency = currency,
+                                                                                walletColor =
+                                                                                        walletColor,
+                                                                                status =
+                                                                                        GoalStatus
+                                                                                                .OVERDUE,
+                                                                                modifier =
+                                                                                        Modifier.animateItemPlacement(),
+                                                                                onClick = {
+                                                                                        editGoal =
+                                                                                                goal
+                                                                                },
+                                                                                onDelete = {
+                                                                                        goalToDelete =
+                                                                                                goal
+                                                                                },
+                                                                                onAddContribution = {
+                                                                                        selectedGoalForContribution =
+                                                                                                goal
+                                                                                        showAddContribution =
+                                                                                                true
+                                                                                }
+                                                                        )
+                                                                }
                                                         }
                                                 }
 
@@ -739,8 +818,10 @@ fun GoalScreen(
                                                                 )
                                                         }
 
-                                                        items(completedGoals, key = { it.id }) {
-                                                                goal ->
+                                                        itemsIndexed(
+                                                                completedGoals,
+                                                                key = { _, it -> it.id }
+                                                        ) { index, goal ->
                                                                 val progress =
                                                                         if (goal.targetAmount > 0) {
                                                                                 (goal.currentAmount /
@@ -750,28 +831,59 @@ fun GoalScreen(
                                                                                         )
                                                                         } else 0.0
 
-                                                                EnhancedGoalCard(
-                                                                        goal = goal,
-                                                                        progress = progress,
-                                                                        currency = currency,
-                                                                        walletColor = walletColor,
-                                                                        status =
-                                                                                GoalStatus.COMPLETE,
-                                                                        modifier =
-                                                                                Modifier.animateItemPlacement(),
-                                                                        onClick = {
-                                                                                editGoal = goal
-                                                                        },
-                                                                        onDelete = {
-                                                                                goalToDelete = goal
-                                                                        },
-                                                                        onAddContribution = {
-                                                                                selectedGoalForContribution =
-                                                                                        goal
-                                                                                showAddContribution =
-                                                                                        true
-                                                                        }
-                                                                )
+                                                                val animVisible = remember {
+                                                                        mutableStateOf(false)
+                                                                }
+                                                                LaunchedEffect(goal.id) {
+                                                                        kotlinx.coroutines.delay(
+                                                                                index * 80L
+                                                                        )
+                                                                        animVisible.value = true
+                                                                }
+                                                                AnimatedVisibility(
+                                                                        visible = animVisible.value,
+                                                                        enter =
+                                                                                fadeIn(tween(400)) +
+                                                                                        slideInVertically(
+                                                                                                initialOffsetY = {
+                                                                                                        it /
+                                                                                                                3
+                                                                                                },
+                                                                                                animationSpec =
+                                                                                                        tween(
+                                                                                                                400,
+                                                                                                                easing =
+                                                                                                                        FastOutSlowInEasing
+                                                                                                        )
+                                                                                        )
+                                                                ) {
+                                                                        EnhancedGoalCard(
+                                                                                goal = goal,
+                                                                                progress = progress,
+                                                                                currency = currency,
+                                                                                walletColor =
+                                                                                        walletColor,
+                                                                                status =
+                                                                                        GoalStatus
+                                                                                                .COMPLETE,
+                                                                                modifier =
+                                                                                        Modifier.animateItemPlacement(),
+                                                                                onClick = {
+                                                                                        editGoal =
+                                                                                                goal
+                                                                                },
+                                                                                onDelete = {
+                                                                                        goalToDelete =
+                                                                                                goal
+                                                                                },
+                                                                                onAddContribution = {
+                                                                                        selectedGoalForContribution =
+                                                                                                goal
+                                                                                        showAddContribution =
+                                                                                                true
+                                                                                }
+                                                                        )
+                                                                }
                                                         }
                                                 }
                                         }
@@ -866,6 +978,7 @@ fun GoalScreen(
                                                 updated.name,
                                                 updated.targetDate
                                         )
+                                        DailyNotificationWorker.triggerImmediateChecks(context)
                                         Toast.makeText(context, "Goal saved!", Toast.LENGTH_SHORT)
                                                 .show()
                                 } catch (e: Exception) {
@@ -961,6 +1074,7 @@ fun GoalScreen(
                                                         "ownerId" to currentUid
                                                 )
                                         contributionsRef.add(contributionData).await()
+                                        DailyNotificationWorker.triggerImmediateChecks(context)
                                         Toast.makeText(
                                                         context,
                                                         "$currency${String.format("%.2f", amount)} added!",
@@ -994,14 +1108,48 @@ fun OverallProgressCard(
         onViewDetails: () -> Unit
 ) {
         val progress = if (totalTarget > 0) (totalSaved / totalTarget).coerceAtMost(1.0) else 0.0
+        val isDark = isSystemInDarkTheme()
+
+        // Animated progress for the circular ring
+        val animatedProgress by
+                animateFloatAsState(
+                        targetValue = progress.toFloat(),
+                        animationSpec =
+                                spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessLow
+                                ),
+                        label = "progressAnim"
+                )
+
+        // Glow pulse animation
+        val infiniteTransition = rememberInfiniteTransition(label = "glowPulse")
+        val glowAlpha by
+                infiniteTransition.animateFloat(
+                        initialValue = 0.15f,
+                        targetValue = 0.35f,
+                        animationSpec =
+                                infiniteRepeatable(
+                                        animation = tween(2000, easing = FastOutSlowInEasing),
+                                        repeatMode = RepeatMode.Reverse
+                                ),
+                        label = "glowAlpha"
+                )
+
+        val progressColor =
+                when {
+                        progress >= 1.0 -> Color(0xFF4CAF50)
+                        progress >= 0.7 -> Color(0xFFFFA726)
+                        else -> walletColor
+                }
 
         Card(
                 modifier =
                         Modifier.fillMaxWidth()
                                 .shadow(
-                                        elevation = 8.dp,
+                                        elevation = 12.dp,
                                         shape = RoundedCornerShape(24.dp),
-                                        spotColor = walletColor.copy(alpha = 0.3f)
+                                        spotColor = walletColor.copy(alpha = 0.4f)
                                 ),
                 shape = RoundedCornerShape(24.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -1016,38 +1164,52 @@ fun OverallProgressCard(
                                                                         listOf(
                                                                                 walletColor.copy(
                                                                                         alpha =
-                                                                                                0.12f
+                                                                                                if (isDark
+                                                                                                )
+                                                                                                        0.15f
+                                                                                                else
+                                                                                                        0.10f
                                                                                 ),
                                                                                 walletColor.copy(
                                                                                         alpha =
-                                                                                                0.06f
+                                                                                                if (isDark
+                                                                                                )
+                                                                                                        0.08f
+                                                                                                else
+                                                                                                        0.05f
                                                                                 ),
                                                                                 walletColor.copy(
                                                                                         alpha =
-                                                                                                0.02f
+                                                                                                if (isDark
+                                                                                                )
+                                                                                                        0.03f
+                                                                                                else
+                                                                                                        0.02f
                                                                                 )
                                                                         )
                                                         )
                                         )
                 ) {
+                        // Decorative background circles
                         Canvas(modifier = Modifier.matchParentSize()) {
                                 drawCircle(
                                         color = walletColor.copy(alpha = 0.06f),
-                                        radius = size.width * 0.3f,
-                                        center = Offset(size.width * 1.1f, -size.height * 0.15f)
+                                        radius = size.width * 0.35f,
+                                        center = Offset(size.width * 1.1f, -size.height * 0.1f)
                                 )
                                 drawCircle(
                                         color = walletColor.copy(alpha = 0.04f),
-                                        radius = size.width * 0.2f,
-                                        center = Offset(-size.width * 0.05f, size.height * 0.85f)
+                                        radius = size.width * 0.25f,
+                                        center = Offset(-size.width * 0.05f, size.height * 0.9f)
                                 )
                         }
 
                         Column(modifier = Modifier.padding(20.dp)) {
+                                // Header
                                 Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Top
+                                        verticalAlignment = Alignment.CenterVertically
                                 ) {
                                         Row(
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1066,13 +1228,13 @@ fun OverallProgressCard(
                                                         contentAlignment = Alignment.Center
                                                 ) {
                                                         Icon(
-                                                                Icons.Filled.TrendingUp,
+                                                                Icons.AutoMirrored.Filled
+                                                                        .TrendingUp,
                                                                 contentDescription = null,
                                                                 tint = walletColor,
                                                                 modifier = Modifier.size(24.dp)
                                                         )
                                                 }
-
                                                 Column {
                                                         Text(
                                                                 "Overall Progress",
@@ -1091,7 +1253,6 @@ fun OverallProgressCard(
                                                         )
                                                 }
                                         }
-
                                         IconButton(
                                                 onClick = onViewDetails,
                                                 modifier =
@@ -1112,14 +1273,146 @@ fun OverallProgressCard(
                                         }
                                 }
 
-                                Spacer(modifier = Modifier.height(20.dp))
+                                Spacer(modifier = Modifier.height(16.dp))
 
+                                // Circular progress ring + amounts
                                 Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.Bottom
+                                        verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                        Column(modifier = Modifier.weight(1f, fill = false)) {
+                                        // Circular Progress Ring
+                                        Box(
+                                                modifier = Modifier.size(130.dp),
+                                                contentAlignment = Alignment.Center
+                                        ) {
+                                                Canvas(modifier = Modifier.size(120.dp)) {
+                                                        val strokeWidth = 12.dp.toPx()
+                                                        val ringSize =
+                                                                Size(
+                                                                        size.width - strokeWidth,
+                                                                        size.height - strokeWidth
+                                                                )
+                                                        val topLeft =
+                                                                Offset(
+                                                                        strokeWidth / 2,
+                                                                        strokeWidth / 2
+                                                                )
+
+                                                        // Track
+                                                        drawArc(
+                                                                color =
+                                                                        if (isDark)
+                                                                                Color.White.copy(
+                                                                                        alpha =
+                                                                                                0.08f
+                                                                                )
+                                                                        else
+                                                                                Color.Black.copy(
+                                                                                        alpha =
+                                                                                                0.06f
+                                                                                ),
+                                                                startAngle = -90f,
+                                                                sweepAngle = 360f,
+                                                                useCenter = false,
+                                                                topLeft = topLeft,
+                                                                size = ringSize,
+                                                                style =
+                                                                        Stroke(
+                                                                                width = strokeWidth,
+                                                                                cap =
+                                                                                        StrokeCap
+                                                                                                .Round
+                                                                        )
+                                                        )
+
+                                                        // Progress arc with glow
+                                                        if (animatedProgress > 0f) {
+                                                                // Glow effect
+                                                                drawArc(
+                                                                        color =
+                                                                                progressColor.copy(
+                                                                                        alpha =
+                                                                                                glowAlpha *
+                                                                                                        0.5f
+                                                                                ),
+                                                                        startAngle = -90f,
+                                                                        sweepAngle =
+                                                                                360f *
+                                                                                        animatedProgress,
+                                                                        useCenter = false,
+                                                                        topLeft = topLeft,
+                                                                        size = ringSize,
+                                                                        style =
+                                                                                Stroke(
+                                                                                        width =
+                                                                                                strokeWidth +
+                                                                                                        6.dp.toPx(),
+                                                                                        cap =
+                                                                                                StrokeCap
+                                                                                                        .Round
+                                                                                )
+                                                                )
+                                                                // Main arc
+                                                                drawArc(
+                                                                        brush =
+                                                                                Brush.sweepGradient(
+                                                                                        listOf(
+                                                                                                progressColor,
+                                                                                                progressColor
+                                                                                                        .copy(
+                                                                                                                alpha =
+                                                                                                                        0.7f
+                                                                                                        ),
+                                                                                                progressColor
+                                                                                        )
+                                                                                ),
+                                                                        startAngle = -90f,
+                                                                        sweepAngle =
+                                                                                360f *
+                                                                                        animatedProgress,
+                                                                        useCenter = false,
+                                                                        topLeft = topLeft,
+                                                                        size = ringSize,
+                                                                        style =
+                                                                                Stroke(
+                                                                                        width =
+                                                                                                strokeWidth,
+                                                                                        cap =
+                                                                                                StrokeCap
+                                                                                                        .Round
+                                                                                )
+                                                                )
+                                                        }
+                                                }
+                                                // Center percentage
+                                                Column(
+                                                        horizontalAlignment =
+                                                                Alignment.CenterHorizontally
+                                                ) {
+                                                        Text(
+                                                                "${(animatedProgress * 100).toInt()}%",
+                                                                fontSize = 28.sp,
+                                                                fontWeight = FontWeight.ExtraBold,
+                                                                color = progressColor,
+                                                                letterSpacing = (-1).sp
+                                                        )
+                                                        Text(
+                                                                if (progress >= 1.0) "Done!"
+                                                                else "saved",
+                                                                fontSize = 11.sp,
+                                                                color =
+                                                                        MaterialTheme.colorScheme
+                                                                                .onSurfaceVariant,
+                                                                fontWeight = FontWeight.Medium
+                                                        )
+                                                }
+                                        }
+
+                                        Spacer(modifier = Modifier.width(16.dp))
+
+                                        // Amount details
+                                        Column(modifier = Modifier.weight(1f)) {
+                                                // Total Saved
                                                 Text(
                                                         "Total Saved",
                                                         fontSize = 12.sp,
@@ -1128,21 +1421,20 @@ fun OverallProgressCard(
                                                                         .onSurfaceVariant,
                                                         fontWeight = FontWeight.Medium
                                                 )
-                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
                                                         formatCurrency2(totalSaved, currency),
-                                                        fontSize = 26.sp,
+                                                        fontSize = 22.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         color = walletColor,
                                                         letterSpacing = (-0.5).sp,
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                 )
-                                        }
 
-                                        Spacer(modifier = Modifier.width(12.dp))
+                                                Spacer(modifier = Modifier.height(12.dp))
 
-                                        Column(horizontalAlignment = Alignment.End) {
+                                                // Target
                                                 Text(
                                                         "Target",
                                                         fontSize = 12.sp,
@@ -1151,7 +1443,7 @@ fun OverallProgressCard(
                                                                         .onSurfaceVariant,
                                                         fontWeight = FontWeight.Medium
                                                 )
-                                                Spacer(modifier = Modifier.height(4.dp))
+                                                Spacer(modifier = Modifier.height(2.dp))
                                                 Text(
                                                         formatCurrency2(totalTarget, currency),
                                                         fontSize = 15.sp,
@@ -1160,145 +1452,43 @@ fun OverallProgressCard(
                                                         maxLines = 1,
                                                         overflow = TextOverflow.Ellipsis
                                                 )
-                                        }
-                                }
 
-                                Spacer(modifier = Modifier.height(18.dp))
+                                                Spacer(modifier = Modifier.height(12.dp))
 
-                                Column(
-                                        modifier =
-                                                Modifier.fillMaxWidth()
-                                                        .clip(RoundedCornerShape(14.dp))
-                                                        .background(
-                                                                MaterialTheme.colorScheme.surface
-                                                                        .copy(alpha = 0.7f)
+                                                // Remaining
+                                                val remaining =
+                                                        (totalTarget - totalSaved).coerceAtLeast(
+                                                                0.0
                                                         )
-                                                        .padding(14.dp)
-                                ) {
-                                        Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                                Text(
-                                                        "Progress",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        fontWeight = FontWeight.SemiBold
-                                                )
-                                                Text(
-                                                        "${(progress * 100).toInt()}%",
-                                                        style =
-                                                                MaterialTheme.typography
-                                                                        .titleMedium,
-                                                        fontWeight = FontWeight.Bold,
-                                                        color =
-                                                                when {
-                                                                        progress >= 1.0 ->
-                                                                                Color(0xFF4CAF50)
-                                                                        progress >= 0.7 ->
-                                                                                Color(0xFFFFA726)
-                                                                        else -> walletColor
-                                                                }
-                                                )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(10.dp))
-
-                                        Box(
-                                                modifier =
-                                                        Modifier.fillMaxWidth()
-                                                                .height(10.dp)
-                                                                .clip(RoundedCornerShape(50))
-                                                                .background(
-                                                                        MaterialTheme.colorScheme
-                                                                                .surfaceVariant
-                                                                )
-                                        ) {
-                                                Box(
-                                                        modifier =
-                                                                Modifier.fillMaxWidth(
-                                                                                progress.toFloat()
-                                                                                        .coerceIn(
-                                                                                                0f,
-                                                                                                1f
+                                                Row(
+                                                        verticalAlignment =
+                                                                Alignment.CenterVertically,
+                                                        horizontalArrangement =
+                                                                Arrangement.spacedBy(6.dp)
+                                                ) {
+                                                        Box(
+                                                                modifier =
+                                                                        Modifier.size(8.dp)
+                                                                                .background(
+                                                                                        if (remaining >
+                                                                                                        0
                                                                                         )
-                                                                        )
-                                                                        .fillMaxHeight()
-                                                                        .clip(
-                                                                                RoundedCornerShape(
-                                                                                        50
+                                                                                                MaterialTheme
+                                                                                                        .colorScheme
+                                                                                                        .error
+                                                                                        else
+                                                                                                Color(
+                                                                                                        0xFF4CAF50
+                                                                                                ),
+                                                                                        CircleShape
                                                                                 )
-                                                                        )
-                                                                        .background(
-                                                                                brush =
-                                                                                        Brush.horizontalGradient(
-                                                                                                colors =
-                                                                                                        when {
-                                                                                                                progress >=
-                                                                                                                        1.0 ->
-                                                                                                                        listOf(
-                                                                                                                                Color(
-                                                                                                                                        0xFF4CAF50
-                                                                                                                                ),
-                                                                                                                                Color(
-                                                                                                                                        0xFF66BB6A
-                                                                                                                                )
-                                                                                                                        )
-                                                                                                                progress >=
-                                                                                                                        0.7 ->
-                                                                                                                        listOf(
-                                                                                                                                Color(
-                                                                                                                                        0xFFFFA726
-                                                                                                                                ),
-                                                                                                                                Color(
-                                                                                                                                        0xFFFFB74D
-                                                                                                                                )
-                                                                                                                        )
-                                                                                                                else ->
-                                                                                                                        listOf(
-                                                                                                                                walletColor,
-                                                                                                                                walletColor
-                                                                                                                                        .copy(
-                                                                                                                                                alpha =
-                                                                                                                                                        0.8f
-                                                                                                                                        )
-                                                                                                                        )
-                                                                                                        }
-                                                                                        )
-                                                                        )
-                                                )
-                                        }
-
-                                        Spacer(modifier = Modifier.height(10.dp))
-
-                                        Row(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                horizontalArrangement = Arrangement.SpaceBetween
-                                        ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                        Text(
-                                                                "Remaining",
-                                                                style =
-                                                                        MaterialTheme.typography
-                                                                                .bodySmall,
-                                                                color =
-                                                                        MaterialTheme.colorScheme
-                                                                                .onSurfaceVariant
                                                         )
                                                         Text(
-                                                                formatCurrency2(
-                                                                        (totalTarget - totalSaved)
-                                                                                .coerceAtLeast(0.0),
-                                                                        currency
-                                                                ),
-                                                                style =
-                                                                        MaterialTheme.typography
-                                                                                .bodyLarge,
-                                                                fontWeight = FontWeight.Bold,
+                                                                "${formatCurrency2(remaining, currency)} left",
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.SemiBold,
                                                                 color =
-                                                                        if (totalTarget -
-                                                                                        totalSaved >
-                                                                                        0
-                                                                        )
+                                                                        if (remaining > 0)
                                                                                 MaterialTheme
                                                                                         .colorScheme
                                                                                         .error
@@ -1306,58 +1496,6 @@ fun OverallProgressCard(
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
                                                         )
-                                                }
-
-                                                Column(horizontalAlignment = Alignment.End) {
-                                                        Text(
-                                                                "Status",
-                                                                style =
-                                                                        MaterialTheme.typography
-                                                                                .bodySmall,
-                                                                color =
-                                                                        MaterialTheme.colorScheme
-                                                                                .onSurfaceVariant
-                                                        )
-                                                        Row(
-                                                                verticalAlignment =
-                                                                        Alignment.CenterVertically,
-                                                                horizontalArrangement =
-                                                                        Arrangement.spacedBy(4.dp)
-                                                        ) {
-                                                                if (progress >= 1.0) {
-                                                                        Icon(
-                                                                                Icons.Filled
-                                                                                        .CheckCircle,
-                                                                                contentDescription =
-                                                                                        null,
-                                                                                tint =
-                                                                                        Color(
-                                                                                                0xFF4CAF50
-                                                                                        ),
-                                                                                modifier =
-                                                                                        Modifier.size(
-                                                                                                14.dp
-                                                                                        )
-                                                                        )
-                                                                }
-                                                                Text(
-                                                                        if (progress >= 1.0)
-                                                                                "Complete"
-                                                                        else "In Progress",
-                                                                        style =
-                                                                                MaterialTheme
-                                                                                        .typography
-                                                                                        .bodyLarge,
-                                                                        fontWeight =
-                                                                                FontWeight.Bold,
-                                                                        color =
-                                                                                if (progress >= 1.0)
-                                                                                        Color(
-                                                                                                0xFF4CAF50
-                                                                                        )
-                                                                                else walletColor
-                                                                )
-                                                        }
                                                 }
                                         }
                                 }
@@ -1645,7 +1783,7 @@ fun EnhancedGoalCard(
                         ((cal.timeInMillis - today.timeInMillis) / (24 * 60 * 60 * 1000)).toInt()
                 } else Int.MAX_VALUE
 
-        // Status badge color and text - FIXED BUG
+        // Status badge color and text
         val (statusColor, statusText, statusIcon) =
                 when (status) {
                         GoalStatus.COMPLETE ->
@@ -1653,15 +1791,53 @@ fun EnhancedGoalCard(
                         GoalStatus.OVERDUE ->
                                 Triple(Color(0xFFFF5252), "Overdue", Icons.Filled.Warning)
                         GoalStatus.ACTIVE ->
-                                Triple(category.color, "On Track", Icons.Filled.TrendingUp)
+                                Triple(
+                                        category.color,
+                                        "On Track",
+                                        Icons.AutoMirrored.Filled.TrendingUp
+                                )
                 }
+
+        // Animated progress bar fill
+        val animatedProgressFill by
+                animateFloatAsState(
+                        targetValue = progress.toFloat().coerceIn(0f, 1f),
+                        animationSpec =
+                                spring(
+                                        dampingRatio = Spring.DampingRatioLowBouncy,
+                                        stiffness = Spring.StiffnessLow
+                                ),
+                        label = "goalProgressFill"
+                )
+
+        // Subtle shadow pulse for active goals
+        val cardElevation =
+                if (status == GoalStatus.ACTIVE) {
+                        val infiniteTransition = rememberInfiniteTransition(label = "activePulse")
+                        val pulse by
+                                infiniteTransition.animateFloat(
+                                        initialValue = 2f,
+                                        targetValue = 6f,
+                                        animationSpec =
+                                                infiniteRepeatable(
+                                                        animation =
+                                                                tween(
+                                                                        2500,
+                                                                        easing = FastOutSlowInEasing
+                                                                ),
+                                                        repeatMode = RepeatMode.Reverse
+                                                ),
+                                        label = "shadowPulse"
+                                )
+                        pulse.dp
+                } else 3.dp
 
         Card(
                 modifier =
                         modifier.fillMaxWidth()
                                 .animateContentSize()
                                 .shadow(
-                                        elevation = 3.dp,
+                                        elevation = cardElevation,
                                         shape = RoundedCornerShape(20.dp),
                                         spotColor = category.color.copy(alpha = 0.2f)
                                 ),
@@ -2091,11 +2267,7 @@ fun EnhancedGoalCard(
                                                 Box(
                                                         modifier =
                                                                 Modifier.fillMaxWidth(
-                                                                                progress.toFloat()
-                                                                                        .coerceIn(
-                                                                                                0f,
-                                                                                                1f
-                                                                                        )
+                                                                                animatedProgressFill
                                                                         )
                                                                         .fillMaxHeight()
                                                                         .clip(

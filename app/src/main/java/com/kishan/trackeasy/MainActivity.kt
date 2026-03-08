@@ -229,27 +229,38 @@ class MainActivity : ComponentActivity() {
                         val alarmManager =
                                 getSystemService(Context.ALARM_SERVICE) as android.app.AlarmManager
                         if (!alarmManager.canScheduleExactAlarms()) {
-                                try {
-                                        val intent =
-                                                Intent().apply {
-                                                        action =
-                                                                android.provider.Settings
-                                                                        .ACTION_REQUEST_SCHEDULE_EXACT_ALARM
-                                                        data =
-                                                                android.net.Uri.fromParts(
-                                                                        "package",
-                                                                        packageName,
-                                                                        null
-                                                                )
-                                                }
-                                        startActivity(intent)
-                                } catch (e: Exception) {
-                                        Log.e(
-                                                "MainActivity",
-                                                "Failed to open exact alarm settings",
-                                                e
+                                android.app.AlertDialog.Builder(this)
+                                        .setTitle("Enable Alarms & Reminders")
+                                        .setMessage(
+                                                "To ensure you receive daily expense reminders and goal updates on time, TrackEasy needs the 'Alarms & Reminders' permission. Please enable it in Settings."
                                         )
-                                }
+                                        .setPositiveButton("Open Settings") { _, _ ->
+                                                try {
+                                                        val intent =
+                                                                Intent().apply {
+                                                                        action =
+                                                                                android.provider
+                                                                                        .Settings
+                                                                                        .ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+                                                                        data =
+                                                                                android.net.Uri
+                                                                                        .fromParts(
+                                                                                                "package",
+                                                                                                packageName,
+                                                                                                null
+                                                                                        )
+                                                                }
+                                                        startActivity(intent)
+                                                } catch (e: Exception) {
+                                                        Log.e(
+                                                                "MainActivity",
+                                                                "Failed to open exact alarm settings",
+                                                                e
+                                                        )
+                                                }
+                                        }
+                                        .setNegativeButton("Not Now", null)
+                                        .show()
                         }
                 }
 

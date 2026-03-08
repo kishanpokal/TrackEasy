@@ -65,6 +65,7 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
+import com.kishan.trackeasy.notifications.DailyNotificationWorker
 import com.kishan.trackeasy.notifications.NotificationStateTracker
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
@@ -578,7 +579,7 @@ private fun validateExpense(
 
             val currentBalance = startingBalance + totalIncomes - totalExpenses
 
-            if (cleanAmount > currentBalance) {
+            if (cleanAmount!! > currentBalance) {
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
                                     context,
@@ -594,7 +595,7 @@ private fun validateExpense(
             val map =
                     hashMapOf<String, Any>(
                             "ownerId" to uid,
-                            "amount" to cleanAmount,
+                            "amount" to cleanAmount!!,
                             "currency" to currency,
                             "category" to selectedCategory,
                             "note" to note.trim().take(ValidationLimits.MAX_NOTE_LENGTH),
@@ -648,6 +649,7 @@ private fun saveExpenseToFirestore(
             }
             firestore.collection("users").document(uid).collection("expenses").add(expense).await()
             NotificationStateTracker.markExpenseLogged(context)
+            DailyNotificationWorker.triggerImmediateChecks(context)
             Toast.makeText(context, "Expense saved", Toast.LENGTH_SHORT).show()
             delay(200)
             onSaved()
