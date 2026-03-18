@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.home
+package com.kishan.trackeasy.home
 
 import com.kishan.trackeasy.analytics.AnalyticsActivity
 import com.kishan.trackeasy.auth.LoginActivity
@@ -65,6 +65,7 @@ import com.google.firebase.ktx.Firebase
 import com.kishan.trackeasy.notifications.AppNotification
 import com.kishan.trackeasy.notifications.NotificationDispatcher
 import com.kishan.trackeasy.ui.components.AppNavigationBar
+import com.kishan.trackeasy.ui.components.BannerAd
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
 import java.text.ParseException
@@ -888,6 +889,20 @@ fun HomeScreen(
                                                         startingBalance = startingBalance,
                                                         onWalletClick = { showPopup = true }
                                                 )
+                                        }
+                                        if (userData.userType.lowercase() != "pro") {
+                                                item {
+                                                        Box(
+                                                                modifier = Modifier
+                                                                        .fillMaxWidth()
+                                                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                                                        .clip(RoundedCornerShape(12.dp))
+                                                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)),
+                                                                contentAlignment = Alignment.Center
+                                                        ) {
+                                                                BannerAd(modifier = Modifier.padding(4.dp))
+                                                        }
+                                                }
                                         }
                                         item {
                                                 TransactionsSection(transactions, currency) {

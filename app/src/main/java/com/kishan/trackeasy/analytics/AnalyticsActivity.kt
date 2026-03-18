@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.analytics
+package com.kishan.trackeasy.analytics
 
 import com.kishan.trackeasy.budget.BudgetActivity
 import com.kishan.trackeasy.goals.GoalsActivity
@@ -479,187 +479,188 @@ fun AnalyticsScreen(
                         } else if (uiState.transactions.isEmpty()) {
                                 EmptyAnalyticsState(walletColor)
                         } else {
-                                // Main content with scroll
-                                LazyColumn(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentPadding =
-                                                PaddingValues(horizontal = 16.dp, vertical = 16.dp),
-                                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                                ) {
-                                        // Overall Financial Summary Card
-                                        item {
-                                                OverallFinancialCard(
-                                                        balance = uiState.balance,
-                                                        totalIncome = uiState.totalIncome,
-                                                        totalExpense = uiState.totalExpense,
-                                                        monthlyIncome = uiState.periodIncome,
-                                                        monthlyExpense = uiState.periodExpense,
-                                                        savingsRate = uiState.savingsRate,
-                                                        currency = currency,
-                                                        walletColor = walletColor,
-                                                        healthScore = uiState.healthScore
-                                                )
-                                        }
-
-                                        // Time Range Selector
-                                        item {
-                                                TimeRangeSelector(
-                                                        selectedRange = timeRange,
-                                                        onRangeSelected = {
-                                                                viewModel.onTimeRangeSelected(it)
-                                                        }
-                                                )
-                                        }
-
-                                        // Income vs Expense Rings
-                                        item {
-                                                IncomeVsExpenseRings(
-                                                        income = uiState.periodIncome,
-                                                        expense = uiState.periodExpense,
-                                                        currency = currency
-                                                )
-                                        }
-
-                                        // Line Trend Chart (added from previous code)
-                                        item {
-                                                SectionHeader(
-                                                        title = "Spending Trend",
-                                                        icon = Icons.Default.ShowChart
-                                                )
-                                                LineTrendChart(
-                                                        title =
-                                                                when (timeRange) {
-                                                                        TimeRange.WEEKLY ->
-                                                                                "Weekly Spending Trend"
-                                                                        TimeRange.MONTHLY ->
-                                                                                "Monthly Spending Trend"
-                                                                        TimeRange.YEARLY ->
-                                                                                "Yearly Spending Trend"
-                                                                },
-                                                        series = uiState.trendSeries,
-                                                        currency = currency,
-                                                        walletColor = walletColor
-                                                )
-                                        }
-
-                                        // Insights Section if (uiState.insights.isNotEmpty())
-                                        item {
-                                                InsightsSection(
-                                                        insights = uiState.insights,
-                                                        walletColor = walletColor
-                                                )
-                                        }
-
-                                        // Day of Week Radar Section
-                                        item {
-                                                SectionHeader(
-                                                        title = "Day-of-Week Radar",
-                                                        icon = Icons.Default.Timeline
-                                                )
-                                        }
-                                        item {
-                                                DayOfWeekRadarChart(
-                                                        transactions =
-                                                                uiState.transactions.filter {
-                                                                        it.createdAt in
-                                                                                uiState.currentPeriodDates
-                                                                                        .first..uiState.currentPeriodDates
-                                                                                                .second
-                                                                },
-                                                        walletColor = walletColor
-                                                )
-                                        }
-
-                                        // Selected Month Details
-                                        selectedLabel?.let { label ->
+                                Column(modifier = Modifier.fillMaxSize()) {
+                                        // Main content with scroll
+                                        LazyColumn(
+                                                modifier = Modifier.weight(1f),
+                                                contentPadding =
+                                                        PaddingValues(horizontal = 16.dp, vertical = 16.dp),
+                                                verticalArrangement = Arrangement.spacedBy(16.dp)
+                                        ) {
+                                                // Overall Financial Summary Card
                                                 item {
-                                                        SelectedMonthDetailsCard(
-                                                                monthKey = label,
-                                                                transactions =
-                                                                        uiState.transactions
-                                                                                .filter { txn ->
-                                                                                        val keyFunc:
-                                                                                                (
-                                                                                                        Long) -> String =
-                                                                                                when (timeRange
-                                                                                                ) {
-                                                                                                        TimeRange
-                                                                                                                .MONTHLY ->
-                                                                                                                {
-                                                                                                                        ts
-                                                                                                                        ->
-                                                                                                                        getMonthKey(
-                                                                                                                                ts
-                                                                                                                        )
-                                                                                                                }
-                                                                                                        TimeRange
-                                                                                                                .YEARLY ->
-                                                                                                                {
-                                                                                                                        ts
-                                                                                                                        ->
-                                                                                                                        val cal =
-                                                                                                                                Calendar.getInstance()
-                                                                                                                                        .apply {
-                                                                                                                                                timeInMillis =
-                                                                                                                                                        ts
-                                                                                                                                        }
-                                                                                                                        SimpleDateFormat(
-                                                                                                                                        "yyyy",
-                                                                                                                                        Locale.getDefault()
-                                                                                                                                )
-                                                                                                                                .format(
-                                                                                                                                        cal.time
-                                                                                                                                )
-                                                                                                                }
-                                                                                                        TimeRange
-                                                                                                                .WEEKLY ->
-                                                                                                                {
-                                                                                                                        ts
-                                                                                                                        ->
-                                                                                                                        getWeekNumberLabel(
-                                                                                                                                ts
-                                                                                                                        )
-                                                                                                                }
-                                                                                                }
-                                                                                        keyFunc(
-                                                                                                txn.createdAt
-                                                                                        ) == label
-                                                                                },
+                                                        OverallFinancialCard(
+                                                                balance = uiState.balance,
+                                                                totalIncome = uiState.totalIncome,
+                                                                totalExpense = uiState.totalExpense,
+                                                                monthlyIncome = uiState.periodIncome,
+                                                                monthlyExpense = uiState.periodExpense,
+                                                                savingsRate = uiState.savingsRate,
+                                                                currency = currency,
+                                                                walletColor = walletColor,
+                                                                healthScore = uiState.healthScore
+                                                        )
+                                                }
+
+                                                // Time Range Selector
+                                                item {
+                                                        TimeRangeSelector(
+                                                                selectedRange = timeRange,
+                                                                onRangeSelected = {
+                                                                        viewModel.onTimeRangeSelected(it)
+                                                                }
+                                                        )
+                                                }
+
+                                                // AdMob Banner — only for non-pro users (Below Time Range Selector)
+                                                if (userType.lowercase() != "pro") {
+                                                        item {
+                                                                Box(
+                                                                        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                                                        contentAlignment = Alignment.Center
+                                                                ) {
+                                                                        BannerAd()
+                                                                }
+                                                        }
+                                                }
+
+                                                // Income vs Expense Rings
+                                                item {
+                                                        IncomeVsExpenseRings(
+                                                                income = uiState.periodIncome,
+                                                                expense = uiState.periodExpense,
+                                                                currency = currency
+                                                        )
+                                                }
+
+                                                // Line Trend Chart (added from previous code)
+                                                item {
+                                                        SectionHeader(
+                                                                title = "Spending Trend",
+                                                                icon = Icons.Default.ShowChart
+                                                        )
+                                                        LineTrendChart(
+                                                                title =
+                                                                        when (timeRange) {
+                                                                                TimeRange.WEEKLY ->
+                                                                                        "Weekly Spending Trend"
+                                                                                TimeRange.MONTHLY ->
+                                                                                        "Monthly Spending Trend"
+                                                                                TimeRange.YEARLY ->
+                                                                                        "Yearly Spending Trend"
+                                                                        },
+                                                                series = uiState.trendSeries,
                                                                 currency = currency,
                                                                 walletColor = walletColor
                                                         )
                                                 }
-                                        }
 
-                                        // Category Analysis Section
-                                        item {
-                                                SectionHeader(
-                                                        title = "Category Analysis",
-                                                        icon = Icons.Default.PieChart
-                                                )
-                                        }
-                                        item {
-                                                HorizontalLeaderboardBarChart(
-                                                        categoryBreakdown =
-                                                                uiState.categoryBreakdown,
-                                                        totalExpense = uiState.totalExpense,
-                                                        currency = currency
-                                                )
-                                        }
-
-                                        // AdMob Banner — only for non-pro users
-                                        if (userType.lowercase() != "pro") {
+                                                // Insights Section if (uiState.insights.isNotEmpty())
                                                 item {
-                                                        BannerAd(
-                                                                modifier =
-                                                                        Modifier.padding(
-                                                                                vertical = 8.dp
-                                                                        )
+                                                        InsightsSection(
+                                                                insights = uiState.insights,
+                                                                walletColor = walletColor
                                                         )
                                                 }
-                                        }
 
-                                        item { Spacer(modifier = Modifier.height(32.dp)) }
+                                                // Day of Week Radar Section
+                                                item {
+                                                        SectionHeader(
+                                                                title = "Day-of-Week Radar",
+                                                                icon = Icons.Default.Timeline
+                                                        )
+                                                }
+                                                item {
+                                                        DayOfWeekRadarChart(
+                                                                transactions =
+                                                                        uiState.transactions.filter {
+                                                                                it.createdAt in
+                                                                                        uiState.currentPeriodDates
+                                                                                                .first..uiState.currentPeriodDates
+                                                                                                        .second
+                                                                        },
+                                                                walletColor = walletColor
+                                                        )
+                                                }
+
+                                                // Selected Month Details
+                                                selectedLabel?.let { label ->
+                                                        item {
+                                                                SelectedMonthDetailsCard(
+                                                                        monthKey = label,
+                                                                        transactions =
+                                                                                uiState.transactions
+                                                                                        .filter { txn ->
+                                                                                                val keyFunc:
+                                                                                                        (
+                                                                                                                Long) -> String =
+                                                                                                        when (timeRange
+                                                                                                        ) {
+                                                                                                                TimeRange
+                                                                                                                        .MONTHLY ->
+                                                                                                                        {
+                                                                                                                                ts
+                                                                                                                                ->
+                                                                                                                                getMonthKey(
+                                                                                                                                        ts
+                                                                                                                                )
+                                                                                                                        }
+                                                                                                                TimeRange
+                                                                                                                        .YEARLY ->
+                                                                                                                        {
+                                                                                                                                ts
+                                                                                                                                ->
+                                                                                                                                val cal =
+                                                                                                                                        Calendar.getInstance()
+                                                                                                                                                .apply {
+                                                                                                                                                        timeInMillis =
+                                                                                                                                                                ts
+                                                                                                                                                }
+                                                                                                                                SimpleDateFormat(
+                                                                                                                                                "yyyy",
+                                                                                                                                                Locale.getDefault()
+                                                                                                                                        )
+                                                                                                                                        .format(
+                                                                                                                                                cal.time
+                                                                                                                                        )
+                                                                                                                        }
+                                                                                                                TimeRange
+                                                                                                                        .WEEKLY ->
+                                                                                                                        {
+                                                                                                                                ts
+                                                                                                                                ->
+                                                                                                                                getWeekNumberLabel(
+                                                                                                                                        ts
+                                                                                                                                )
+                                                                                                                        }
+                                                                                                        }
+                                                                                                keyFunc(
+                                                                                                        txn.createdAt
+                                                                                                ) == label
+                                                                                        },
+                                                                        currency = currency,
+                                                                        walletColor = walletColor
+                                                                )
+                                                        }
+                                                }
+
+                                                // Category Analysis Section
+                                                item {
+                                                        SectionHeader(
+                                                                title = "Category Analysis",
+                                                                icon = Icons.Default.PieChart
+                                                        )
+                                                }
+                                                item {
+                                                        HorizontalLeaderboardBarChart(
+                                                                categoryBreakdown =
+                                                                        uiState.categoryBreakdown,
+                                                                totalExpense = uiState.totalExpense,
+                                                                currency = currency
+                                                        )
+                                                }
+                                                item { Spacer(modifier = Modifier.height(16.dp)) }
+                                        }
                                 }
                         }
                 }

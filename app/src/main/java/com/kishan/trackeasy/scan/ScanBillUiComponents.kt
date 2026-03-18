@@ -31,6 +31,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.io.File
 import coil.compose.AsyncImage
 
 @Composable
@@ -85,7 +86,7 @@ fun ScanProUpgradeScreen(onBack: () -> Unit, onUpgradeClick: () -> Unit) {
 }
 
 @Composable
-fun ScanLimitBadge(currentScans: Int, maxScans: Int, isPro: Boolean) {
+fun ScanLimitBadge(currentScans: Int, maxScans: Int, isPro: Boolean, usingCredits: Boolean = false) {
         if (isPro) {
                 Surface(color = Color(0xFFFFD700).copy(alpha = 0.2f), shape = CircleShape) {
                         Row(
@@ -110,11 +111,13 @@ fun ScanLimitBadge(currentScans: Int, maxScans: Int, isPro: Boolean) {
         } else {
                 val remaining = maxScans - currentScans
                 val color =
-                        if (remaining <= 2) MaterialTheme.colorScheme.error
+                        if (remaining <= 2 && !usingCredits) MaterialTheme.colorScheme.error
+                        else if (remaining <= 0 && usingCredits) MaterialTheme.colorScheme.error
                         else MaterialTheme.colorScheme.primary
+                val textStr = if (usingCredits) "$remaining credits left" else "$remaining scans left"
                 Surface(color = color.copy(alpha = 0.1f), shape = CircleShape) {
                         Text(
-                                text = "${remaining} scans left",
+                                text = textStr,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = color,
@@ -126,7 +129,7 @@ fun ScanLimitBadge(currentScans: Int, maxScans: Int, isPro: Boolean) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScanTopBar(onBackClick: () -> Unit, scansUsed: Int, maxScans: Int, isPro: Boolean) {
+fun ScanTopBar(onBackClick: () -> Unit, scansUsed: Int, maxScans: Int, isPro: Boolean, usingCredits: Boolean = false) {
         CenterAlignedTopAppBar(
                 title = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -144,7 +147,7 @@ fun ScanTopBar(onBackClick: () -> Unit, scansUsed: Int, maxScans: Int, isPro: Bo
                         }
                 },
                 actions = {
-                        ScanLimitBadge(scansUsed, maxScans, isPro)
+                        ScanLimitBadge(scansUsed, maxScans, isPro, usingCredits)
                         Spacer(Modifier.width(8.dp))
                 },
                 colors =

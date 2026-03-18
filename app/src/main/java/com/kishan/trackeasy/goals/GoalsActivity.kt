@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.goals
+package com.kishan.trackeasy.goals
 
 import com.kishan.trackeasy.analytics.AnalyticsActivity
 import com.kishan.trackeasy.budget.BudgetActivity
@@ -347,6 +347,7 @@ fun GoalScreen(
         var showAddContribution by remember { mutableStateOf(false) }
         var selectedGoalForContribution by remember { mutableStateOf<Goal?>(null) }
         var showCategoryPicker by remember { mutableStateOf(false) }
+        var userType by remember { mutableStateOf("normal") }
 
         val goalsRef = db.collection("users").document(uid).collection("goals")
         val contributionsRef = db.collection("users").document(uid).collection("contributions")
@@ -356,6 +357,16 @@ fun GoalScreen(
         val activeGoals = categorizedGoals[GoalStatus.ACTIVE] ?: emptyList()
         val overdueGoals = categorizedGoals[GoalStatus.OVERDUE] ?: emptyList()
         val completedGoals = categorizedGoals[GoalStatus.COMPLETE] ?: emptyList()
+
+        LaunchedEffect(uid) {
+                if (uid != null) {
+                        db.collection("users").document(uid).addSnapshotListener { snap, _ ->
+                                if (snap != null && snap.exists()) {
+                                        userType = snap.getString("userType") ?: "normal"
+                                }
+                        }
+                }
+        }
 
         // Firebase listeners
         LaunchedEffect(uid) {
@@ -593,6 +604,15 @@ fun GoalScreen(
                                                 Modifier.fillMaxSize().padding(horizontal = 16.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                        /* ---------------- ADMOB BANNER ---------------- */
+                                        if (userType.lowercase() != "pro") {
+                                                item {
+                                                        com.kishan.trackeasy.ui.components.BannerAd(
+                                                                modifier = Modifier.padding(bottom = 8.dp)
+                                                        )
+                                                }
+                                        }
+
                                         /* ---------------- OVERALL PROGRESS CARD ---------------- */
                                         item {
                                                 Spacer(modifier = Modifier.height(8.dp))

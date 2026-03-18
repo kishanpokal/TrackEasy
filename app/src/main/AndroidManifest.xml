@@ -26,7 +26,7 @@
         android:theme="@style/Theme.TrackEasy"
         tools:ignore="PermissionImpliesUnsupportedChromeOsHardware">
 
-        <!-- AdMob App ID (replace with your real ID before publishing!) -->
+        <!-- AdMob App ID -->
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-4169484162979613~5557568370" />

@@ -79,7 +79,14 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
-
+import kotlinx.coroutines.flow.first
+import com.google.android.gms.ads.AdError
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.FullScreenContentCallback
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.kishan.trackeasy.AdConfig
 /* ============================================================
 CONSTANTS
 ============================================================ */
@@ -110,8 +117,28 @@ val expenseCategories =
 ACTIVITY
 ============================================================ */
 class AddExpenseActivity : ComponentActivity() {
+    private var interstitialAd: InterstitialAd? = null
+
+    private fun loadInterstitialAd() {
+        val adRequest = AdRequest.Builder().build()
+        InterstitialAd.load(
+            this,
+            AdConfig.interstitialId,
+            adRequest,
+            object : InterstitialAdLoadCallback() {
+                override fun onAdLoaded(ad: InterstitialAd) {
+                    interstitialAd = ad
+                }
+                override fun onAdFailedToLoad(adError: LoadAdError) {
+                    interstitialAd = null
+                }
+            }
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        loadInterstitialAd()
 
         WindowCompat.setDecorFitsSystemWindows(window, false)
         try {
@@ -131,6 +158,7 @@ class AddExpenseActivity : ComponentActivity() {
             var currency by remember { mutableStateOf("₹") }
             var walletColor by remember { mutableStateOf(Color(0xFF4CAF50)) }
             var startingBalance by remember { mutableStateOf(0.0) }
+            var userType by remember { mutableStateOf("normal") }
 
             LaunchedEffect(Unit) {
                 try {
@@ -147,6 +175,7 @@ class AddExpenseActivity : ComponentActivity() {
                             currency =
                                     doc.getString("currency") ?: settings.preferredCurrency ?: "₹"
                             isDark = doc.getString("theme") == "dark"
+                            userType = doc.getString("userType") ?: "normal"
                             startingBalance =
                                     doc.getString("startingBalance")?.toDoubleOrNull() ?: 0.0
                         } else currency = settings.preferredCurrency ?: "₹"
@@ -175,6 +204,7 @@ class AddExpenseActivity : ComponentActivity() {
                                 if (doc != null && doc.exists()) {
                                     isDark = doc.getString("theme") == "dark"
                                     currency = doc.getString("currency") ?: currency
+                                    userType = doc.getString("userType") ?: "normal"
                                     startingBalance =
                                             doc.getString("startingBalance")?.toDoubleOrNull()
                                                     ?: startingBalance
@@ -200,12 +230,51 @@ class AddExpenseActivity : ComponentActivity() {
                                 }
                             },
                             onSaved = {
-                                setResult(RESULT_OK)
-                                finish()
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                                    overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
-                                } else {
-                                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+                                CoroutineScope(Dispatchers.Main).launch {
+                                    val todayStr = SimpleDateFormat("yyyyMMdd", Locale.getDefault()).format(Date())
+                                    val lastDate = userPreferences.lastInterstitialWatchDateFlow.first()
+                                    var adsWatched = userPreferences.interstitialsWatchedTodayFlow.first()
+                                    if (todayStr != lastDate) {
+                                        adsWatched = 0
+                                        userPreferences.setLastInterstitialWatchDate(todayStr)
+                                    }
+
+                                    if (interstitialAd != null && adsWatched < 3 && userType.lowercase() != "pro") {
+                                        interstitialAd?.fullScreenContentCallback = object : FullScreenContentCallback() {
+                                            override fun onAdDismissedFullScreenContent() {
+                                                interstitialAd = null
+                                                CoroutineScope(Dispatchers.IO).launch {
+                                                    userPreferences.setInterstitialsWatchedToday(adsWatched + 1)
+                                                }
+                                                setResult(RESULT_OK)
+                                                finish()
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                    overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                                                } else {
+                                                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+                                                }
+                                            }
+                                            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                                                interstitialAd = null
+                                                setResult(RESULT_OK)
+                                                finish()
+                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                                    overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                                                } else {
+                                                    @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+                                                }
+                                            }
+                                        }
+                                        interstitialAd?.show(this@AddExpenseActivity)
+                                    } else {
+                                        setResult(RESULT_OK)
+                                        finish()
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                                            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+                                        } else {
+                                            @Suppress("DEPRECATION") overridePendingTransition(0, 0)
+                                        }
+                                    }
                                 }
                             }
                     )

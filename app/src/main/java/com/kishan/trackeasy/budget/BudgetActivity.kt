@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.budget
+package com.kishan.trackeasy.budget
 
 import com.kishan.trackeasy.analytics.AnalyticsActivity
 import com.kishan.trackeasy.goals.GoalsActivity
@@ -499,6 +499,7 @@ fun BudgetScreen(
         var editBudget by remember { mutableStateOf<Budget?>(null) }
         var showOverallDialog by remember { mutableStateOf(false) }
         var budgetToDelete by remember { mutableStateOf<Budget?>(null) }
+        var userType by remember { mutableStateOf("normal") }
 
         val monthKey = currentMonthKey()
         val expenseListener = remember { mutableStateOf<ListenerRegistration?>(null) }
@@ -510,6 +511,16 @@ fun BudgetScreen(
         val underBudget = categorizedBudgets[BudgetStatus.UNDER_BUDGET] ?: emptyList()
         val nearLimit = categorizedBudgets[BudgetStatus.NEAR_LIMIT] ?: emptyList()
         val overBudget = categorizedBudgets[BudgetStatus.OVER_BUDGET] ?: emptyList()
+
+        LaunchedEffect(uid) {
+                if (uid != null) {
+                        db.collection("users").document(uid).addSnapshotListener { snap, _ ->
+                                if (snap != null && snap.exists()) {
+                                        userType = snap.getString("userType") ?: "normal"
+                                }
+                        }
+                }
+        }
 
         // Firebase listeners
         LaunchedEffect(uid, monthKey) {
@@ -823,6 +834,15 @@ fun BudgetScreen(
                                                 Modifier.fillMaxSize().padding(horizontal = 16.dp),
                                         verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                        /* ---------------- ADMOB BANNER ---------------- */
+                                        if (userType.lowercase() != "pro") {
+                                                item {
+                                                        com.kishan.trackeasy.ui.components.BannerAd(
+                                                                modifier = Modifier.padding(bottom = 8.dp)
+                                                        )
+                                                }
+                                        }
+
                                         /* ---------------- OVERALL BUDGET CARD ---------------- */
                                         item {
                                                 Spacer(modifier = Modifier.height(8.dp))

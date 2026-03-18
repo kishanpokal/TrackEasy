@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.scan
+package com.kishan.trackeasy.scan
 import com.kishan.trackeasy.expense.expenseCategories
 
 import android.Manifest
@@ -34,6 +34,11 @@ import androidx.core.view.WindowCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.storage.FirebaseStorage
+import com.google.android.gms.ads.AdRequest
+import com.google.android.gms.ads.LoadAdError
+import com.google.android.gms.ads.rewarded.RewardedAd
+import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
+import com.kishan.trackeasy.data.UserPreferences
 import com.kishan.trackeasy.ocr.ReceiptOcrProcessor
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
@@ -85,8 +90,63 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
     var scanCount by remember { mutableIntStateOf(0) }
     var currencySymbol by remember { mutableStateOf("₹") }
     var isLoadingUserData by remember { mutableStateOf(true) }
-    var showUpgradeScreen by remember { mutableStateOf(false) }
     var startingBalance by remember { mutableStateOf(0.0) }
+
+    // Local Preferences & Ad Limits
+    val userPrefs = remember { UserPreferences(context) }
+    val scanCredits by userPrefs.scanCreditsFlow.collectAsState(initial = 0)
+    val adsWatchedToday by userPrefs.adsWatchedTodayFlow.collectAsState(initial = 0)
+    val lastAdWatchDate by userPrefs.lastAdWatchDateFlow.collectAsState(initial = "")
+
+    var rewardedAd: RewardedAd? by remember { mutableStateOf(null) }
+    var isAdLoading by remember { mutableStateOf(false) }
+    var isAdBlocked by remember { mutableStateOf(false) }
+    var showAdPromptDialog by remember { mutableStateOf(false) }
+    var showAdBlockDialog by remember { mutableStateOf(false) }
+    var showMaxAdsDialog by remember { mutableStateOf(false) }
+
+    val todayStr = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+
+    // Check midnight reset for ad limits
+    LaunchedEffect(todayStr, lastAdWatchDate) {
+        if (lastAdWatchDate.isNotEmpty() && lastAdWatchDate != todayStr) {
+            userPrefs.setAdsWatchedToday(0)
+            userPrefs.setLastAdWatchDate(todayStr)
+        }
+    }
+
+    // Load Rewarded Ad Logic
+    val loadRewardedAd = {
+        isAdLoading = true
+        isAdBlocked = false
+        val adRequest = AdRequest.Builder().build()
+        RewardedAd.load(
+            context,
+            "ca-app-pub-3940256099942544/5224354917", // Test Ad Unit ID
+            adRequest,
+            object : RewardedAdLoadCallback() {
+                override fun onAdFailedToLoad(adError: LoadAdError) {
+                    isAdLoading = false
+                    rewardedAd = null
+                    // Identify DNS / AdBlock Network error
+                    if (adError.code == AdRequest.ERROR_CODE_NETWORK_ERROR ||
+                        adError.code == AdRequest.ERROR_CODE_INTERNAL_ERROR) {
+                        isAdBlocked = true
+                    }
+                    Log.d("ScanBill", "Ad failed to load: ${adError.message}")
+                }
+                override fun onAdLoaded(ad: RewardedAd) {
+                    isAdLoading = false
+                    isAdBlocked = false
+                    rewardedAd = ad
+                }
+            }
+        )
+    }
+
+    LaunchedEffect(Unit) {
+        loadRewardedAd()
+    }
 
     // OCR States
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
@@ -139,15 +199,51 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                 }
                 scanCount = currentScans
 
-                if (!userType.equals("pro", ignoreCase = true) && scanCount >= 10) {
-                    showUpgradeScreen = true
-                }
             } catch (e: Exception) {
                 Log.e("ScanBill", "Failed to load user data", e)
             } finally {
                 isLoadingUserData = false
             }
         }
+    }
+
+    val handleScanAttempt = { action: () -> Unit ->
+        if (userType.equals("pro", ignoreCase = true) || scanCount < 10) {
+            action() // Use monthly free scans
+        } else if (scanCredits > 0) {
+            action() // Use locally earned ad credits
+        } else {
+            // Out of both free scans and ad credits
+            if (adsWatchedToday >= 10) {
+                showMaxAdsDialog = true
+            } else if (isAdBlocked) {
+                showAdBlockDialog = true
+                loadRewardedAd()
+            } else if (rewardedAd == null && !isAdLoading) {
+                loadRewardedAd()
+                Toast.makeText(context, "Loading Ad, please try again in a few seconds...", Toast.LENGTH_SHORT).show()
+            } else {
+                showAdPromptDialog = true
+            }
+        }
+    }
+
+    val showRewardedAd = {
+        rewardedAd?.let { ad ->
+            val activityContext = context as android.app.Activity
+            ad.show(activityContext) { _ ->
+                // User earned reward
+                coroutineScope.launch {
+                    userPrefs.setScanCredits(scanCredits + 2)
+                    userPrefs.setAdsWatchedToday(adsWatchedToday + 1)
+                    userPrefs.setLastAdWatchDate(todayStr)
+                    Toast.makeText(context, "Earned 2 Scan Credits!", Toast.LENGTH_SHORT).show()
+                }
+            }
+            rewardedAd = null
+            loadRewardedAd()
+        }
+        showAdPromptDialog = false
     }
 
     // 2. Camera & Image Launchers
@@ -312,14 +408,19 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
 
                     // Update scan limit if normal user
                     if (!userType.equals("pro", ignoreCase = true)) {
-                        firestoreDb
-                                .collection("users")
-                                .document(uid)
-                                .update(
-                                        "scanCount",
-                                        com.google.firebase.firestore.FieldValue.increment(1)
-                                )
-                                .await()
+                        if (scanCount < 10) {
+                            firestoreDb
+                                    .collection("users")
+                                    .document(uid)
+                                    .update(
+                                            "scanCount",
+                                            com.google.firebase.firestore.FieldValue.increment(1)
+                                    )
+                                    .await()
+                        } else if (scanCredits > 0) {
+                            // Deduct earned credit instead
+                            userPrefs.setScanCredits(scanCredits - 1)
+                        }
                     }
 
                     // Log OCR scan history
@@ -359,24 +460,59 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
         return
     }
 
-    if (showUpgradeScreen) {
-        ScanProUpgradeScreen(
-                onBack = onBackClick,
-                onUpgradeClick = {
-                    // Navigate to a putative Pro upgrade flow, or just show a message for now
-                    Toast.makeText(context, "Pro Upgrade coming soon!", Toast.LENGTH_SHORT).show()
+    // Dialogs
+    if (showAdPromptDialog) {
+        AlertDialog(
+            onDismissRequest = { showAdPromptDialog = false },
+            title = { Text("Out of free scans") },
+            text = { Text("Watch a short video ad to earn 2 free OCR scan credits.") },
+            confirmButton = {
+                Button(onClick = { showRewardedAd() }) {
+                    Text("Watch Ad")
                 }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAdPromptDialog = false }) {
+                    Text("Cancel")
+                }
+            }
         )
-        return
+    }
+
+    if (showAdBlockDialog) {
+        AlertDialog(
+            onDismissRequest = { showAdBlockDialog = false },
+            title = { Text("Adblock Detected") },
+            text = { Text("We detected a Private DNS or Adblocker. Please turn it off in your device settings to watch ads and earn credits.") },
+            confirmButton = {
+                Button(onClick = { showAdBlockDialog = false }) {
+                    Text("Understood")
+                }
+            }
+        )
+    }
+
+    if (showMaxAdsDialog) {
+        AlertDialog(
+            onDismissRequest = { showMaxAdsDialog = false },
+            title = { Text("Daily Limit Reached") },
+            text = { Text("You have reached the maximum of 10 ads for today. Please try again tomorrow.") },
+            confirmButton = {
+                Button(onClick = { showMaxAdsDialog = false }) {
+                    Text("Got it")
+                }
+            }
+        )
     }
 
     Scaffold(
             topBar = {
                 ScanTopBar(
                         onBackClick = onBackClick,
-                        scansUsed = scanCount,
-                        maxScans = 10,
-                        isPro = userType.equals("pro", ignoreCase = true)
+                        scansUsed = if(scanCount < 10) scanCount else 0,
+                        maxScans = if(scanCount < 10) 10 else scanCredits,
+                        isPro = userType.equals("pro", ignoreCase = true),
+                        usingCredits = scanCount >= 10
                 )
             },
             contentWindowInsets = WindowInsets(0.dp)
@@ -393,27 +529,33 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                     imageUri = selectedImageUri,
                     isProcessing = isProcessing,
                     onCameraClick = {
-                        if (ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.CAMERA
-                                ) == PackageManager.PERMISSION_GRANTED
-                        ) {
-                            val photoFile = File.createTempFile("scan_", ".jpg", context.cacheDir)
-                            tempPhotoUri =
-                                    FileProvider.getUriForFile(
+                        handleScanAttempt {
+                            if (ContextCompat.checkSelfPermission(
                                             context,
-                                            "${context.packageName}.provider",
-                                            photoFile
-                                    )
-                            val uri = tempPhotoUri
-                            if (uri != null) {
-                                cameraLauncher.launch(uri)
+                                            Manifest.permission.CAMERA
+                                    ) == PackageManager.PERMISSION_GRANTED
+                            ) {
+                                val photoFile = File.createTempFile("scan_", ".jpg", context.cacheDir)
+                                tempPhotoUri =
+                                        FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.provider",
+                                                photoFile
+                                        )
+                                val uri = tempPhotoUri
+                                if (uri != null) {
+                                    cameraLauncher.launch(uri)
+                                }
+                            } else {
+                                permissionLauncher.launch(Manifest.permission.CAMERA)
                             }
-                        } else {
-                            permissionLauncher.launch(Manifest.permission.CAMERA)
                         }
                     },
-                    onGalleryClick = { galleryLauncher.launch("image/*") }
+                    onGalleryClick = { 
+                        handleScanAttempt {
+                            galleryLauncher.launch("image/*") 
+                        } 
+                    }
             )
 
             AnimatedVisibility(

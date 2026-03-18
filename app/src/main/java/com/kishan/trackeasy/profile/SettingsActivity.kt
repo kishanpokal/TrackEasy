@@ -1,8 +1,10 @@
-﻿package com.kishan.trackeasy.profile
+package com.kishan.trackeasy.profile
+
 
 import android.app.Activity
 import android.os.Bundle
 import android.util.Log
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
@@ -183,9 +185,27 @@ fun SettingsScreen(themeViewModel: ThemeViewModel) {
                                     currentCountry = country,
                                     countries = countries,
                                     onBack = { currentScreen = SettingsDest.Main },
-                                    onCountrySelected = {
-                                        country = it.name
-                                        currency = it.currency
+                                    onCountrySelected = { selected ->
+                                        country = selected.name
+                                        currency = selected.currency
+                                        if (uid.isNotEmpty()) {
+                                            db.collection("users")
+                                                    .document(uid)
+                                                    .update(
+                                                            mapOf(
+                                                                    "country" to selected.name,
+                                                                    "currency" to selected.currency
+                                                            )
+                                                    )
+                                                    .addOnFailureListener { e ->
+                                                        Toast.makeText(
+                                                                        context,
+                                                                        "Failed to upgrade country: ${e.message}",
+                                                                        Toast.LENGTH_SHORT
+                                                                )
+                                                                .show()
+                                                    }
+                                        }
                                     }
                             )
                 }
