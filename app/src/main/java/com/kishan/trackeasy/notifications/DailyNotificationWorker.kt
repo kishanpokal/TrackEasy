@@ -54,7 +54,7 @@ class DailyNotificationWorker(context: Context, params: WorkerParameters) :
                 fun schedule(context: Context) {
                         val constraints =
                                 Constraints.Builder()
-                                        .setRequiredNetworkType(NetworkType.CONNECTED)
+                                        // Network constraint removed to allow offline scheduling via cached data
                                         .build()
 
                         val request =

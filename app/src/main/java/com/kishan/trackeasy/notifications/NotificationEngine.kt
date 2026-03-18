@@ -167,11 +167,29 @@ object NotificationEngine {
     }
 
     /* ==========================================================
+    WEEKLY SUMMARY
+    ========================================================== */
+
+    /** Weekly spending summary. Fire-once per week key (date string). */
+    fun weeklySummary(context: Context, weekKey: String, title: String, message: String) {
+        fireOnce(context, NotificationType.GENERAL.buildKey("weekly_summary_$weekKey")) {
+            NotificationDispatcher.dispatch(
+                    context = context,
+                    notification =
+                            AppNotification.WeeklySummary(
+                                    title = title,
+                                    message = message
+                            )
+            )
+        }
+    }
+
+    /* ==========================================================
     INTERNAL FIRE-ONCE GUARANTEE
     ========================================================== */
 
     private fun fireOnce(context: Context, key: String, action: () -> Unit) {
-        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val prefs = com.kishan.trackeasy.utils.SecurityPrefs.getPrefs(context, PREFS_NAME)
         if (prefs.getBoolean(key, false)) return
         action()
         prefs.edit().putBoolean(key, true).apply()

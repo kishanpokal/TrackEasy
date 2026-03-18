@@ -18,14 +18,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.EmailAuthProvider
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+
+/** Helper to check if the current user signed in with Google (no password provider). */
+private fun isGoogleOnlyUser(): Boolean {
+        val user = FirebaseAuth.getInstance().currentUser ?: return false
+        return user.providerData.any { it.providerId == GoogleAuthProvider.PROVIDER_ID } &&
+                user.providerData.none { it.providerId == EmailAuthProvider.PROVIDER_ID }
+}
 
 @Composable
 fun PasswordSheetContent(onDismiss: () -> Unit) {
         val auth = FirebaseAuth.getInstance()
         val coroutineScope = rememberCoroutineScope()
         val context = androidx.compose.ui.platform.LocalContext.current
+        val isGoogleUser = remember { isGoogleOnlyUser() }
 
         var oldPass by remember { mutableStateOf("") }
         var newPass by remember { mutableStateOf("") }
@@ -48,36 +57,44 @@ fun PasswordSheetContent(onDismiss: () -> Unit) {
                                 .padding(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-                Text(
-                        "Ensure your account is using a long, random password to stay secure.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                if (isGoogleUser) {
+                        Text(
+                                "You signed in with Google. Set a password below to also enable email/password login.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                } else {
+                        Text(
+                                "Ensure your account is using a long, random password to stay secure.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
 
-                OutlinedTextField(
-                        value = oldPass,
-                        onValueChange = { oldPass = it },
-                        label = { Text("Current Password") },
-                        singleLine = true,
-                        visualTransformation =
-                                if (oldPassVisible) VisualTransformation.None
-                                else PasswordVisualTransformation(),
-                        trailingIcon = {
-                                IconButton(
-                                        onClick = { oldPassVisible = !oldPassVisible },
-                                        enabled = !isLoading
-                                ) {
-                                        Icon(
-                                                if (oldPassVisible) Icons.Default.Visibility
-                                                else Icons.Default.VisibilityOff,
-                                                contentDescription = "Toggle visibility"
-                                        )
-                                }
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = !isLoading,
-                        shape = RoundedCornerShape(12.dp)
-                )
+                        OutlinedTextField(
+                                value = oldPass,
+                                onValueChange = { oldPass = it },
+                                label = { Text("Current Password") },
+                                singleLine = true,
+                                visualTransformation =
+                                        if (oldPassVisible) VisualTransformation.None
+                                        else PasswordVisualTransformation(),
+                                trailingIcon = {
+                                        IconButton(
+                                                onClick = { oldPassVisible = !oldPassVisible },
+                                                enabled = !isLoading
+                                        ) {
+                                                Icon(
+                                                        if (oldPassVisible) Icons.Default.Visibility
+                                                        else Icons.Default.VisibilityOff,
+                                                        contentDescription = "Toggle visibility"
+                                                )
+                                        }
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !isLoading,
+                                shape = RoundedCornerShape(12.dp)
+                        )
+                }
 
                 OutlinedTextField(
                         value = newPass,
@@ -129,39 +146,41 @@ fun PasswordSheetContent(onDismiss: () -> Unit) {
                         shape = RoundedCornerShape(12.dp)
                 )
 
-                TextButton(
-                        onClick = {
-                                val currentEmail = auth.currentUser?.email
-                                if (currentEmail.isNullOrEmpty()) {
-                                        Toast.makeText(
-                                                        context,
-                                                        "No email found for this account",
-                                                        Toast.LENGTH_SHORT
-                                                )
-                                                .show()
-                                } else {
-                                        auth.sendPasswordResetEmail(currentEmail)
-                                                .addOnSuccessListener {
-                                                        Toast.makeText(
-                                                                        context,
-                                                                        "Password reset email sent",
-                                                                        Toast.LENGTH_LONG
-                                                                )
-                                                                .show()
-                                                }
-                                                .addOnFailureListener {
-                                                        Toast.makeText(
-                                                                        context,
-                                                                        "Failed: ${it.message}",
-                                                                        Toast.LENGTH_SHORT
-                                                                )
-                                                                .show()
-                                                }
-                                }
-                        },
-                        enabled = !isLoading,
-                        modifier = Modifier.align(Alignment.End)
-                ) { Text("Forgot Password?", style = MaterialTheme.typography.labelLarge) }
+                if (!isGoogleUser) {
+                        TextButton(
+                                onClick = {
+                                        val currentEmail = auth.currentUser?.email
+                                        if (currentEmail.isNullOrEmpty()) {
+                                                Toast.makeText(
+                                                                context,
+                                                                "No email found for this account",
+                                                                Toast.LENGTH_SHORT
+                                                        )
+                                                        .show()
+                                        } else {
+                                                auth.sendPasswordResetEmail(currentEmail)
+                                                        .addOnSuccessListener {
+                                                                Toast.makeText(
+                                                                                context,
+                                                                                "Password reset email sent",
+                                                                                Toast.LENGTH_LONG
+                                                                        )
+                                                                        .show()
+                                                        }
+                                                        .addOnFailureListener {
+                                                                Toast.makeText(
+                                                                                context,
+                                                                                "Failed: ${it.message}",
+                                                                                Toast.LENGTH_SHORT
+                                                                        )
+                                                                        .show()
+                                                        }
+                                        }
+                                },
+                                enabled = !isLoading,
+                                modifier = Modifier.align(Alignment.End)
+                        ) { Text("Forgot Password?", style = MaterialTheme.typography.labelLarge) }
+                }
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -206,25 +225,57 @@ fun PasswordSheetContent(onDismiss: () -> Unit) {
                                                 isLoading = true
                                                 coroutineScope.launch {
                                                         try {
-                                                                val credential =
-                                                                        EmailAuthProvider
-                                                                                .getCredential(
-                                                                                        userEmail,
-                                                                                        oldPass
+                                                                if (isGoogleUser) {
+                                                                        // Google user: just set the
+                                                                        // password (link
+                                                                        // email/password provider)
+                                                                        val emailCredential =
+                                                                                EmailAuthProvider
+                                                                                        .getCredential(
+                                                                                                userEmail,
+                                                                                                newPass
+                                                                                        )
+                                                                        user.linkWithCredential(
+                                                                                        emailCredential
                                                                                 )
-                                                                user.reauthenticate(credential)
-                                                                        .await()
-                                                                user.updatePassword(newPass).await()
-                                                                Log.d(
-                                                                        "Settings",
-                                                                        "Password updated for UID: ${user.uid}"
-                                                                )
-                                                                Toast.makeText(
-                                                                                context,
-                                                                                "Password updated successfully",
-                                                                                Toast.LENGTH_SHORT
+                                                                                .await()
+                                                                        Log.d(
+                                                                                "Settings",
+                                                                                "Password set for Google user UID: ${user.uid}"
                                                                         )
-                                                                        .show()
+                                                                        Toast.makeText(
+                                                                                        context,
+                                                                                        "Password set successfully! You can now login with email too.",
+                                                                                        Toast.LENGTH_LONG
+                                                                                )
+                                                                                .show()
+                                                                } else {
+                                                                        // Email user:
+                                                                        // reauthenticate with old
+                                                                        // password first
+                                                                        val credential =
+                                                                                EmailAuthProvider
+                                                                                        .getCredential(
+                                                                                                userEmail,
+                                                                                                oldPass
+                                                                                        )
+                                                                        user.reauthenticate(
+                                                                                        credential
+                                                                                )
+                                                                                .await()
+                                                                        user.updatePassword(newPass)
+                                                                                .await()
+                                                                        Log.d(
+                                                                                "Settings",
+                                                                                "Password updated for UID: ${user.uid}"
+                                                                        )
+                                                                        Toast.makeText(
+                                                                                        context,
+                                                                                        "Password updated successfully",
+                                                                                        Toast.LENGTH_SHORT
+                                                                                )
+                                                                                .show()
+                                                                }
                                                                 onDismiss()
                                                         } catch (e: Exception) {
                                                                 Log.e(
@@ -235,8 +286,13 @@ fun PasswordSheetContent(onDismiss: () -> Unit) {
                                                                 val errorMsg =
                                                                         when {
                                                                                 e.message?.contains(
-                                                                                        "incorrect"
+                                                                                        "CREDENTIAL_TOO_OLD_LOGIN_AGAIN"
                                                                                 ) == true ||
+                                                                                        e.message
+                                                                                                ?.contains(
+                                                                                                        "incorrect"
+                                                                                                ) ==
+                                                                                                true ||
                                                                                         e.message
                                                                                                 ?.contains(
                                                                                                         "invalid"
@@ -248,6 +304,10 @@ fun PasswordSheetContent(onDismiss: () -> Unit) {
                                                                                                 ) ==
                                                                                                 true ->
                                                                                         "Incorrect current password. Please try again."
+                                                                                e.message?.contains(
+                                                                                        "PROVIDER_ALREADY_LINKED"
+                                                                                ) == true ->
+                                                                                        "You already have a password set. Use 'Forgot Password?' to reset it."
                                                                                 else ->
                                                                                         "Failed: ${e.message}"
                                                                         }
@@ -273,9 +333,9 @@ fun PasswordSheetContent(onDismiss: () -> Unit) {
                                 modifier = Modifier.weight(1f).height(52.dp),
                                 enabled =
                                         !isLoading &&
-                                                oldPass.isNotBlank() &&
                                                 newPass.isNotBlank() &&
-                                                confirmPass.isNotBlank(),
+                                                confirmPass.isNotBlank() &&
+                                                (isGoogleUser || oldPass.isNotBlank()),
                                 shape = RoundedCornerShape(14.dp)
                         ) {
                                 if (isLoading) {
@@ -286,7 +346,7 @@ fun PasswordSheetContent(onDismiss: () -> Unit) {
                                         )
                                 } else {
                                         Text(
-                                                "Update",
+                                                if (isGoogleUser) "Set Password" else "Update",
                                                 fontSize = 16.sp,
                                                 fontWeight = FontWeight.Bold
                                         )

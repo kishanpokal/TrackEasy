@@ -29,7 +29,7 @@ class FixedDailyReminderWorker(private val context: Context, params: WorkerParam
 
             Result.success()
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("FixedDailyReminderWorker", "Error in doWork", e)
             Result.retry()
         }
     }
@@ -56,7 +56,7 @@ class FixedDailyReminderWorker(private val context: Context, params: WorkerParam
 
             true
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("FixedDailyReminderWorker", "Error sending notification", e)
             false
         }
     }

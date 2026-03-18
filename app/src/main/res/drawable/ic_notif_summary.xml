@@ -1,0 +1,43 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Bar chart bars -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,18h2v-6h-2z" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M8,18h2v-10h-2z" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,18h2v-4h-2z" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M16,18h2v-8h-2z" />
+
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M20,18h2v-12h-2z" />
+
+    <!-- Trend line overlay -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000"
+        android:pathData="M3,14l4,-4l4,2l4,-3l4,-4" />
+
+    <!-- Baseline -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:fillColor="#00000000"
+        android:pathData="M2,20h22" />
+</vector>

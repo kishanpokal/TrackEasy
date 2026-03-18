@@ -18,6 +18,8 @@ data class NotificationAction(
  * A robust, typed definition of all notifications within the application. By using a sealed class,
  * we decouple the "what" (the notification payload) from the "how" (how the NotificationManager
  * dispatches it).
+ *
+ * Each subtype uses a **distinct notification icon** for professional appearance.
  */
 sealed class AppNotification {
 
@@ -37,38 +39,40 @@ sealed class AppNotification {
     // A list of optional Quick Actions to display as Action Buttons on the notification
     open val actions: List<NotificationAction> = emptyList()
 
-    /** Daily gentle reminder to log expenses. */
+    /** Daily gentle reminder to log expenses. Uses clock+pencil icon. */
     data class DailyReminder(
             override val title: String,
             override val message: String,
             override val actions: List<NotificationAction> = emptyList()
     ) : AppNotification() {
         override val channelId = NotificationDispatcher.CHANNEL_REMINDER
-        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notification
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_reminder
         override val destination = "add_expense"
+        override val colorInt: Int = 0xFF4FC3F7.toInt() // Light Blue
     }
 
-    /** Motivational quotes to encourage saving. */
+    /** Motivational quotes to encourage saving. Uses lightbulb icon. */
     data class Motivation(override val title: String, override val message: String) :
             AppNotification() {
         override val channelId = NotificationDispatcher.CHANNEL_MOTIVATION
-        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notification
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_motivation
         override val destination = "home"
+        override val colorInt: Int = 0xFFFFB74D.toInt() // Amber/Orange
     }
 
-    /** Alerts users when they are nearing or exceeding their budget limit. */
+    /** Alerts users when they are nearing or exceeding their budget limit. Uses wallet icon. */
     data class BudgetAlert(
             override val title: String,
             override val message: String,
             override val priority: Int = NotificationCompat.PRIORITY_HIGH,
-            override val colorInt: Int? = android.graphics.Color.RED
+            override val colorInt: Int? = 0xFFEF5350.toInt() // Red
     ) : AppNotification() {
         override val channelId = NotificationDispatcher.CHANNEL_BUDGET
-        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notification
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_budget
         override val destination = "budget"
     }
 
-    /** Alerts users regarding goal progress. */
+    /** Alerts users regarding goal progress. Uses target/bullseye icon. */
     data class GoalAlert(
             override val title: String,
             override val message: String,
@@ -76,17 +80,29 @@ sealed class AppNotification {
     ) : AppNotification() {
         override val channelId = NotificationDispatcher.CHANNEL_GOAL
         override val priority = NotificationCompat.PRIORITY_HIGH
-        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notification
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_goal
         override val destination = "goals"
+        override val colorInt: Int = 0xFF66BB6A.toInt() // Green
     }
 
-    /** Critical generic alerts, for example, wallet going into negative balance. */
+    /** Critical generic alerts, for example, wallet going into negative balance. Uses warning icon. */
     data class CriticalAlert(override val title: String, override val message: String) :
             AppNotification() {
         override val channelId = NotificationDispatcher.CHANNEL_ALERT
         override val priority = NotificationCompat.PRIORITY_HIGH
-        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notification
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_critical
         override val colorInt = android.graphics.Color.RED
         override val destination = "home"
+    }
+
+    /** Weekly spending summary. Uses bar chart icon. */
+    data class WeeklySummary(
+            override val title: String,
+            override val message: String
+    ) : AppNotification() {
+        override val channelId = NotificationDispatcher.CHANNEL_GENERAL
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_summary
+        override val destination = "analytics"
+        override val colorInt: Int = 0xFF7E57C2.toInt() // Deep Purple
     }
 }

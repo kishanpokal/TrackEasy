@@ -1,4 +1,6 @@
-package com.kishan.trackeasy.ui.settings
+﻿package com.kishan.trackeasy.ui.settings
+
+import com.kishan.trackeasy.auth.LoginActivity
 
 import android.app.Activity
 import android.content.Intent
@@ -23,7 +25,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
-import com.kishan.trackeasy.LoginActivity
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.viewmodel.ThemeViewModel
 import kotlinx.coroutines.launch

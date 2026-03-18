@@ -40,6 +40,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -109,4 +110,11 @@ dependencies {
 
     debugImplementation("androidx.compose.ui:ui-tooling")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
+
+    /* ---------------- Security & Logging ---------------- */
+    implementation("androidx.security:security-crypto-ktx:1.1.0-alpha06")
+    implementation("com.jakewharton.timber:timber:5.0.1")
+
+    /* ---------------- Ads (AdMob) ---------------- */
+    implementation("com.google.android.gms:play-services-ads:23.6.0")
 }

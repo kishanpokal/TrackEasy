@@ -7,8 +7,10 @@ import android.content.Intent
 import android.os.Build
 import android.util.Log
 import com.kishan.trackeasy.receivers.AlarmReceiver
+import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.ZonedDateTime
+import java.time.temporal.TemporalAdjusters
 
 /**
  * ExactAlarmScheduler
@@ -19,11 +21,13 @@ import java.time.ZonedDateTime
  *
  * Alarm Types:
  * - DAILY_8PM_REMINDER → "Did you add today's expense?" at exactly 8:00 PM
- * - MIDNIGHT_ORCHESTRATOR → Resets daily counters and schedules all reminders at 00:05 AM
+ * - MIDNIGHT_ORCHESTRATOR → Resets daily counters and schedules all reminders at 9:00 AM
  * - MOTIVATIONAL_SLOT_1 → Morning motivational notification (9:00 AM)
  * - MOTIVATIONAL_SLOT_2 → Afternoon motivational notification (1:00 PM)
  * - MOTIVATIONAL_SLOT_3 → Evening motivational notification (6:00 PM)
  * - MONTHLY_OCR_RESET → Resets free OCR scans to 0 limits at 9:00 AM on the 1st of month
+ * - WEEKLY_SUMMARY → Weekly spending summary every Sunday at 10:00 AM
+ * - INACTIVITY_CHECK → Daily inactivity re-engagement check at 11:00 AM
  */
 object ExactAlarmScheduler {
 
@@ -36,6 +40,8 @@ object ExactAlarmScheduler {
     const val RC_MOTIVATIONAL_2 = 8004
     const val RC_MOTIVATIONAL_3 = 8005
     const val RC_MONTHLY_OCR_RESET = 8006
+    const val RC_WEEKLY_SUMMARY = 8007
+    const val RC_INACTIVITY_CHECK = 8008
 
     // Action strings for AlarmReceiver
     const val ACTION_DAILY_8PM = "com.kishan.trackeasy.ALARM_DAILY_8PM"
@@ -44,6 +50,8 @@ object ExactAlarmScheduler {
     const val ACTION_MOTIVATIONAL_2 = "com.kishan.trackeasy.ALARM_MOTIVATIONAL_2"
     const val ACTION_MOTIVATIONAL_3 = "com.kishan.trackeasy.ALARM_MOTIVATIONAL_3"
     const val ACTION_MONTHLY_OCR_RESET = "com.kishan.trackeasy.ALARM_MONTHLY_OCR_RESET"
+    const val ACTION_WEEKLY_SUMMARY = "com.kishan.trackeasy.ALARM_WEEKLY_SUMMARY"
+    const val ACTION_INACTIVITY_CHECK = "com.kishan.trackeasy.ALARM_INACTIVITY_CHECK"
 
     /**
      * Schedules ALL daily alarms. Safe to call multiple times — existing alarms are replaced via
@@ -55,6 +63,8 @@ object ExactAlarmScheduler {
         scheduleMidnightOrchestrator(context)
         scheduleMotivationalAlarms(context)
         scheduleMonthlyOcrReset(context)
+        scheduleWeeklySummary(context)
+        scheduleInactivityCheck(context)
     }
 
     /** Schedules the fixed 8:00 PM "Add today's expense" reminder. */
@@ -65,18 +75,18 @@ object ExactAlarmScheduler {
     }
 
     /**
-     * Schedules the midnight orchestrator at 00:05 AM. This resets daily counters and re-schedules
+     * Schedules the orchestrator at 9:00 AM. This resets daily counters and re-schedules
      * all reminders for the new day.
      */
     fun scheduleMidnightOrchestrator(context: Context) {
-        val triggerMillis = getNextTriggerMillis(hour = 0, minute = 5)
+        val triggerMillis = getNextTriggerMillis(hour = 9, minute = 0)
         scheduleExactAlarm(
                 context,
                 triggerMillis,
                 RC_MIDNIGHT_ORCHESTRATOR,
                 ACTION_MIDNIGHT_ORCHESTRATOR
         )
-        Log.d(TAG, "Midnight orchestrator scheduled for: ${millisToReadable(triggerMillis)}")
+        Log.d(TAG, "9AM orchestrator scheduled for: ${millisToReadable(triggerMillis)}")
     }
 
     /**
@@ -104,6 +114,20 @@ object ExactAlarmScheduler {
         Log.d(TAG, "Monthly OCR reset scheduled for: ${millisToReadable(triggerMillis)}")
     }
 
+    /** Schedules the weekly summary notification for every Sunday at 10:00 AM. */
+    fun scheduleWeeklySummary(context: Context) {
+        val triggerMillis = getNextWeeklyTriggerMillis(dayOfWeek = DayOfWeek.SUNDAY, hour = 10, minute = 0)
+        scheduleExactAlarm(context, triggerMillis, RC_WEEKLY_SUMMARY, ACTION_WEEKLY_SUMMARY)
+        Log.d(TAG, "Weekly summary scheduled for: ${millisToReadable(triggerMillis)}")
+    }
+
+    /** Schedules the daily inactivity check at 11:00 AM. */
+    fun scheduleInactivityCheck(context: Context) {
+        val triggerMillis = getNextTriggerMillis(hour = 11, minute = 0)
+        scheduleExactAlarm(context, triggerMillis, RC_INACTIVITY_CHECK, ACTION_INACTIVITY_CHECK)
+        Log.d(TAG, "Inactivity check scheduled for: ${millisToReadable(triggerMillis)}")
+    }
+
     /** Cancels all scheduled alarms. Call on logout or when notifications are disabled. */
     fun cancelAllAlarms(context: Context) {
         val alarmManager =
@@ -114,7 +138,9 @@ object ExactAlarmScheduler {
                         RC_MOTIVATIONAL_1,
                         RC_MOTIVATIONAL_2,
                         RC_MOTIVATIONAL_3,
-                        RC_MONTHLY_OCR_RESET
+                        RC_MONTHLY_OCR_RESET,
+                        RC_WEEKLY_SUMMARY,
+                        RC_INACTIVITY_CHECK
                 )
                 .forEach { requestCode ->
                     val pi = createPendingIntent(context, requestCode, "cancel")
@@ -205,10 +231,27 @@ object ExactAlarmScheduler {
         val zone = ZoneId.systemDefault()
         val now = ZonedDateTime.now(zone)
         var target =
-                now.withDayOfMonth(1).withHour(hour).withMinute(minute).withSecond(0).withNano(0)
+                now.withDayOfMonth(day).withHour(hour).withMinute(minute).withSecond(0).withNano(0)
 
         if (now.isAfter(target)) {
             target = target.plusMonths(1)
+        }
+
+        return target.toInstant().toEpochMilli()
+    }
+
+    /**
+     * Calculates the next trigger time for a specific day of the week at a given hour:minute.
+     * If the time has already passed this week, it schedules for next week.
+     */
+    private fun getNextWeeklyTriggerMillis(dayOfWeek: DayOfWeek, hour: Int, minute: Int): Long {
+        val zone = ZoneId.systemDefault()
+        val now = ZonedDateTime.now(zone)
+        var target = now.with(TemporalAdjusters.nextOrSame(dayOfWeek))
+                .withHour(hour).withMinute(minute).withSecond(0).withNano(0)
+
+        if (now.isAfter(target)) {
+            target = target.plusWeeks(1)
         }
 
         return target.toInstant().toEpochMilli()

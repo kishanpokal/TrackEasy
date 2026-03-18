@@ -25,15 +25,13 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
     init {
         // Observe saved theme from DataStore
         viewModelScope.launch {
-            dataStoreManager.themeMode.collect { mode ->
-                _themeMode.value = mode
-            }
+            dataStoreManager.themeMode.collect { mode -> _themeMode.value = mode }
         }
     }
 
     /**
-     * Called when user selects theme (from Settings or Onboarding).
-     * Updates Firestore + DataStore so all devices + local app are in sync.
+     * Called when user selects theme (from Settings or Onboarding). Updates Firestore + DataStore
+     * so all devices + local app are in sync.
      */
     fun setTheme(mode: ThemeMode) {
         viewModelScope.launch {
@@ -42,40 +40,33 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
 
             // Save to Firestore if logged in
             auth.currentUser?.uid?.let { uid ->
-                db.collection("users")
-                    .document(uid)
-                    .update("theme", mode.name.lowercase())
+                db.collection("users").document(uid).update("theme", mode.name.lowercase())
             }
         }
     }
 
-    /**
-     * Fetch theme from Firestore after login and update DataStore
-     */
+    /** Fetch theme from Firestore after login and update DataStore */
     fun loadThemeFromFirestore() {
         viewModelScope.launch {
             val uid = auth.currentUser?.uid ?: return@launch
             try {
                 val snapshot = db.collection("users").document(uid).get().await()
                 val themeString = snapshot.getString("theme") ?: "system"
-                val mode = when (themeString.lowercase()) {
-                    "light" -> ThemeMode.LIGHT
-                    "dark" -> ThemeMode.DARK
-                    else -> ThemeMode.SYSTEM
-                }
+                val mode =
+                        when (themeString.lowercase()) {
+                            "light" -> ThemeMode.LIGHT
+                            "dark" -> ThemeMode.DARK
+                            else -> ThemeMode.SYSTEM
+                        }
                 dataStoreManager.saveThemeMode(mode) // updates _themeMode automatically
             } catch (e: Exception) {
-                e.printStackTrace()
+                android.util.Log.e("ThemeViewModel", "Error fetching from Firestore", e)
             }
         }
     }
 
-    /**
-     * Reset to system theme on logout
-     */
+    /** Reset to system theme on logout */
     fun resetTheme() {
-        viewModelScope.launch {
-            dataStoreManager.saveThemeMode(ThemeMode.SYSTEM)
-        }
+        viewModelScope.launch { dataStoreManager.saveThemeMode(ThemeMode.SYSTEM) }
     }
 }

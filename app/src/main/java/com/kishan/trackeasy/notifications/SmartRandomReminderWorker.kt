@@ -31,7 +31,7 @@ class SmartRandomReminderWorker(private val context: Context, params: WorkerPara
 
             Result.success()
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("SmartRandomReminderWorker", "Error in doWork", e)
             Result.retry()
         }
     }
@@ -93,7 +93,7 @@ class SmartRandomReminderWorker(private val context: Context, params: WorkerPara
 
             true
         } catch (e: Exception) {
-            e.printStackTrace()
+            android.util.Log.e("SmartRandomReminderWorker", "Error sending smart reminder", e)
             false
         }
     }

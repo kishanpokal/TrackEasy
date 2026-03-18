@@ -26,7 +26,18 @@
         android:theme="@style/Theme.TrackEasy"
         tools:ignore="PermissionImpliesUnsupportedChromeOsHardware">
 
-        <!-- WorkManager (manual control) -->
+        <!-- AdMob App ID (replace with your real ID before publishing!) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-4169484162979613~5557568370" />
+
+        <!-- Fix manifest merger conflict between AdMob and Firebase Analytics -->
+        <property
+            android:name="android.adservices.AD_SERVICES_CONFIG"
+            android:resource="@xml/gma_ad_services_config"
+            tools:replace="android:resource" />
+
+        <!-- WorkManager (manual control via Configuration.Provider) -->
         <meta-data
             android:name="androidx.work.WorkManagerInitializer"
             android:value="false" />
@@ -42,9 +53,9 @@
                 android:resource="@xml/file_provider_paths" />
         </provider>
 
-        <!-- Splash Activity -->
+        <!-- ════════════════ Auth ════════════════ -->
         <activity
-            android:name=".SplashActivity"
+            android:name=".auth.SplashActivity"
             android:exported="true"
             android:theme="@style/Theme.TrackEasy.Splash">
             <intent-filter>
@@ -52,30 +63,55 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <activity android:name=".auth.LoginActivity" android:exported="false" />
+        <activity android:name=".auth.RegisterActivity" android:exported="false" />
+        <activity android:name=".auth.ForgotPasswordActivity" android:exported="false" />
 
-        <!-- Activities -->
-        <activity android:name=".LoginActivity" android:exported="true" />
-        <activity android:name=".RegisterActivity" android:exported="true" />
-        <activity android:name=".MainActivity"
+        <!-- ════════════════ Onboarding ════════════════ -->
+        <activity android:name=".onboarding.OnboardingActivity" android:exported="false" />
+        <activity android:name=".onboarding.EditOnboardingActivity" android:exported="false" />
+
+        <!-- ════════════════ Home ════════════════ -->
+        <activity android:name=".home.MainActivity"
             android:launchMode="singleTop"
-            android:exported="true" />
-        <activity android:name=".ForgotPasswordActivity" android:exported="true" />
-        <activity android:name=".OnboardingActivity" android:exported="true" />
-        <activity android:name=".PrivacyPolicyActivity" android:exported="true" />
-        <activity android:name=".TermsOfUseActivity" android:exported="true" />
-        <activity android:name=".AddExpenseActivity" android:exported="false" />
-        <activity android:name=".TransactionsActivity" android:exported="false" />
-        <activity android:name=".ProfileActivity" android:exported="false" />
-        <activity android:name=".AddIncomeActivity" android:exported="false" />
-        <activity android:name=".EditProfileActivity" android:exported="false" />
-        <activity android:name=".SettingsActivity" android:exported="false" />
-        <activity android:name=".BudgetActivity" android:exported="false" />
-        <activity android:name=".GoalsActivity" android:exported="false" />
-        <activity android:name=".AnalyticsActivity" android:exported="false" />
-        <activity android:name=".EditIncomeActivity" android:exported="false" />
-        <activity android:name=".EditExpenseActivity" android:exported="false" />
-        <activity android:name=".ScanBillActivity" android:exported="false" />
-        <activity android:name=".EditOnboardingActivity" android:exported="false" />
+            android:exported="false" />
+
+        <!-- ════════════════ Expense ════════════════ -->
+        <activity android:name=".expense.AddExpenseActivity" android:exported="false" />
+        <activity android:name=".expense.EditExpenseActivity" android:exported="false" />
+        <activity android:name=".expense.TransactionsActivity" android:exported="false" />
+
+        <!-- ════════════════ Income ════════════════ -->
+        <activity android:name=".income.AddIncomeActivity" android:exported="false" />
+        <activity android:name=".income.EditIncomeActivity" android:exported="false" />
+
+        <!-- ════════════════ Budget ════════════════ -->
+        <activity android:name=".budget.BudgetActivity" android:exported="false" />
+
+        <!-- ════════════════ Goals ════════════════ -->
+        <activity android:name=".goals.GoalsActivity" android:exported="false" />
+
+        <!-- ════════════════ Recurring ════════════════ -->
+        <activity android:name=".recurring.AddRecurringActivity" android:exported="false" />
+        <activity android:name=".recurring.RecurringActivity" android:exported="false" />
+        <activity android:name=".recurring.RecurringListActivity" android:exported="false" />
+
+        <!-- ════════════════ Analytics ════════════════ -->
+        <activity android:name=".analytics.AnalyticsActivity" android:exported="false" />
+
+        <!-- ════════════════ Scan ════════════════ -->
+        <activity android:name=".scan.ScanBillActivity" android:exported="false" />
+
+        <!-- ════════════════ Profile ════════════════ -->
+        <activity android:name=".profile.ProfileActivity" android:exported="false" />
+        <activity android:name=".profile.EditProfileActivity" android:exported="false" />
+        <activity android:name=".profile.SettingsActivity" android:exported="false" />
+
+        <!-- ════════════════ Legal ════════════════ -->
+        <activity android:name=".legal.PrivacyPolicyActivity" android:exported="false" />
+        <activity android:name=".legal.TermsOfUseActivity" android:exported="false" />
+
+        <!-- ════════════════ Receivers ════════════════ -->
 
         <!-- Boot Receiver — re-schedules all notifications on reboot -->
         <receiver

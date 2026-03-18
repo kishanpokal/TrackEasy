@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+
+    <!-- Lightbulb outer shape -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M9,21h6M12,3a6,6 0,0 0,-4 10.47V17a1,1 0,0 0,1 1h6a1,1 0,0 0,1 -1v-3.53A6,6 0,0 0,12 3z" />
+
+    <!-- Filament lines inside bulb -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.2"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M10,14h4" />
+
+    <!-- Rays/sparkle around bulb -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineCap="round"
+        android:fillColor="#00000000"
+        android:pathData="M12,1v1M4.22,4.22l0.7,0.7M1,12h1M19.78,4.22l-0.7,0.7M23,12h-1" />
+</vector>

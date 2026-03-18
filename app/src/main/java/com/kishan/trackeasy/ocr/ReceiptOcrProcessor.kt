@@ -3,11 +3,7 @@ package com.kishan.trackeasy.ocr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas
-import android.graphics.ColorMatrix
-import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
-import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
@@ -170,53 +166,14 @@ object ReceiptOcrProcessor {
             val ratio = 2200f / bmp.width
             val scaled = Bitmap.createScaledBitmap(bmp, 2200, (bmp.height * ratio).toInt(), true)
             if (scaled != bmp) {
-                bmp.recycle()
                 bmp = scaled
             }
         }
 
-        // Convert to grayscale
-        val gray = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
-        val canvasGray = Canvas(gray)
-        val paintGray =
-                Paint().apply {
-                    colorFilter = ColorMatrixColorFilter(ColorMatrix().apply { setSaturation(0f) })
-                }
-        canvasGray.drawBitmap(bmp, 0f, 0f, paintGray)
-
-        // Apply high contrast curve to binarize text
-        val enhanced = Bitmap.createBitmap(gray.width, gray.height, Bitmap.Config.ARGB_8888)
-        val canvasEnhanced = Canvas(enhanced)
-        val contrastMatrix =
-                ColorMatrix(
-                        floatArrayOf(
-                                1.5f,
-                                0f,
-                                0f,
-                                0f,
-                                -30f,
-                                0f,
-                                1.5f,
-                                0f,
-                                0f,
-                                -30f,
-                                0f,
-                                0f,
-                                1.5f,
-                                0f,
-                                -30f,
-                                0f,
-                                0f,
-                                0f,
-                                1f,
-                                0f
-                        )
-                )
-        val paintEnhanced = Paint().apply { colorFilter = ColorMatrixColorFilter(contrastMatrix) }
-        canvasEnhanced.drawBitmap(gray, 0f, 0f, paintEnhanced)
-
-        gray.recycle()
-        return enhanced
+        // We removed the harsh grayscale and high-contrast binarization step.
+        // ML Kit v2 Latin recognizer is trained on natural images and handles
+        // handwriting much better without artificial binarization.
+        return bmp
     }
 
     private fun getNearbyElements(

@@ -1,4 +1,10 @@
-package com.kishan.trackeasy.ui.settings
+﻿package com.kishan.trackeasy.ui.settings
+import com.kishan.trackeasy.home.UserData
+import com.kishan.trackeasy.profile.SettingsSheet
+import com.kishan.trackeasy.profile.SettingsDest
+
+import com.kishan.trackeasy.legal.PrivacyPolicyActivity
+import com.kishan.trackeasy.onboarding.EditOnboardingActivity
 
 import android.content.Context
 import android.content.Intent
@@ -14,11 +20,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.google.firebase.firestore.FirebaseFirestore
-import com.kishan.trackeasy.EditOnboardingActivity
-import com.kishan.trackeasy.PrivacyPolicyActivity
-import com.kishan.trackeasy.SettingsDest
-import com.kishan.trackeasy.SettingsSheet
-import com.kishan.trackeasy.UserData
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.viewmodel.ThemeViewModel
 import kotlinx.coroutines.CoroutineScope
@@ -58,7 +59,7 @@ fun MainSettingsScreen(
                                 icon = Icons.Outlined.Email,
                                 title = "Email Address",
                                 subtitle = email,
-                                onClick = { onNavigateScreen(SettingsDest.Email) }
+                                onClick = { onNavigateSheet(SettingsSheet.Email) }
                         )
                         ModernSettingItem(
                                 icon = Icons.Outlined.Lock,
@@ -108,10 +109,18 @@ fun MainSettingsScreen(
                                                                                         "walletColor"] as?
                                                                                         String
                                                                                         ?: "#FFFFFF",
-                                                                        salary = emptyMap(), // Map
-                                                                        // this
-                                                                        // properly from your
-                                                                        // existing logic
+                                                                        salary =
+                                                                                (doc["salary"] as?
+                                                                                        Map<
+                                                                                                String,
+                                                                                                String>)
+                                                                                        ?: emptyMap(),
+                                                                        salaryDay =
+                                                                                (doc[
+                                                                                                "salaryDay"] as?
+                                                                                                Number)
+                                                                                        ?.toInt()
+                                                                                        ?: 1,
                                                                         totalSalary =
                                                                                 doc["totalSalary"]
                                                                                         ?.toString()
@@ -210,7 +219,7 @@ fun MainSettingsScreen(
                                 title = "Contact Support",
                                 showDivider = false,
                                 onClick = {
-                                        val mailUri = Uri.parse("mailto:support@trackeasy.com")
+                                        val mailUri = Uri.parse("mailto:trackeasycare@gmail.com")
                                         val emailIntent =
                                                 Intent(Intent.ACTION_SENDTO).apply {
                                                         data = mailUri
@@ -230,6 +239,8 @@ fun MainSettingsScreen(
                 }
 
                 LogoutButton { onNavigateSheet(SettingsSheet.Logout) }
+                Spacer(Modifier.height(16.dp))
+                DeleteAccountButton { onNavigateSheet(SettingsSheet.DeleteAccount) }
                 Spacer(Modifier.height(40.dp))
         }
 }

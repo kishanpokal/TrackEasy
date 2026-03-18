@@ -1,4 +1,6 @@
-package com.kishan.trackeasy.notifications
+﻿package com.kishan.trackeasy.notifications
+
+import com.kishan.trackeasy.home.MainActivity
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -8,11 +10,12 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
-import com.kishan.trackeasy.MainActivity
+import com.kishan.trackeasy.R
 import kotlin.random.Random
 
 /**
@@ -24,6 +27,9 @@ import kotlin.random.Random
  * - Quiet hours enforcement
  * - Permission checking
  * - Rich notification styling with BigTextStyle
+ * - Large icon (app logo) for professional appearance
+ * - Per-type accent colors
+ * - Branded sub-text ("TrackEasy")
  */
 object NotificationDispatcher {
 
@@ -66,62 +72,62 @@ object NotificationDispatcher {
                                                 CHANNEL_GENERAL,
                                                 "General Notifications",
                                                 NotificationManager.IMPORTANCE_HIGH
-                                        )
-                                        .apply {
-                                                description = "General tips and status updates"
-                                                enableVibration(true)
-                                        },
+                                )
+                                .apply {
+                                        description = "General tips, weekly summaries, and status updates"
+                                        enableVibration(true)
+                                },
                                 NotificationChannel(
                                                 CHANNEL_REMINDER,
                                                 "Daily Expense Reminders",
                                                 NotificationManager.IMPORTANCE_HIGH
-                                        )
-                                        .apply {
-                                                description = "Reminders to log your daily spending"
-                                                enableVibration(true)
-                                                vibrationPattern = longArrayOf(0, 200, 100, 200)
-                                        },
+                                )
+                                .apply {
+                                        description = "Reminders to log your daily spending"
+                                        enableVibration(true)
+                                        vibrationPattern = longArrayOf(0, 200, 100, 200)
+                                },
                                 NotificationChannel(
                                                 CHANNEL_MOTIVATION,
                                                 "Daily Motivation",
                                                 NotificationManager.IMPORTANCE_HIGH
-                                        )
-                                        .apply {
-                                                description =
-                                                        "Daily quotes and financial encouragement"
-                                                enableVibration(true)
-                                        },
+                                )
+                                .apply {
+                                        description =
+                                                "Daily quotes and financial encouragement"
+                                        enableVibration(true)
+                                },
                                 NotificationChannel(
                                                 CHANNEL_GOAL,
                                                 "Goals Progress",
                                                 NotificationManager.IMPORTANCE_HIGH
-                                        )
-                                        .apply {
-                                                description = "Updates on your savings goals"
-                                                enableVibration(true)
-                                        },
+                                )
+                                .apply {
+                                        description = "Updates on your savings goals"
+                                        enableVibration(true)
+                                },
                                 NotificationChannel(
                                                 CHANNEL_BUDGET,
                                                 "Budget Alerts",
                                                 NotificationManager.IMPORTANCE_HIGH
-                                        )
-                                        .apply {
-                                                description =
-                                                        "Warnings when you approach your budget limits"
-                                                enableVibration(true)
-                                                vibrationPattern = longArrayOf(0, 300, 200, 300)
-                                        },
+                                )
+                                .apply {
+                                        description =
+                                                "Warnings when you approach your budget limits"
+                                        enableVibration(true)
+                                        vibrationPattern = longArrayOf(0, 300, 200, 300)
+                                },
                                 NotificationChannel(
                                                 CHANNEL_ALERT,
                                                 "Critical Alerts",
                                                 NotificationManager.IMPORTANCE_HIGH
-                                        )
-                                        .apply {
-                                                description =
-                                                        "Important alerts like negative wallet balance"
-                                                enableVibration(true)
-                                                vibrationPattern = longArrayOf(0, 500, 200, 500)
-                                        }
+                                )
+                                .apply {
+                                        description =
+                                                "Important alerts like negative wallet balance"
+                                        enableVibration(true)
+                                        vibrationPattern = longArrayOf(0, 500, 200, 500)
+                                }
                         )
                 )
         }
@@ -179,7 +185,12 @@ object NotificationDispatcher {
                 // 2. Get notification group key
                 val groupKey = getGroupKey(notification)
 
-                // 3. Build Notification with enhanced styling
+                // 3. Large icon — app logo for professional look
+                val largeIcon = try {
+                        BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+                } catch (_: Exception) { null }
+
+                // 4. Build Notification with enhanced styling
                 val builder =
                         NotificationCompat.Builder(context, notification.channelId)
                                 .setSmallIcon(notification.iconRes)
@@ -195,15 +206,22 @@ object NotificationDispatcher {
                                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                                 .setCategory(getCategory(notification))
                                 .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                                .setSubText("TrackEasy") // Branded sub-text
 
-                // 4. Group key for notification grouping
+                // 5. Large icon
+                if (largeIcon != null) {
+                        builder.setLargeIcon(largeIcon)
+                }
+
+                // 6. Group key for notification grouping
                 if (groupKey != null) {
                         builder.setGroup(groupKey)
                 }
 
-                // 5. Optionals (Color, Actions, Vibration)
+                // 7. Accent color (per notification type)
                 notification.colorInt?.let { builder.setColor(it) }
 
+                // 8. Action buttons
                 notification.actions.forEachIndexed { index, action ->
                         val actionPendingIntent =
                                 PendingIntent.getActivity(
@@ -218,11 +236,11 @@ object NotificationDispatcher {
                         builder.addAction(action.icon, action.title, actionPendingIntent)
                 }
 
-                // 6. Fire the notification
+                // 9. Fire the notification
                 val notificationManager = NotificationManagerCompat.from(context)
                 notificationManager.notify(notificationId, builder.build())
 
-                // 7. Post group summary if applicable (for 2+ notifications of same type)
+                // 10. Post group summary if applicable (for 2+ notifications of same type)
                 if (groupKey != null) {
                         postGroupSummary(context, notificationManager, notification, groupKey)
                 }
@@ -237,6 +255,8 @@ object NotificationDispatcher {
                         is AppNotification.Motivation -> GROUP_MOTIVATION
                         is AppNotification.CriticalAlert ->
                                 null // Critical alerts are always standalone
+                        is AppNotification.WeeklySummary ->
+                                null // Weekly summaries are standalone
                 }
         }
 
@@ -248,6 +268,7 @@ object NotificationDispatcher {
                         is AppNotification.GoalAlert -> NotificationCompat.CATEGORY_PROGRESS
                         is AppNotification.DailyReminder -> NotificationCompat.CATEGORY_REMINDER
                         is AppNotification.Motivation -> NotificationCompat.CATEGORY_RECOMMENDATION
+                        is AppNotification.WeeklySummary -> NotificationCompat.CATEGORY_STATUS
                 }
         }
 
@@ -278,6 +299,7 @@ object NotificationDispatcher {
                                 .setGroupSummary(true)
                                 .setAutoCancel(true)
                                 .setPriority(notification.priority)
+                                .setSubText("TrackEasy")
 
                 notificationManager.notify(summaryId, summaryBuilder.build())
         }

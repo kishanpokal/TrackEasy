@@ -18,12 +18,28 @@ import kotlinx.coroutines.launch
  * Global app initialization point. This is the ONLY place where background workers and alarms are
  * scheduled on fresh app start.
  *
+ * Implements [Configuration.Provider] for proper WorkManager initialization. Since the manifest
+ * disables the default WorkManagerInitializer, we must provide the configuration ourselves. This
+ * guarantees workers run reliably in the background even without the app being open.
+ *
  * After device reboot, BootReceiver handles re-scheduling.
  */
-class TrackEasyApplication : Application() {
+class TrackEasyApplication : Application(), Configuration.Provider {
+
+    /**
+     * WorkManager configuration with default log level.
+     * This is called automatically by WorkManager when it needs to initialize.
+     */
+    override val workManagerConfiguration: Configuration
+        get() = Configuration.Builder()
+            .setMinimumLoggingLevel(Log.INFO)
+            .build()
 
     override fun onCreate() {
         super.onCreate()
+
+        // 0️⃣ Initialize Google Mobile Ads SDK
+        com.google.android.gms.ads.MobileAds.initialize(this) {}
 
         // 1️⃣ Initialize notification channels immediately
         NotificationDispatcher.initialize(this)
@@ -64,7 +80,7 @@ class TrackEasyApplication : Application() {
     private fun scheduleDailyNotificationWorker() {
         val constraints =
                 Constraints.Builder()
-                        .setRequiredNetworkType(NetworkType.CONNECTED) // Needs Firestore
+                        // Evaluates against Firestore cache if offline
                         .build()
 
         val request =
@@ -89,12 +105,12 @@ class TrackEasyApplication : Application() {
      */
     private fun cleanupOldNotificationKeys() {
         try {
-            val prefs = getSharedPreferences("notification_state", MODE_PRIVATE)
+            val prefs = com.kishan.trackeasy.utils.SecurityPrefs.getPrefs(this, "notification_state")
             val allKeys = prefs.all.keys.toList()
             val cutoff = System.currentTimeMillis() - (60L * 24 * 60 * 60 * 1000) // 60 days
 
             // Budget notification keys are date-stamped, clean old ones
-            val budgetPrefs = getSharedPreferences("budget_notifications", MODE_PRIVATE)
+            val budgetPrefs = com.kishan.trackeasy.utils.SecurityPrefs.getPrefs(this, "budget_notifications")
             val budgetEditor = budgetPrefs.edit()
             var budgetCleaned = 0
             budgetPrefs.all.keys.forEach { key ->

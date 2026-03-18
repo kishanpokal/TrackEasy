@@ -10,15 +10,19 @@ import androidx.work.workDataOf
 import com.kishan.trackeasy.notifications.DailyReminderOrchestratorWorker
 import com.kishan.trackeasy.notifications.ExactAlarmScheduler
 import com.kishan.trackeasy.notifications.FixedDailyReminderWorker
+import com.kishan.trackeasy.notifications.workers.InactivityCheckWorker
 import com.kishan.trackeasy.notifications.workers.MotivationalReminderWorker
+import com.kishan.trackeasy.notifications.workers.WeeklySummaryWorker
 import com.kishan.trackeasy.workers.OcrResetWorker
 
 /**
  * AlarmReceiver
  *
  * Receives exact alarms from ExactAlarmScheduler and dispatches the appropriate WorkManager
- * one-time work. After handling, it re-schedules the same alarm for the next day (since setExact
+ * one-time work. After handling, it re-schedules the same alarm for the next trigger (since setExact
  * alarms are non-repeating).
+ *
+ * Uses goAsync() to extend the BroadcastReceiver execution window for reliable WorkManager enqueue.
  */
 class AlarmReceiver : BroadcastReceiver() {
 
@@ -82,49 +86,82 @@ class AlarmReceiver : BroadcastReceiver() {
         val action = intent?.action ?: return
         Log.d(TAG, "Alarm received: $action")
 
-        when (action) {
-            ExactAlarmScheduler.ACTION_DAILY_8PM -> {
-                // Fire the 8PM expense reminder worker
-                val work =
-                        OneTimeWorkRequestBuilder<FixedDailyReminderWorker>()
-                                .addTag("alarm_8pm_trigger")
-                                .build()
-                WorkManager.getInstance(context).enqueue(work)
+        // Use goAsync() for longer execution window in BroadcastReceiver
+        val pendingResult = goAsync()
 
-                // Re-schedule for tomorrow
-                ExactAlarmScheduler.scheduleDailyExpenseReminder(context)
-            }
-            ExactAlarmScheduler.ACTION_MIDNIGHT_ORCHESTRATOR -> {
-                // Fire the orchestrator for daily reset + scheduling
-                val work =
-                        OneTimeWorkRequestBuilder<DailyReminderOrchestratorWorker>()
-                                .addTag("alarm_midnight_trigger")
-                                .build()
-                WorkManager.getInstance(context).enqueue(work)
+        try {
+            when (action) {
+                ExactAlarmScheduler.ACTION_DAILY_8PM -> {
+                    // Fire the 8PM expense reminder worker
+                    val work =
+                            OneTimeWorkRequestBuilder<FixedDailyReminderWorker>()
+                                    .addTag("alarm_8pm_trigger")
+                                    .build()
+                    WorkManager.getInstance(context).enqueue(work)
 
-                // Re-schedule all alarms for the new day (including motivational)
-                ExactAlarmScheduler.scheduleAllDailyAlarms(context)
-            }
-            ExactAlarmScheduler.ACTION_MOTIVATIONAL_1 -> {
-                sendMotivation(context, MORNING_MESSAGES)
-                ExactAlarmScheduler.scheduleMotivationalAlarms(context)
-            }
-            ExactAlarmScheduler.ACTION_MOTIVATIONAL_2 -> {
-                sendMotivation(context, AFTERNOON_MESSAGES)
-            }
-            ExactAlarmScheduler.ACTION_MOTIVATIONAL_3 -> {
-                sendMotivation(context, EVENING_MESSAGES)
-            }
-            ExactAlarmScheduler.ACTION_MONTHLY_OCR_RESET -> {
-                val work =
-                        OneTimeWorkRequestBuilder<OcrResetWorker>()
-                                .addTag("alarm_monthly_ocr_reset")
-                                .build()
-                WorkManager.getInstance(context).enqueue(work)
+                    // Re-schedule for tomorrow
+                    ExactAlarmScheduler.scheduleDailyExpenseReminder(context)
+                }
+                ExactAlarmScheduler.ACTION_MIDNIGHT_ORCHESTRATOR -> {
+                    // Fire the orchestrator for daily reset + scheduling
+                    val work =
+                            OneTimeWorkRequestBuilder<DailyReminderOrchestratorWorker>()
+                                    .addTag("alarm_midnight_trigger")
+                                    .build()
+                    WorkManager.getInstance(context).enqueue(work)
 
-                // Re-schedule for next month
-                ExactAlarmScheduler.scheduleMonthlyOcrReset(context)
+                    // Re-schedule all alarms for the new day (including motivational)
+                    ExactAlarmScheduler.scheduleAllDailyAlarms(context)
+                }
+                ExactAlarmScheduler.ACTION_MOTIVATIONAL_1 -> {
+                    sendMotivation(context, MORNING_MESSAGES)
+                    // Re-schedule all motivational alarms for next day
+                    ExactAlarmScheduler.scheduleMotivationalAlarms(context)
+                }
+                ExactAlarmScheduler.ACTION_MOTIVATIONAL_2 -> {
+                    sendMotivation(context, AFTERNOON_MESSAGES)
+                    // Re-schedule this specific slot for next day
+                    ExactAlarmScheduler.scheduleMotivationalAlarms(context)
+                }
+                ExactAlarmScheduler.ACTION_MOTIVATIONAL_3 -> {
+                    sendMotivation(context, EVENING_MESSAGES)
+                    // Re-schedule this specific slot for next day
+                    ExactAlarmScheduler.scheduleMotivationalAlarms(context)
+                }
+                ExactAlarmScheduler.ACTION_MONTHLY_OCR_RESET -> {
+                    val work =
+                            OneTimeWorkRequestBuilder<OcrResetWorker>()
+                                    .addTag("alarm_monthly_ocr_reset")
+                                    .build()
+                    WorkManager.getInstance(context).enqueue(work)
+
+                    // Re-schedule for next month
+                    ExactAlarmScheduler.scheduleMonthlyOcrReset(context)
+                }
+                ExactAlarmScheduler.ACTION_WEEKLY_SUMMARY -> {
+                    val work =
+                            OneTimeWorkRequestBuilder<WeeklySummaryWorker>()
+                                    .addTag("alarm_weekly_summary")
+                                    .build()
+                    WorkManager.getInstance(context).enqueue(work)
+
+                    // Re-schedule for next Sunday
+                    ExactAlarmScheduler.scheduleWeeklySummary(context)
+                }
+                ExactAlarmScheduler.ACTION_INACTIVITY_CHECK -> {
+                    val work =
+                            OneTimeWorkRequestBuilder<InactivityCheckWorker>()
+                                    .addTag("alarm_inactivity_check")
+                                    .build()
+                    WorkManager.getInstance(context).enqueue(work)
+
+                    // Re-schedule for tomorrow
+                    ExactAlarmScheduler.scheduleInactivityCheck(context)
+                }
             }
+        } finally {
+            // Release the goAsync() wakelock
+            pendingResult.finish()
         }
     }
 

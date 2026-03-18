@@ -46,13 +46,11 @@ fun UsernameSheetContent(
                         checkingUsername = true
                         kotlinx.coroutines.delay(500) // debounce
                         try {
-                                val snapshot =
-                                        db.collection("users")
-                                                .whereEqualTo("username", newName.trim())
-                                                .get()
-                                                .await()
-                                // Filter out own document
-                                usernameAvailable = snapshot.documents.none { it.id != uid }
+                                val lowerNew = newName.trim().lowercase()
+                                val doc =
+                                        db.collection("usernames").document(lowerNew).get().await()
+                                // Available if doc doesn't exist, or if it's our own
+                                usernameAvailable = !doc.exists() || doc.getString("uid") == uid
                         } catch (e: Exception) {
                                 usernameAvailable = true // fail-open for availability
                         }
@@ -140,11 +138,66 @@ fun UsernameSheetContent(
                                         isLoading = true
                                         coroutineScope.launch {
                                                 try {
-                                                        // Save to Firestore
-                                                        db.collection("users")
-                                                                .document(uid)
-                                                                .update("username", trimmed)
+                                                        val oldLower =
+                                                                currentUsername.trim().lowercase()
+                                                        val newLower = trimmed.lowercase()
+                                                        val userEmail =
+                                                                auth.currentUser?.email ?: ""
+
+                                                        // Atomic batch: update user doc + delete
+                                                        // old username + create new username
+                                                        db
+                                                                .runBatch { batch ->
+                                                                        // Update users/{uid}
+                                                                        batch.update(
+                                                                                db.collection(
+                                                                                                "users"
+                                                                                        )
+                                                                                        .document(
+                                                                                                uid
+                                                                                        ),
+                                                                                mapOf(
+                                                                                        "username" to
+                                                                                                trimmed,
+                                                                                        "username_lower" to
+                                                                                                newLower
+                                                                                )
+                                                                        )
+
+                                                                        // Delete old usernames/
+                                                                        // entry (if different)
+                                                                        if (oldLower != newLower) {
+                                                                                batch.delete(
+                                                                                        db.collection(
+                                                                                                        "usernames"
+                                                                                                )
+                                                                                                .document(
+                                                                                                        oldLower
+                                                                                                )
+                                                                                )
+                                                                                // Create new
+                                                                                // usernames/ entry
+                                                                                batch.set(
+                                                                                        db.collection(
+                                                                                                        "usernames"
+                                                                                                )
+                                                                                                .document(
+                                                                                                        newLower
+                                                                                                ),
+                                                                                        mapOf(
+                                                                                                "uid" to
+                                                                                                        uid,
+                                                                                                "email" to
+                                                                                                        userEmail,
+                                                                                                "email_lower" to
+                                                                                                        userEmail
+                                                                                                                .lowercase()
+                                                                                        )
+                                                                                )
+                                                                        }
+                                                                }
                                                                 .await()
+
                                                         Toast.makeText(
                                                                         context,
                                                                         "Username updated!",

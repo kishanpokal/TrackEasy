@@ -1,4 +1,11 @@
-package com.kishan.trackeasy.ui.components
+﻿package com.kishan.trackeasy.ui.components
+
+import com.kishan.trackeasy.budget.BudgetActivity
+import com.kishan.trackeasy.expense.AddExpenseActivity
+import com.kishan.trackeasy.goals.GoalsActivity
+import com.kishan.trackeasy.home.MainActivity
+import com.kishan.trackeasy.income.AddIncomeActivity
+import com.kishan.trackeasy.scan.ScanBillActivity
 
 import android.app.Activity
 import android.content.Intent

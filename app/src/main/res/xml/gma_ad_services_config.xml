@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ad-services-config>
+    <topics-api enabled="true"/>
+    <attribution enabled="true"/>
+    <custom-audiences enabled="true"/>
+    <fledge enabled="true"/>
+</ad-services-config>

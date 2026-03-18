@@ -116,7 +116,7 @@ class BudgetNotificationChecker(
         val mainThreshold = threshold
 
         // Use SharedPreferences to track notified milestones per budget and month
-        val prefs = applicationContext.getSharedPreferences("budget_notifications", Context.MODE_PRIVATE)
+        val prefs = com.kishan.trackeasy.utils.SecurityPrefs.getPrefs(applicationContext, "budget_notifications")
         val notifiedKeyPrefix = "${budgetId}_$monthKey"
 
         // Helper to check and set if notified

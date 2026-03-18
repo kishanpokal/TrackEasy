@@ -7,12 +7,11 @@ import com.kishan.trackeasy.models.Country
 
 fun loadCountriesFromAssets(context: Context): List<Country> {
     return try {
-        val json = context.assets.open("countries.json")
-            .bufferedReader().use { it.readText() }
+        val json = context.assets.open("countries.json").bufferedReader().use { it.readText() }
         val type = object : TypeToken<List<Country>>() {}.type
         Gson().fromJson(json, type)
     } catch (e: Exception) {
-        e.printStackTrace()
+        android.util.Log.e("CountryUtils", "Error loading countries from assets", e)
         emptyList()
     }
 }
