@@ -118,7 +118,7 @@ fun TermsOfUseScreen() {
         else -> 15.sp
     }
 
-    val privacyUrl = "https://trackeasycare.github.io/trackeasy-legal/"
+    val privacyUrl = "https://trackeasycare.github.io/trackeasy-legal/terms"
     val supportEmail = "trackeasycare@gmail.com"
 
     Scaffold(
