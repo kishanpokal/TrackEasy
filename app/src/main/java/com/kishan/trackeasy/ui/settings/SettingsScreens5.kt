@@ -1,9 +1,10 @@
-﻿package com.kishan.trackeasy.ui.settings
+package com.kishan.trackeasy.ui.settings
 import com.kishan.trackeasy.home.UserData
 import com.kishan.trackeasy.profile.SettingsSheet
 import com.kishan.trackeasy.profile.SettingsDest
 
 import com.kishan.trackeasy.legal.PrivacyPolicyActivity
+import com.kishan.trackeasy.legal.TermsOfUseActivity
 import com.kishan.trackeasy.onboarding.EditOnboardingActivity
 
 import android.content.Context
@@ -211,6 +212,15 @@ fun MainSettingsScreen(
                                 onClick = {
                                         context.startActivity(
                                                 Intent(context, PrivacyPolicyActivity::class.java)
+                                        )
+                                }
+                        )
+                        ModernSettingItem(
+                                icon = Icons.Outlined.Gavel,
+                                title = "Terms of Service",
+                                onClick = {
+                                        context.startActivity(
+                                                Intent(context, TermsOfUseActivity::class.java)
                                         )
                                 }
                         )
