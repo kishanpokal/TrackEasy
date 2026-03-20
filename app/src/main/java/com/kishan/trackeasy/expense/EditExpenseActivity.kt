@@ -414,17 +414,16 @@ private fun EditExpenseScreen(
                                         val currentUriStr = receiptUri.toString()
                                         if (currentUriStr != originalReceiptUrl) {
                                                 try {
-                                                        val fileName =
-                                                                "receipt_${System.currentTimeMillis()}.jpg"
-                                                        val ref =
-                                                                FirebaseStorage.getInstance()
-                                                                        .reference
-                                                                        .child(
-                                                                                "expenses/$uid/$fileName"
-                                                                        )
-                                                        ref.putFile(receiptUri!!).await()
-                                                        newReceiptUrl =
-                                                                ref.downloadUrl.await().toString()
+                                                        val receiptsDir = java.io.File(context.filesDir, "receipts").apply { mkdirs() }
+                                                        val localFile = java.io.File(receiptsDir, "receipt_${System.currentTimeMillis()}.jpg")
+                                                        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                                context.contentResolver.openInputStream(receiptUri!!)?.use { input ->
+                                                                        java.io.FileOutputStream(localFile).use { output ->
+                                                                                input.copyTo(output)
+                                                                        }
+                                                                }
+                                                        }
+                                                        newReceiptUrl = localFile.absolutePath
                                                 } catch (e: Exception) {
                                                         Log.e(
                                                                 "EditExpense",
@@ -448,6 +447,7 @@ private fun EditExpenseScreen(
                                         )
                                 if (newReceiptUrl != originalReceiptUrl) {
                                         updateMap["receiptUrl"] = newReceiptUrl as Any
+                                        updateMap["receiptStoredInCloud"] = false
                                 }
 
                                 docRef.update(updateMap).await()

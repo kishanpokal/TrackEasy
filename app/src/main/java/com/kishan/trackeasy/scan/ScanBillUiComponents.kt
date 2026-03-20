@@ -129,7 +129,7 @@ fun ScanLimitBadge(currentScans: Int, maxScans: Int, isPro: Boolean, usingCredit
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScanTopBar(onBackClick: () -> Unit, scansUsed: Int, maxScans: Int, isPro: Boolean, usingCredits: Boolean = false) {
+fun ScanTopBar(onBackClick: () -> Unit, onCreditsClick: () -> Unit, scansUsed: Int, maxScans: Int, isPro: Boolean, usingCredits: Boolean = false) {
         CenterAlignedTopAppBar(
                 title = {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -147,7 +147,9 @@ fun ScanTopBar(onBackClick: () -> Unit, scansUsed: Int, maxScans: Int, isPro: Bo
                         }
                 },
                 actions = {
-                        ScanLimitBadge(scansUsed, maxScans, isPro, usingCredits)
+                        Box(modifier = Modifier.clickable { onCreditsClick() }) {
+                                ScanLimitBadge(scansUsed, maxScans, isPro, usingCredits)
+                        }
                         Spacer(Modifier.width(8.dp))
                 },
                 colors =

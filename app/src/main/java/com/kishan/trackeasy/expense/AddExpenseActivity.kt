@@ -686,14 +686,20 @@ private fun validateExpense(
     }
 }
 
-private suspend fun uploadReceiptForExpense(uid: String, uri: Uri): String? {
-    return try {
-        val fileName = "receipt_${System.currentTimeMillis()}.jpg"
-        val storageRef = FirebaseStorage.getInstance().reference.child("expenses/$uid/$fileName")
-        val snapshot = storageRef.putFile(uri).await()
-        snapshot.storage.downloadUrl.await().toString()
-    } catch (_: Exception) {
-        null
+private suspend fun saveReceiptLocally(context: android.content.Context, uri: Uri): String? {
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val receiptsDir = java.io.File(context.filesDir, "receipts").apply { mkdirs() }
+            val localFile = java.io.File(receiptsDir, "receipt_${System.currentTimeMillis()}.jpg")
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                java.io.FileOutputStream(localFile).use { output ->
+                    input.copyTo(output)
+                }
+            }
+            localFile.absolutePath
+        } catch (_: Exception) {
+            null
+        }
     }
 }
 
@@ -712,10 +718,10 @@ private fun saveExpenseToFirestore(
         onSavingState(true)
         try {
             if (receiptUri != null) {
-                val url = uploadReceiptForExpense(uid, receiptUri)
+                val url = saveReceiptLocally(context, receiptUri)
                 if (url != null) {
                     expense["receiptUrl"] = url
-                    expense["receiptStoredInCloud"] = true
+                    expense["receiptStoredInCloud"] = false
                 }
             }
             firestore.collection("users").document(uid).collection("expenses").add(expense).await()

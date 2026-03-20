@@ -3,16 +3,17 @@ plugins {
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 
 android {
     namespace = "com.kishan.trackeasy"
-    compileSdk = 36
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "com.kishan.trackeasy"
         minSdk = 26
-        targetSdk = 36
+        targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -72,12 +73,17 @@ dependencies {
     implementation("com.google.accompanist:accompanist-pager-indicators:0.28.0")
 
     /* ---------------- Firebase ---------------- */
+//    implementation("com.google.firebase:firebase-functions-ktx")
+    /* ---------------- Firebase ---------------- */
     implementation(platform("com.google.firebase:firebase-bom:33.1.2"))
     implementation("com.google.firebase:firebase-analytics")
-    implementation("com.google.firebase:firebase-auth-ktx")
-    implementation("com.google.firebase:firebase-firestore-ktx")
-    implementation("com.google.firebase:firebase-database-ktx")
-    implementation("com.google.firebase:firebase-storage-ktx")
+    implementation("com.google.firebase:firebase-auth")      // Removed -ktx
+    implementation("com.google.firebase:firebase-firestore") // Removed -ktx
+    implementation("com.google.firebase:firebase-database")  // Removed -ktx
+    implementation("com.google.firebase:firebase-storage")   // Removed -ktx
+    implementation("com.google.firebase:firebase-functions") // Fixed & Removed -ktx
+    implementation("com.google.firebase:firebase-config")    // Removed -ktx
+    implementation("com.google.firebase:firebase-crashlytics") // Removed -ktx
     implementation("com.google.android.gms:play-services-auth:21.2.0")
 
     /* ---------------- Charts ---------------- */
@@ -100,6 +106,7 @@ dependencies {
     /* ---------------- Coroutines ---------------- */
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
+//    implementation(libs.firebase.functions.ktx)
 
     /* ---------------- Testing ---------------- */
     testImplementation(libs.junit)

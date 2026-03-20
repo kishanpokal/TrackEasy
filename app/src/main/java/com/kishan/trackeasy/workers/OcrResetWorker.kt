@@ -34,7 +34,11 @@ class OcrResetWorker(appContext: Context, params: WorkerParameters) :
                             SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date())
                     db.collection("users")
                             .document(uid)
-                            .update(mapOf("scanCount" to 0, "scanResetMonth" to currentMonth))
+                            .update(mapOf(
+                                "scanCount" to 0,
+                                "adsWatchedThisMonth" to 0,
+                                "scanResetMonth" to currentMonth
+                            ))
                             .await()
                     Log.d(TAG, "Successfully reset OCR limit for user $uid")
                 } else {

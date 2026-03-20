@@ -47,6 +47,15 @@ import java.text.SimpleDateFormat
 import java.util.*
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import java.util.UUID
+import com.google.firebase.functions.FirebaseFunctions
+import com.google.firebase.remoteconfig.FirebaseRemoteConfig
+import com.google.firebase.remoteconfig.FirebaseRemoteConfigSettings
+import com.google.firebase.crashlytics.FirebaseCrashlytics
+import com.kishan.trackeasy.BuildConfig
+import com.kishan.trackeasy.AdConfig
+import android.content.Intent
+import android.provider.Settings
 
 class ScanBillActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -79,6 +88,8 @@ class ScanBillActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanBillScreen(onBackClick: () -> Unit) {
+    val functions = com.google.firebase.functions.FirebaseFunctions.getInstance()
+    val remoteConfig = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance()
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
@@ -94,7 +105,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
 
     // Local Preferences & Ad Limits
     val userPrefs = remember { UserPreferences(context) }
-    val scanCredits by userPrefs.scanCreditsFlow.collectAsState(initial = 0)
+    var scanCredits by remember { mutableIntStateOf(0) }
     val adsWatchedToday by userPrefs.adsWatchedTodayFlow.collectAsState(initial = 0)
     val lastAdWatchDate by userPrefs.lastAdWatchDateFlow.collectAsState(initial = "")
 
@@ -119,34 +130,61 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
     val loadRewardedAd = {
         isAdLoading = true
         isAdBlocked = false
-        val adRequest = AdRequest.Builder().build()
-        RewardedAd.load(
-            context,
-            "ca-app-pub-3940256099942544/5224354917", // Test Ad Unit ID
-            adRequest,
-            object : RewardedAdLoadCallback() {
-                override fun onAdFailedToLoad(adError: LoadAdError) {
-                    isAdLoading = false
-                    rewardedAd = null
-                    // Identify DNS / AdBlock Network error
-                    if (adError.code == AdRequest.ERROR_CODE_NETWORK_ERROR ||
-                        adError.code == AdRequest.ERROR_CODE_INTERNAL_ERROR) {
-                        isAdBlocked = true
+        coroutineScope.launch {
+            try {
+                remoteConfig.fetchAndActivate().await()
+                var adUnitId = remoteConfig.getString("rewarded_ad_id")
+                if (adUnitId.isEmpty()) {
+                    adUnitId = AdConfig.rewardedId // Fallback to local
+                }
+                
+                // Assert Prod vs Dev ID Usage
+                if (!BuildConfig.DEBUG && adUnitId.contains("3940256099942544")) {
+                    FirebaseCrashlytics.getInstance().recordException(
+                        Exception("Test AdMob ID used in Production Release!")
+                    )
+                }
+
+                val adRequest = AdRequest.Builder().build()
+                RewardedAd.load(
+                    context,
+                    adUnitId,
+                    adRequest,
+                    object : RewardedAdLoadCallback() {
+                        override fun onAdFailedToLoad(adError: LoadAdError) {
+                            isAdLoading = false
+                            rewardedAd = null
+                            if (adError.code == AdRequest.ERROR_CODE_NETWORK_ERROR ||
+                                adError.code == AdRequest.ERROR_CODE_INTERNAL_ERROR) {
+                                isAdBlocked = true
+                            }
+                            Log.d("ScanBill", "Ad failed to load: ${adError.message}")
+                        }
+                        override fun onAdLoaded(ad: RewardedAd) {
+                            isAdLoading = false
+                            isAdBlocked = false
+                            rewardedAd = ad
+                        }
                     }
-                    Log.d("ScanBill", "Ad failed to load: ${adError.message}")
-                }
-                override fun onAdLoaded(ad: RewardedAd) {
-                    isAdLoading = false
-                    isAdBlocked = false
-                    rewardedAd = ad
-                }
+                )
+            } catch (e: Exception) {
+                isAdLoading = false
+                Log.e("ScanBill", "Failed to fetch remote config", e)
             }
-        )
+        }
     }
 
     LaunchedEffect(Unit) {
         loadRewardedAd()
     }
+
+    // Ad Control States
+    var isHandlingAdFlow by remember { mutableStateOf(false) }
+    var adsWatchedThisMonth by remember { mutableIntStateOf(0) }
+
+
+
+
 
     // OCR States
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
@@ -181,6 +219,10 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                 val currentMonth = SimpleDateFormat("yyyy-MM", Locale.getDefault()).format(Date())
                 val resetMonth = doc.getString("scanResetMonth") ?: ""
                 var currentScans = (doc.getLong("scanCount") ?: 0L).toInt()
+                
+                // Load Ad credits and quotas from Firestore
+                scanCredits = (doc.getLong("scanCredits") ?: 0L).toInt()
+                adsWatchedThisMonth = (doc.getLong("adsWatchedThisMonth") ?: 0L).toInt()
 
                 if (resetMonth != currentMonth) {
                     val currentDay =
@@ -194,7 +236,11 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                         currentScans = 0
                         db.collection("users")
                                 .document(uid)
-                                .update(mapOf("scanCount" to 0, "scanResetMonth" to currentMonth))
+                                .update(mapOf(
+                                    "scanCount" to 0, 
+                                    "adsWatchedThisMonth" to 0,
+                                    "scanResetMonth" to currentMonth
+                                ))
                     }
                 }
                 scanCount = currentScans
@@ -207,21 +253,39 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
         }
     }
 
+    // 1.5 Realtime Listener for Instant AdMob Reward Sync from Vercel
+    DisposableEffect(uid) {
+        if (uid == null) return@DisposableEffect onDispose {}
+        
+        val listener = db.collection("users").document(uid).addSnapshotListener { snapshot, error ->
+            if (error != null || snapshot == null || !snapshot.exists()) return@addSnapshotListener
+            
+            scanCredits = (snapshot.getLong("scanCredits") ?: 0L).toInt()
+            adsWatchedThisMonth = (snapshot.getLong("adsWatchedThisMonth") ?: 0L).toInt()
+            scanCount = (snapshot.getLong("scanCount") ?: 0L).toInt()
+        }
+        
+        onDispose { listener.remove() }
+    }
+
     val handleScanAttempt = { action: () -> Unit ->
         if (userType.equals("pro", ignoreCase = true) || scanCount < 10) {
             action() // Use monthly free scans
         } else if (scanCredits > 0) {
             action() // Use locally earned ad credits
         } else {
-            // Out of both free scans and ad credits
-            if (adsWatchedToday >= 10) {
+            // Check limits & cooldown
+            val now = System.currentTimeMillis()
+            val cooldownRemaining = 5 * 60 * 1000 - (now - (lastAdWatchDate.toLongOrNull() ?: 0L))
+            
+            if (adsWatchedThisMonth >= 8) {
                 showMaxAdsDialog = true
+            } else if (cooldownRemaining > 0 && lastAdWatchDate.isNotEmpty()) {
+                val sec = cooldownRemaining / 1000
+                Toast.makeText(context, "Please wait ${sec/60}m ${sec%60}s before watching another ad.", Toast.LENGTH_SHORT).show()
             } else if (isAdBlocked) {
                 showAdBlockDialog = true
                 loadRewardedAd()
-            } else if (rewardedAd == null && !isAdLoading) {
-                loadRewardedAd()
-                Toast.makeText(context, "Loading Ad, please try again in a few seconds...", Toast.LENGTH_SHORT).show()
             } else {
                 showAdPromptDialog = true
             }
@@ -229,21 +293,51 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
     }
 
     val showRewardedAd = {
-        rewardedAd?.let { ad ->
-            val activityContext = context as android.app.Activity
-            ad.show(activityContext) { _ ->
-                // User earned reward
-                coroutineScope.launch {
-                    userPrefs.setScanCredits(scanCredits + 2)
-                    userPrefs.setAdsWatchedToday(adsWatchedToday + 1)
-                    userPrefs.setLastAdWatchDate(todayStr)
-                    Toast.makeText(context, "Earned 2 Scan Credits!", Toast.LENGTH_SHORT).show()
+        if (!isHandlingAdFlow) {
+            isHandlingAdFlow = true
+            showAdPromptDialog = false
+
+            rewardedAd?.let { ad ->
+                val activityContext = context as android.app.Activity
+                
+                ad.fullScreenContentCallback = object : com.google.android.gms.ads.FullScreenContentCallback() {
+                    override fun onAdDismissedFullScreenContent() {
+                        isHandlingAdFlow = false
+                        rewardedAd = null
+                        loadRewardedAd()
+                    }
+                    override fun onAdFailedToShowFullScreenContent(adError: com.google.android.gms.ads.AdError) {
+                        isHandlingAdFlow = false
+                        rewardedAd = null
+                        loadRewardedAd()
+                        Toast.makeText(context, "Failed to display ad.", Toast.LENGTH_SHORT).show()
+                    }
                 }
+
+                if (uid != null) {
+                    val options = com.google.android.gms.ads.rewarded.ServerSideVerificationOptions.Builder()
+                        .setUserId(uid)
+                        .build()
+                    ad.setServerSideVerificationOptions(options)
+                }
+
+                ad.show(activityContext) { _ ->
+                    // Ad was fully watched. 
+                    // The actual secure database update to add credits is handled on the Vercel SSV server!
+                    // Here we just locally update the UI so the user doesn't have to wait.
+                    coroutineScope.launch {
+                        userPrefs.setLastAdWatchDate(System.currentTimeMillis().toString())
+                        Toast.makeText(context, "Ad finished! Adding credit securely...", Toast.LENGTH_LONG).show()
+                        isHandlingAdFlow = false
+                        // The DisposableEffect SnapshotListener will automatically update the UI when Vercel is done!
+                    }
+                }
+            } ?: run {
+                isHandlingAdFlow = false
+                Toast.makeText(context, "Ad isn't ready. Please wait.", Toast.LENGTH_SHORT).show()
+                loadRewardedAd()
             }
-            rewardedAd = null
-            loadRewardedAd()
         }
-        showAdPromptDialog = false
     }
 
     // 2. Camera & Image Launchers
@@ -336,7 +430,6 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
             coroutineScope.launch {
                 try {
                     val firestoreDb = FirebaseFirestore.getInstance()
-                    val storage = FirebaseStorage.getInstance().reference
 
                     val cleanAmount = amount.toDoubleOrNull() ?: 0.0
 
@@ -377,12 +470,16 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                     val currentUri = selectedImageUri
                     if (currentUri != null) {
                         try {
-                            val ref =
-                                    storage.child("receipts/$uid/${System.currentTimeMillis()}.jpg")
-                            ref.putFile(currentUri).await()
-                            imageUrl = ref.downloadUrl.await().toString()
+                            val receiptsDir = java.io.File(context.filesDir, "receipts").apply { mkdirs() }
+                            val localFile = java.io.File(receiptsDir, "${System.currentTimeMillis()}.jpg")
+                            context.contentResolver.openInputStream(currentUri)?.use { input ->
+                                java.io.FileOutputStream(localFile).use { output ->
+                                    input.copyTo(output)
+                                }
+                            }
+                            imageUrl = localFile.absolutePath
                         } catch (e: Exception) {
-                            Log.e("ScanBill", "Image upload failed", e)
+                            Log.e("ScanBill", "Image local save failed", e)
                         }
                     }
 
@@ -418,8 +515,15 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                                     )
                                     .await()
                         } else if (scanCredits > 0) {
-                            // Deduct earned credit instead
-                            userPrefs.setScanCredits(scanCredits - 1)
+                            // Deduct earned credit atomically and track usage
+                            firestoreDb
+                                    .collection("users")
+                                    .document(uid)
+                                    .update(mapOf(
+                                            "scanCredits" to com.google.firebase.firestore.FieldValue.increment(-1),
+                                            "scanCount" to com.google.firebase.firestore.FieldValue.increment(1)
+                                    ))
+                                    .await()
                         }
                     }
 
@@ -463,27 +567,71 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
     // Dialogs
     if (showAdPromptDialog) {
         AlertDialog(
-            onDismissRequest = { showAdPromptDialog = false },
-            title = { Text("Out of free scans") },
-            text = { Text("Watch a short video ad to earn 2 free OCR scan credits.") },
+            onDismissRequest = { 
+                if (!isHandlingAdFlow) showAdPromptDialog = false 
+            },
+            title = {
+                Text(
+                    text = "Unlock Premium Scans",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
+            },
+            text = {
+                Column {
+                    Text("Out of free OCR scans? Watch a short sponsored video to instantly earn 2 premium scan credits!")
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Text(
+                        text = "Monthly Quota: $adsWatchedThisMonth / 8 Ads Watched",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
             confirmButton = {
-                Button(onClick = { showRewardedAd() }) {
-                    Text("Watch Ad")
+                Button(
+                    onClick = { showRewardedAd() },
+                    enabled = !isHandlingAdFlow,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                         containerColor = MaterialTheme.colorScheme.primary,
+                         contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (isHandlingAdFlow) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            color = MaterialTheme.colorScheme.onPrimary,
+                            strokeWidth = 2.dp
+                        )
+                    } else if (isAdLoading) {
+                        Text("Loading Ad...")
+                    } else if (rewardedAd == null) {
+                        Text("Ad Unavailable")
+                    } else {
+                        Text("Watch Ad to Earn")
+                    }
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showAdPromptDialog = false }) {
-                    Text("Cancel")
+                TextButton(
+                    onClick = { showAdPromptDialog = false },
+                    enabled = !isHandlingAdFlow
+                ) {
+                    Text("Maybe Later")
                 }
-            }
+            },
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
         )
     }
 
     if (showAdBlockDialog) {
         AlertDialog(
             onDismissRequest = { showAdBlockDialog = false },
-            title = { Text("Adblock Detected") },
-            text = { Text("We detected a Private DNS or Adblocker. Please turn it off in your device settings to watch ads and earn credits.") },
+            title = { Text("Network Issue Detected") },
+            text = { Text("We detected a Private DNS, Adblocker, or network issue. Please check your connection or turn off adblockers to watch ads and earn credits.") },
             confirmButton = {
                 Button(onClick = { showAdBlockDialog = false }) {
                     Text("Understood")
@@ -495,8 +643,8 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
     if (showMaxAdsDialog) {
         AlertDialog(
             onDismissRequest = { showMaxAdsDialog = false },
-            title = { Text("Daily Limit Reached") },
-            text = { Text("You have reached the maximum of 10 ads for today. Please try again tomorrow.") },
+            title = { Text("Monthly Limit Reached") },
+            text = { Text("You have reached the strict limit of 8 ads for this month. Please wait until the 1st of next month for the limit to reset, or upgrade to Pro for unlimited scans.") },
             confirmButton = {
                 Button(onClick = { showMaxAdsDialog = false }) {
                     Text("Got it")
@@ -509,6 +657,11 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
             topBar = {
                 ScanTopBar(
                         onBackClick = onBackClick,
+                        onCreditsClick = { 
+                            if (!userType.equals("pro", ignoreCase = true)) {
+                                showAdPromptDialog = true 
+                            }
+                        },
                         scansUsed = if(scanCount < 10) scanCount else 0,
                         maxScans = if(scanCount < 10) 10 else scanCredits,
                         isPro = userType.equals("pro", ignoreCase = true),

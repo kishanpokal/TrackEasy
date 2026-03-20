@@ -1,0 +1,199 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ══════════════════════════════════════════════════════════════
+    // HELPERS
+    // ══════════════════════════════════════════════════════════════
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    // ──────────────────────────────────────────────────────────────
+    // USER DOCUMENT field allowlist (for CREATE only)
+    // ──────────────────────────────────────────────────────────────
+    function validUserCreateFields() {
+      let allowed = [
+        'ownerId', 'username', 'username_lower',
+        'email', 'email_lower', 'pending_email', 'old_email',
+        'nickname', 'tagline',
+        'createdAt', 'updatedAt',
+        'termsAccepted', 'termsAcceptedAt',
+        'onboardingDone', 'notificationsEnabled',
+        'userType',
+        'country', 'phone', 'currency',
+        'walletName', 'walletColor', 'startingBalance',
+        'salary', 'salaryDay',
+        'theme',
+        'notificationPercentage',
+        'scanCount', 'scanResetMonth',
+        'scanCredits', 'adsWatchedThisMonth'
+      ];
+      return request.resource.data.keys().hasOnly(allowed);
+    }
+
+    // ──────────────────────────────────────────────────────────────
+    // SUBCOLLECTION field allowlist (for CREATE only)
+    // ──────────────────────────────────────────────────────────────
+    function validSubCreateFields() {
+      let allowed = [
+        'ownerId', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+        'id', 'name', 'title', 'category', 'type', 'isRecurring',
+        'amount', 'limit', 'currency', 'note', 'monthKey',
+        'date', 'time', 'timezone', 'status', 'vendor', 'imageUrl',
+        'isExpense', 'timestamp',
+        'receiptUrl', 'receiptStoredInCloud',
+        'source', 'tags', 'metadata', 'notesHtml',
+        'recurringType', 'recurringStartDate', 'recurringTime',
+        'recurringFrequency', 'recurringInterval',
+        'recurringWeekdays', 'recurringMonthDays',
+        'recurringEndType', 'recurringEndCount', 'recurringEndDate',
+        'nextRunAt', 'lastRunAt', 'isActive',
+        'overallLimit', 'targetAmount', 'currentAmount',
+        'targetDate', 'priority', 'achievedAt', 'goalId',
+        'notificationPercentage',
+        'username', 'username_lower', 'email', 'email_lower',
+        'pending_email', 'old_email', 'country', 'theme',
+        'termsAccepted', 'termsAcceptedAt',
+        'recurrOnboard_ownerId', 'recurrOnboard_title',
+        'recurrOnboard_amount', 'recurrOnboard_currency',
+        'recurrOnboard_category', 'recurrOnboard_startDate',
+        'recurrOnboard_timeOfDay', 'recurrOnboard_timezone',
+        'recurrOnboard_rule', 'recurrOnboard_status',
+        'recurrOnboard_createdAt'
+      ];
+      return request.resource.data.keys().hasOnly(allowed);
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    // USER DOCUMENT  /users/{userId}
+    // ══════════════════════════════════════════════════════════════
+    match /users/{userId} {
+      allow get:    if isOwner(userId);
+      allow list:   if false;
+
+      // Create: strict — must be owner, must set ownerId, fields validated
+      allow create: if isOwner(userId)
+                    && request.resource.data.ownerId == request.auth.uid
+                    && validUserCreateFields();
+
+      // Update: owner only, ownerId cannot be changed
+      // NO hasOnly() check — because request.resource.data contains the
+      // FULL document after update, including server-written fields like
+      // scanCredits/adsWatchedThisMonth. hasOnly() on update is what was
+      // causing ALL permission errors.
+      allow update: if isOwner(userId)
+                    && request.resource.data.ownerId == resource.data.ownerId;
+
+      // Delete: owner can delete own account
+      allow delete: if isOwner(userId);
+
+      // ────────────────────────────────────────────────────────────
+      // ALL SUBCOLLECTIONS  /users/{userId}/{collection}/{docId}
+      // ────────────────────────────────────────────────────────────
+      match /{collectionName}/{docId} {
+        allow read: if isOwner(userId);
+
+        // Create: strict field validation
+        allow create: if isOwner(userId)
+                      && (!request.resource.data.keys().hasAny(['ownerId']) || request.resource.data.ownerId == request.auth.uid)
+                      && validSubCreateFields();
+
+        // Update: owner only, no field enum (same reason as user doc)
+        allow update: if isOwner(userId)
+                      && (!resource.data.keys().hasAny(['ownerId']) || resource.data.ownerId == request.auth.uid)
+                      && (!request.resource.data.keys().hasAny(['ownerId']) || request.resource.data.ownerId == resource.data.ownerId);
+
+        // Delete: owner only
+        allow delete: if isOwner(userId)
+                      && (!resource.data.keys().hasAny(['ownerId']) || resource.data.ownerId == request.auth.uid);
+      }
+
+      // ────────────────────────────────────────────────────────────
+      // RECURRINGS (explicit stricter path)
+      // ────────────────────────────────────────────────────────────
+      match /recurrings/{recurringId} {
+        allow read: if isOwner(userId);
+
+        allow create: if isOwner(userId)
+                      && request.resource.data.ownerId == request.auth.uid
+                      && request.resource.data.keys().hasAll(['ownerId', 'isRecurring', 'recurringStartDate'])
+                      && validSubCreateFields();
+
+        allow update: if isOwner(userId)
+                      && resource.data.ownerId == request.auth.uid
+                      && request.resource.data.ownerId == resource.data.ownerId;
+
+        allow delete: if isOwner(userId)
+                      && resource.data.ownerId == request.auth.uid;
+      }
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    // WALLETS  /wallets/{userId}
+    // Top-level collection used by MonthlySalaryWorker
+    // ══════════════════════════════════════════════════════════════
+    match /wallets/{userId} {
+      allow read:   if isOwner(userId);
+      allow create: if isOwner(userId);
+      allow update: if isOwner(userId);
+      allow delete: if isOwner(userId);
+
+      match /transactions/{txId} {
+        allow read:   if isOwner(userId);
+        allow create: if isOwner(userId);
+        allow update: if isOwner(userId);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    // USERNAMES  /usernames/{lowerUsername}
+    // ══════════════════════════════════════════════════════════════
+    match /usernames/{lower} {
+      allow read: if true;
+
+      allow create: if signedIn()
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['uid', 'email', 'email_lower']);
+
+      allow update: if signedIn()
+                    && resource.data.uid == request.auth.uid
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['uid', 'email', 'email_lower']);
+
+      allow delete: if signedIn()
+                    && resource.data.uid == request.auth.uid;
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    // EMAILS  /emails/{lowerEmail}
+    // ══════════════════════════════════════════════════════════════
+    match /emails/{lower} {
+      allow read: if false;
+
+      allow create: if signedIn()
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['uid']);
+
+      allow update: if signedIn()
+                    && resource.data.uid == request.auth.uid
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.keys().hasOnly(['uid']);
+
+      allow delete: if signedIn()
+                    && resource.data.uid == request.auth.uid;
+    }
+
+    // ══════════════════════════════════════════════════════════════
+    // CATCH-ALL DENY
+    // ══════════════════════════════════════════════════════════════
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
