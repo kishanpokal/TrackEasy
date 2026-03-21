@@ -170,6 +170,8 @@ class AnalyticsActivity : ComponentActivity() {
 
         override fun onCreate(savedInstanceState: Bundle?) {
                 super.onCreate(savedInstanceState)
+                // Sync theme from Firestore so it matches MainActivity's theme source
+                themeViewModel.loadThemeFromFirestore()
                 setContent {
                         val themeMode by themeViewModel.themeMode.collectAsState()
                         TrackEasyTheme(themeMode = themeMode) {

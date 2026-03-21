@@ -128,6 +128,7 @@ class BudgetActivity : ComponentActivity() {
                 super.onCreate(savedInstanceState)
                 NotificationDispatcher.initialize(this)
                 scheduleMonthlyBudgetReminderIfNeeded()
+                themeViewModel.loadThemeFromFirestore()
                 setContent {
                         val themeMode by themeViewModel.themeMode.collectAsState()
                         TrackEasyTheme(themeMode = themeMode) { AppContent(themeViewModel) }

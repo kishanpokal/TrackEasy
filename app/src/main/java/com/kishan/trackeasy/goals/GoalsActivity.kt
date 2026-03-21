@@ -115,6 +115,7 @@ class GoalsActivity : ComponentActivity() {
         override fun onCreate(savedInstanceState: Bundle?) {
                 super.onCreate(savedInstanceState)
 
+                themeViewModel.loadThemeFromFirestore()
                 setContent {
                         val themeMode by themeViewModel.themeMode.collectAsState()
                         TrackEasyTheme(themeMode = themeMode) { AppContentMain(themeViewModel) }
