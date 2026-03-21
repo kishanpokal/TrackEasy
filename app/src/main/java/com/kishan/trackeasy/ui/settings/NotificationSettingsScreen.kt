@@ -7,6 +7,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.kishan.trackeasy.BuildConfig
 import com.kishan.trackeasy.notifications.NotificationEngine
 import com.kishan.trackeasy.notifications.NotificationStateTracker
 import kotlinx.coroutines.launch
@@ -79,34 +80,36 @@ fun NotificationSettingsScreen(onDone: () -> Unit = {}) {
                     steps = 23
             )
 
-            TextButton(
-                    onClick = { /* Navigation to Debug Screen - requires integration with your nav graph */
-                    },
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-            ) {
-                Text(
-                        "View Notification Health & Debug Info",
-                        style = MaterialTheme.typography.labelMedium
-                )
+            // Debug-only tools — hidden in production builds
+            if (BuildConfig.DEBUG) {
+                TextButton(
+                        onClick = { /* Navigation to Debug Screen */ },
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                ) {
+                    Text(
+                            "View Notification Health & Debug Info",
+                            style = MaterialTheme.typography.labelMedium
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                Button(
+                        onClick = {
+                            coroutineScope.launch {
+                                NotificationEngine.dailyExpenseReminder(
+                                        context,
+                                        "test_notification_key"
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors =
+                                ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.secondary
+                                )
+                ) { Text("Send Test Notification") }
             }
-
-            Spacer(Modifier.height(8.dp))
-
-            Button(
-                    onClick = {
-                        coroutineScope.launch {
-                            NotificationEngine.dailyExpenseReminder(
-                                    context,
-                                    "test_notification_key"
-                            )
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    colors =
-                            ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.secondary
-                            )
-            ) { Text("Send Test Notification") }
 
             Spacer(Modifier.height(8.dp))
 

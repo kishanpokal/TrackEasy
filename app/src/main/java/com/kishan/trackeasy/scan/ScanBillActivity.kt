@@ -131,46 +131,46 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
         isAdLoading = true
         isAdBlocked = false
         coroutineScope.launch {
+            var adUnitId = AdConfig.rewardedId
             try {
                 remoteConfig.fetchAndActivate().await()
-                var adUnitId = remoteConfig.getString("rewarded_ad_id")
-                if (adUnitId.isEmpty()) {
-                    adUnitId = AdConfig.rewardedId // Fallback to local
+                val remoteId = remoteConfig.getString("rewarded_ad_id")
+                if (remoteId.isNotEmpty()) {
+                    adUnitId = remoteId
                 }
-                
-                // Assert Prod vs Dev ID Usage
-                if (!BuildConfig.DEBUG && adUnitId.contains("3940256099942544")) {
-                    FirebaseCrashlytics.getInstance().recordException(
-                        Exception("Test AdMob ID used in Production Release!")
-                    )
-                }
-
-                val adRequest = AdRequest.Builder().build()
-                RewardedAd.load(
-                    context,
-                    adUnitId,
-                    adRequest,
-                    object : RewardedAdLoadCallback() {
-                        override fun onAdFailedToLoad(adError: LoadAdError) {
-                            isAdLoading = false
-                            rewardedAd = null
-                            if (adError.code == AdRequest.ERROR_CODE_NETWORK_ERROR ||
-                                adError.code == AdRequest.ERROR_CODE_INTERNAL_ERROR) {
-                                isAdBlocked = true
-                            }
-                            Log.d("ScanBill", "Ad failed to load: ${adError.message}")
-                        }
-                        override fun onAdLoaded(ad: RewardedAd) {
-                            isAdLoading = false
-                            isAdBlocked = false
-                            rewardedAd = ad
-                        }
-                    }
-                )
             } catch (e: Exception) {
-                isAdLoading = false
-                Log.e("ScanBill", "Failed to fetch remote config", e)
+                Log.e("ScanBill", "Failed to fetch remote config, using fallback", e)
             }
+            
+            // Assert Prod vs Dev ID Usage
+            if (!BuildConfig.DEBUG && adUnitId.contains("3940256099942544")) {
+                FirebaseCrashlytics.getInstance().recordException(
+                    Exception("Test AdMob ID used in Production Release!")
+                )
+            }
+
+            val adRequest = AdRequest.Builder().build()
+            RewardedAd.load(
+                context,
+                adUnitId,
+                adRequest,
+                object : RewardedAdLoadCallback() {
+                    override fun onAdFailedToLoad(adError: LoadAdError) {
+                        isAdLoading = false
+                        rewardedAd = null
+                        if (adError.code == AdRequest.ERROR_CODE_NETWORK_ERROR ||
+                            adError.code == AdRequest.ERROR_CODE_INTERNAL_ERROR) {
+                            isAdBlocked = true
+                        }
+                        Log.d("ScanBill", "Ad failed to load: ${adError.message}")
+                    }
+                    override fun onAdLoaded(ad: RewardedAd) {
+                        isAdLoading = false
+                        isAdBlocked = false
+                        rewardedAd = ad
+                    }
+                }
+            )
         }
     }
 
@@ -268,6 +268,11 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
         onDispose { listener.remove() }
     }
 
+    fun isPrivateDnsEnabled(ctx: android.content.Context): Boolean {
+        val mode = Settings.Global.getString(ctx.contentResolver, "private_dns_mode")
+        return mode != null && mode != "off"
+    }
+
     val handleScanAttempt = { action: () -> Unit ->
         if (userType.equals("pro", ignoreCase = true) || scanCount < 10) {
             action() // Use monthly free scans
@@ -283,9 +288,6 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
             } else if (cooldownRemaining > 0 && lastAdWatchDate.isNotEmpty()) {
                 val sec = cooldownRemaining / 1000
                 Toast.makeText(context, "Please wait ${sec/60}m ${sec%60}s before watching another ad.", Toast.LENGTH_SHORT).show()
-            } else if (isAdBlocked) {
-                showAdBlockDialog = true
-                loadRewardedAd()
             } else {
                 showAdPromptDialog = true
             }
@@ -351,13 +353,20 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
 
     var tempPhotoUri by remember { mutableStateOf<Uri?>(null) }
     val cameraLauncher =
-            rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
+            rememberLauncherForActivityResult(object : ActivityResultContracts.TakePicture() {
+                override fun createIntent(context: android.content.Context, input: Uri): Intent {
+                    val intent = super.createIntent(context, input)
+                    intent.putExtra("android.intent.extras.CAMERA_FACING", 0)
+                    intent.putExtra("android.intent.extras.LENS_FACING_FRONT", 0)
+                    intent.putExtra("android.intent.extra.USE_FRONT_CAMERA", false)
+                    return intent
+                }
+            }) { success ->
                 if (success && tempPhotoUri != null) {
                     selectedImageUri = tempPhotoUri
                     showResults = false
                 }
             }
-
     val permissionLauncher =
             rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted
                 ->
@@ -366,7 +375,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                     tempPhotoUri =
                             FileProvider.getUriForFile(
                                     context,
-                                    "${context.packageName}.provider",
+                                    "${context.packageName}.fileprovider",
                                     photoFile
                             )
                     val uriToLaunch = tempPhotoUri
@@ -590,7 +599,15 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
             },
             confirmButton = {
                 Button(
-                    onClick = { showRewardedAd() },
+                    onClick = { 
+                        if (isPrivateDnsEnabled(context) || isAdBlocked) {
+                            showAdPromptDialog = false
+                            showAdBlockDialog = true
+                            loadRewardedAd()
+                        } else {
+                            showRewardedAd() 
+                        }
+                    },
                     enabled = !isHandlingAdFlow,
                     shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -607,7 +624,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                         )
                     } else if (isAdLoading) {
                         Text("Loading Ad...")
-                    } else if (rewardedAd == null) {
+                    } else if (rewardedAd == null && !isAdBlocked) {
                         Text("Ad Unavailable")
                     } else {
                         Text("Watch Ad to Earn")
@@ -692,7 +709,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                                 tempPhotoUri =
                                         FileProvider.getUriForFile(
                                                 context,
-                                                "${context.packageName}.provider",
+                                                "${context.packageName}.fileprovider",
                                                 photoFile
                                         )
                                 val uri = tempPhotoUri
