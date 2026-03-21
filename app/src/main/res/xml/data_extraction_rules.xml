@@ -1,13 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <!-- Exclude sensitive user data from cloud backup -->
-        <exclude domain="sharedpref" path="." />
-        <exclude domain="database" path="." />
+        <!-- Exclude sensitive user data from cloud backup by only including standard files -->
+        <include domain="file" path="." />
+        <include domain="root" path="." />
     </cloud-backup>
     <device-transfer>
         <!-- Allow device-to-device transfer of preferences only -->
         <include domain="sharedpref" path="." />
-        <exclude domain="database" path="." />
     </device-transfer>
 </data-extraction-rules>

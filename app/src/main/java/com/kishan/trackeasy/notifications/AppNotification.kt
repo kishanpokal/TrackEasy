@@ -105,4 +105,15 @@ sealed class AppNotification {
         override val destination = "analytics"
         override val colorInt: Int = 0xFF7E57C2.toInt() // Deep Purple
     }
+
+    /** Monthly Salary auto-credited. */
+    data class SalaryCredit(
+            override val title: String,
+            override val message: String
+    ) : AppNotification() {
+        override val channelId = NotificationDispatcher.CHANNEL_GENERAL
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_summary
+        override val destination = "home"
+        override val colorInt: Int = 0xFF4CAF50.toInt() // Green
+    }
 }

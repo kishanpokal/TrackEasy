@@ -1736,10 +1736,10 @@ private fun WalletColorPicker(
         val colors =
                 listOf(
                         colorScheme.primary,
-                        Color(0xFFECAAC6),
-                        Color(0xFF5B21B6),
-                        Color(0xFF0369A1), // light pink
-                        Color(0xFF475569)
+                        Color(0xFF0D9488), // Teal
+                        Color(0xFF2563EB), // Blue
+                        Color(0xFF7C3AED), // Purple
+                        Color(0xFFE11D48)  // Rose
                 )
 
         LazyRow(

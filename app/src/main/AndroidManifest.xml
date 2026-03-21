@@ -37,10 +37,17 @@
             android:resource="@xml/gma_ad_services_config"
             tools:replace="android:resource" />
 
-        <!-- WorkManager (manual control via Configuration.Provider) -->
-        <meta-data
-            android:name="androidx.work.WorkManagerInitializer"
-            android:value="false" />
+        <!-- Disable default App Startup initialization of WorkManager since we use Configuration.Provider -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <!-- FileProvider -->
         <provider

@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.notifications
+package com.kishan.trackeasy.notifications
 
 import com.kishan.trackeasy.home.MainActivity
 
@@ -257,6 +257,8 @@ object NotificationDispatcher {
                                 null // Critical alerts are always standalone
                         is AppNotification.WeeklySummary ->
                                 null // Weekly summaries are standalone
+                        is AppNotification.SalaryCredit ->
+                                null // Salary credits are singular events
                 }
         }
 
@@ -269,6 +271,7 @@ object NotificationDispatcher {
                         is AppNotification.DailyReminder -> NotificationCompat.CATEGORY_REMINDER
                         is AppNotification.Motivation -> NotificationCompat.CATEGORY_RECOMMENDATION
                         is AppNotification.WeeklySummary -> NotificationCompat.CATEGORY_STATUS
+                        is AppNotification.SalaryCredit -> NotificationCompat.CATEGORY_EVENT
                 }
         }
 

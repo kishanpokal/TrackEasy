@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.*
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -91,54 +92,85 @@ class MonthlySalaryWorker(context: Context, params: WorkerParameters) :
                 val db = FirebaseFirestore.getInstance()
                 try {
                         val userDoc = db.collection("users").document(uid).get().await()
+                        @Suppress("UNCHECKED_CAST")
                         val salaryMap =
                                 userDoc.get("salary") as? Map<String, String>
                                         ?: return Result.failure()
                         val totalSalary = salaryMap.values.sumOf { it.toIntOrNull() ?: 0 }
                         if (totalSalary <= 0) return Result.success()
                         val salaryDay = userDoc.getLong("salaryDay")?.toInt() ?: 8
+
+                        val currentMonthStr = java.text.SimpleDateFormat("yyyy-MM", java.util.Locale.getDefault()).format(java.util.Date())
+                        val lastCredited = userDoc.getString("lastSalaryCreditMonth")
+                        if (lastCredited == currentMonthStr) {
+                                scheduleNextMonthlySalary(applicationContext, uid, salaryDay, isFromWorker = true)
+                                return Result.success()
+                        }
+
                         val walletRef = db.collection("wallets").document(uid)
                         val walletDoc = walletRef.get().await()
                         val currentBalance = (walletDoc.getLong("balance") ?: 0L).toLong()
                         val newBalance = currentBalance + totalSalary
                         val batch = db.batch()
                         batch.set(walletRef, mapOf("balance" to newBalance), SetOptions.merge())
-                        val txRef = walletRef.collection("transactions").document()
-                        val transaction =
-                                hashMapOf(
-                                        "type" to "income",
-                                        "source" to "Monthly Salary",
-                                        "amount" to totalSalary,
-                                        "date" to Timestamp.now(),
-                                        "note" to "Monthly salary auto-credited"
-                                )
-                        batch.set(txRef, transaction)
+                        
+                        val userRef = db.collection("users").document(uid)
+                        val incomeRef = userRef.collection("incomes").document()
+                        
+                        val currency = userDoc.getString("currency") ?: "₹"
+                        val dateFormatted = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+                        
+                        val income = hashMapOf<String, Any>(
+                                "ownerId" to uid,
+                                "amount" to totalSalary.toDouble(),
+                                "currency" to currency,
+                                "category" to "Salary",
+                                "source" to "Monthly Salary",
+                                "note" to "Auto-credited monthly salary",
+                                "date" to dateFormatted,
+                                "createdAt" to Timestamp.now()
+                        )
+                        batch.set(incomeRef, income)
+                        batch.set(userRef, mapOf("lastSalaryCreditMonth" to currentMonthStr), SetOptions.merge())
                         batch.commit().await()
-                        scheduleNextMonthlySalary(applicationContext, uid, salaryDay)
+
+                        com.kishan.trackeasy.notifications.NotificationDispatcher.dispatch(
+                                applicationContext,
+                                com.kishan.trackeasy.notifications.AppNotification.SalaryCredit(
+                                        title = "Salary Credited!",
+                                        message = "Your monthly salary of $currency$totalSalary has been added."
+                                )
+                        )
+
+                        scheduleNextMonthlySalary(applicationContext, uid, salaryDay, isFromWorker = true)
                         return Result.success()
                 } catch (e: Exception) {
-                        // Retry instead of failing so salary is added when back online
                         return Result.retry()
                 }
         }
 }
 
-fun scheduleNextMonthlySalary(context: Context, uid: String, salaryDay: Int = 8) {
+fun scheduleNextMonthlySalary(context: Context, uid: String, salaryDay: Int = 8, isFromWorker: Boolean = false) {
         val wm = WorkManager.getInstance(context)
         wm.cancelAllWorkByTag("monthly_salary_$uid")
         val targetDay = salaryDay.coerceIn(1, 28) // clamp to safe range
-        val calendar =
-                Calendar.getInstance().apply {
-                        set(Calendar.DAY_OF_MONTH, targetDay)
-                        set(Calendar.HOUR_OF_DAY, 16)
-                        set(Calendar.MINUTE, 0)
-                        set(Calendar.SECOND, 0)
-                        set(Calendar.MILLISECOND, 0)
-                        // If we already passed this day in current month, schedule for next month
-                        if (before(Calendar.getInstance())) add(Calendar.MONTH, 1)
+        val calendar = Calendar.getInstance().apply {
+                set(Calendar.DAY_OF_MONTH, targetDay)
+                set(Calendar.HOUR_OF_DAY, 8)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+                
+                val now = Calendar.getInstance()
+                if (before(now)) {
+                        if (!isFromWorker && get(Calendar.DAY_OF_MONTH) == now.get(Calendar.DAY_OF_MONTH)) {
+                                // Keep target as today
+                        } else {
+                                add(Calendar.MONTH, 1)
+                        }
                 }
-        val delay = calendar.timeInMillis - System.currentTimeMillis()
-        if (delay <= 0) return
+        }
+        val delay = maxOf(0L, calendar.timeInMillis - System.currentTimeMillis())
         val constraints =
                 Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()
         val request =
@@ -1691,10 +1723,10 @@ private fun WalletColorPicker(
         val colors =
                 listOf(
                         colorScheme.primary,
-                        Color(0xFFECAAC6),
-                        Color(0xFF5B21B6),
-                        Color(0xFF0369A1), // light pink
-                        Color(0xFF475569)
+                        Color(0xFF0D9488), // Teal
+                        Color(0xFF2563EB), // Blue
+                        Color(0xFF7C3AED), // Purple
+                        Color(0xFFE11D48)  // Rose
                 )
         LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
