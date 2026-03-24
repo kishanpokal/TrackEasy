@@ -13,6 +13,12 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.viewModels
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kishan.trackeasy.data.CategoryRepository
+import com.kishan.trackeasy.viewmodel.CategoryViewModel
+import com.kishan.trackeasy.viewmodel.CategoryViewModelFactory
+import com.kishan.trackeasy.models.Category
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
@@ -72,22 +78,7 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-/* ---------------- DATA CLASSES ---------------- */
-data class GoalCategory(val name: String, val icon: ImageVector, val color: Color)
 
-val goalCategories =
-        listOf(
-                GoalCategory("Vacation", Icons.Filled.Flight, Color(0xFF42A5F5)),
-                GoalCategory("Gadgets", Icons.Filled.PhoneAndroid, Color(0xFFFF7043)),
-                GoalCategory("Emergency", Icons.Filled.Security, Color(0xFF66BB6A)),
-                GoalCategory("Education", Icons.Filled.School, Color(0xFFEC407A)),
-                GoalCategory("Health", Icons.Filled.Favorite, Color(0xFFE91E63)),
-                GoalCategory("Vehicle", Icons.Filled.DirectionsCar, Color(0xFF29B6F6)),
-                GoalCategory("Home", Icons.Filled.Home, Color(0xFFAB47BC)),
-                GoalCategory("Debt", Icons.Filled.MoneyOff, Color(0xFFFFEB3B)),
-                GoalCategory("Investment", Icons.AutoMirrored.Filled.TrendingUp, Color(0xFF4CAF50)),
-                GoalCategory("Custom", Icons.Filled.Category, Color(0xFF9E9E9E))
-        )
 
 data class Goal(
         val id: String = "",
@@ -368,6 +359,11 @@ fun GoalScreen(
                         }
                 }
         }
+
+        val repository = remember { CategoryRepository() }
+        val factory = remember(uid, userType) { CategoryViewModelFactory(repository, uid, userType) }
+        val categoryViewModel: CategoryViewModel = viewModel(factory = factory)
+        val goalCategories by categoryViewModel.goalCategories.collectAsStateWithLifecycle(initialValue = emptyList())
 
         // Firebase listeners
         LaunchedEffect(uid) {
@@ -710,6 +706,7 @@ fun GoalScreen(
                                                                                         )
                                                                 ) {
                                                                         EnhancedGoalCard(
+                                                                                goalCategories = goalCategories,
                                                                                 goal = goal,
                                                                                 progress = progress,
                                                                                 currency = currency,
@@ -796,6 +793,7 @@ fun GoalScreen(
                                                                                         )
                                                                 ) {
                                                                         EnhancedGoalCard(
+                                                                                goalCategories = goalCategories,
                                                                                 goal = goal,
                                                                                 progress = progress,
                                                                                 currency = currency,
@@ -884,6 +882,7 @@ fun GoalScreen(
                                                                                         )
                                                                 ) {
                                                                         EnhancedGoalCard(
+                                                                                goalCategories = goalCategories,
                                                                                 goal = goal,
                                                                                 progress = progress,
                                                                                 currency = currency,
@@ -922,6 +921,7 @@ fun GoalScreen(
 
         /* ---------------- DIALOGS ---------------- */
         HandleDialogs(
+                goalCategories = goalCategories,
                 editGoal = editGoal,
                 goalToDelete = goalToDelete,
                 showOverallDialog = showOverallDialog,
@@ -1788,6 +1788,7 @@ fun EmptyGoalsState(walletColor: Color, onCreateGoal: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnhancedGoalCard(
+        goalCategories: List<Category>,
         goal: Goal,
         progress: Double,
         currency: String,
@@ -1798,8 +1799,12 @@ fun EnhancedGoalCard(
         onDelete: () -> Unit,
         onAddContribution: () -> Unit
 ) {
-        val category = goalCategories.find { it.name == goal.category } ?: goalCategories[0]
+        val category = goalCategories.find { it.name == goal.category } ?: goalCategories.firstOrNull() ?: Category(name = goal.category, color = "#9E9E9E", type = "goal")
         var showMenu by remember { mutableStateOf(false) }
+
+        val baseColor = try {
+            android.graphics.Color.parseColor(category.color).let { Color(it) }
+        } catch (e: Exception) { Color.Gray }
 
         // Calculate days left
         val cal = Calendar.getInstance().apply { timeInMillis = goal.targetDate }
@@ -1818,7 +1823,7 @@ fun EnhancedGoalCard(
                                 Triple(Color(0xFFFF5252), "Overdue", Icons.Filled.Warning)
                         GoalStatus.ACTIVE ->
                                 Triple(
-                                        category.color,
+                                        baseColor,
                                         "On Track",
                                         Icons.AutoMirrored.Filled.TrendingUp
                                 )
@@ -1865,7 +1870,7 @@ fun EnhancedGoalCard(
                                 .shadow(
                                         elevation = cardElevation,
                                         shape = RoundedCornerShape(20.dp),
-                                        spotColor = category.color.copy(alpha = 0.2f)
+                                        spotColor = baseColor.copy(alpha = 0.2f)
                                 ),
                 onClick = onClick,
                 shape = RoundedCornerShape(20.dp),
@@ -1881,12 +1886,12 @@ fun EnhancedGoalCard(
                                                                 Brush.horizontalGradient(
                                                                         colors =
                                                                                 listOf(
-                                                                                        category.color
+                                                                                        baseColor
                                                                                                 .copy(
                                                                                                         alpha =
                                                                                                                 0.12f
                                                                                                 ),
-                                                                                        category.color
+                                                                                        baseColor
                                                                                                 .copy(
                                                                                                         alpha =
                                                                                                                 0.06f
@@ -1909,12 +1914,12 @@ fun EnhancedGoalCard(
                                                                                 Brush.radialGradient(
                                                                                         colors =
                                                                                                 listOf(
-                                                                                                        category.color
+                                                                                                        baseColor
                                                                                                                 .copy(
                                                                                                                         alpha =
                                                                                                                                 0.25f
                                                                                                                 ),
-                                                                                                        category.color
+                                                                                                        baseColor
                                                                                                                 .copy(
                                                                                                                         alpha =
                                                                                                                                 0.15f
@@ -1925,11 +1930,11 @@ fun EnhancedGoalCard(
                                                                 ),
                                                 contentAlignment = Alignment.Center
                                         ) {
-                                                Icon(
-                                                        imageVector = category.icon,
-                                                        contentDescription = null,
-                                                        tint = category.color,
-                                                        modifier = Modifier.size(28.dp)
+                                                Text(
+                                                        text = category.name.firstOrNull()?.uppercase() ?: "?",
+                                                        fontSize = 20.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = baseColor
                                                 )
                                         }
 
@@ -2119,7 +2124,7 @@ fun EnhancedGoalCard(
                                                 colors =
                                                         CardDefaults.cardColors(
                                                                 containerColor =
-                                                                        category.color.copy(
+                                                                        baseColor.copy(
                                                                                 alpha = 0.08f
                                                                         )
                                                         )
@@ -2139,7 +2144,7 @@ fun EnhancedGoalCard(
                                                                         Icons.Filled
                                                                                 .AccountBalanceWallet,
                                                                         null,
-                                                                        tint = category.color,
+                                                                        tint = baseColor,
                                                                         modifier =
                                                                                 Modifier.size(14.dp)
                                                                 )
@@ -2161,7 +2166,7 @@ fun EnhancedGoalCard(
                                                                 ),
                                                                 fontSize = 15.sp,
                                                                 fontWeight = FontWeight.Bold,
-                                                                color = category.color,
+                                                                color = baseColor,
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
                                                         )
@@ -2330,8 +2335,8 @@ fun EnhancedGoalCard(
                                                                                                                 GoalStatus
                                                                                                                         .ACTIVE ->
                                                                                                                         listOf(
-                                                                                                                                category.color,
-                                                                                                                                category.color
+                                                                                                                                baseColor,
+                                                                                                                                baseColor
                                                                                                                                         .copy(
                                                                                                                                                 alpha =
                                                                                                                                                         0.8f
@@ -2417,9 +2422,9 @@ fun EnhancedGoalCard(
         }
 }
 
-/* ---------------- DIALOG HANDLER ---------------- */
 @Composable
 fun HandleDialogs(
+        goalCategories: List<Category>,
         editGoal: Goal?,
         goalToDelete: Goal?,
         showOverallDialog: Boolean,
@@ -2486,6 +2491,7 @@ fun HandleDialogs(
 
         editGoal?.let { goal ->
                 EnhancedEditGoalDialog(
+                        goalCategories = goalCategories,
                         initial = goal,
                         currency = currency,
                         walletColor = walletColor,
@@ -2512,6 +2518,7 @@ fun HandleDialogs(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnhancedEditGoalDialog(
+        goalCategories: List<Category>,
         initial: Goal,
         currency: String,
         walletColor: Color,
@@ -2777,14 +2784,18 @@ fun EnhancedEditGoalDialog(
 
                         val selectedCat =
                                 goalCategories.find { it.name == initial.category }
-                                        ?: goalCategories[0]
+                                        ?: goalCategories.firstOrNull() ?: Category(name = initial.category, color = "#9E9E9E", type = "goal")
+
+                        val baseColor = try {
+                            android.graphics.Color.parseColor(selectedCat.color).let { Color(it) }
+                        } catch (e: Exception) { Color.Gray }
                         Card(
                                 modifier = Modifier.fillMaxWidth().clickable { onCategoryClick() },
                                 shape = RoundedCornerShape(14.dp),
                                 colors =
                                         CardDefaults.cardColors(
                                                 containerColor =
-                                                        selectedCat.color.copy(alpha = 0.08f)
+                                                        baseColor.copy(alpha = 0.08f)
                                         )
                         ) {
                                 Row(
@@ -2800,7 +2811,7 @@ fun EnhancedEditGoalDialog(
                                                         modifier =
                                                                 Modifier.size(44.dp)
                                                                         .background(
-                                                                                selectedCat.color
+                                                                                baseColor
                                                                                         .copy(
                                                                                                 alpha =
                                                                                                         0.15f
@@ -2809,11 +2820,11 @@ fun EnhancedEditGoalDialog(
                                                                         ),
                                                         contentAlignment = Alignment.Center
                                                 ) {
-                                                        Icon(
-                                                                selectedCat.icon,
-                                                                null,
-                                                                tint = selectedCat.color,
-                                                                modifier = Modifier.size(22.dp)
+                                                        Text(
+                                                                text = selectedCat.name.firstOrNull()?.uppercase() ?: "?",
+                                                                fontSize = 18.sp,
+                                                                fontWeight = FontWeight.Bold,
+                                                                color = baseColor
                                                         )
                                                 }
                                                 Column {
@@ -2950,8 +2961,9 @@ fun EnhancedEditGoalDialog(
 
         if (showCategoryPicker) {
                 CategoryPickerDialog(
-                        initial.category,
-                        walletColor,
+                        goalCategories = goalCategories,
+                        selectedCategory = initial.category,
+                        walletColor = walletColor,
                         onCategorySelected,
                         onCategoryDismiss
                 )
@@ -3104,6 +3116,7 @@ fun AddContributionDialog(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CategoryPickerDialog(
+        goalCategories: List<Category>,
         selectedCategory: String,
         walletColor: Color,
         onCategorySelected: (String) -> Unit,
@@ -3164,6 +3177,9 @@ fun CategoryPickerDialog(
                                                 row.forEach { category ->
                                                         val isSelected =
                                                                 category.name == selectedCategory
+                                                        val baseColor = try {
+                                                            android.graphics.Color.parseColor(category.color).let { Color(it) }
+                                                        } catch (e: Exception) { Color.Gray }
                                                         Card(
                                                                 modifier =
                                                                         Modifier.weight(1f)
@@ -3178,7 +3194,7 @@ fun CategoryPickerDialog(
                                                                                 containerColor =
                                                                                         if (isSelected
                                                                                         )
-                                                                                                category.color
+                                                                                                baseColor
                                                                                                         .copy(
                                                                                                                 alpha =
                                                                                                                         0.12f
@@ -3216,7 +3232,7 @@ fun CategoryPickerDialog(
                                                                                                         52.dp
                                                                                                 )
                                                                                                 .background(
-                                                                                                        category.color
+                                                                                                        baseColor
                                                                                                                 .copy(
                                                                                                                         alpha =
                                                                                                                                 if (isSelected
@@ -3240,16 +3256,11 @@ fun CategoryPickerDialog(
                                                                                         Alignment
                                                                                                 .Center
                                                                         ) {
-                                                                                Icon(
-                                                                                        category.icon,
-                                                                                        contentDescription =
-                                                                                                null,
-                                                                                        tint =
-                                                                                                category.color,
-                                                                                        modifier =
-                                                                                                Modifier.size(
-                                                                                                        26.dp
-                                                                                                )
+                                                                                Text(
+                                                                                        text = category.name.firstOrNull()?.uppercase() ?: "?",
+                                                                                        fontSize = 20.sp,
+                                                                                        fontWeight = FontWeight.Bold,
+                                                                                        color = baseColor
                                                                                 )
                                                                         }
                                                                         Spacer(
@@ -3278,7 +3289,7 @@ fun CategoryPickerDialog(
                                                                                 color =
                                                                                         if (isSelected
                                                                                         )
-                                                                                                category.color
+                                                                                                baseColor
                                                                                         else
                                                                                                 MaterialTheme
                                                                                                         .colorScheme

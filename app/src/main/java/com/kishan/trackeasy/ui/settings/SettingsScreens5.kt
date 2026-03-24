@@ -6,6 +6,7 @@ import com.kishan.trackeasy.profile.SettingsDest
 import com.kishan.trackeasy.legal.PrivacyPolicyActivity
 import com.kishan.trackeasy.legal.TermsOfUseActivity
 import com.kishan.trackeasy.onboarding.EditOnboardingActivity
+import com.kishan.trackeasy.categories.ManageCategoriesActivity
 
 import android.content.Context
 import android.content.Intent
@@ -200,8 +201,18 @@ fun MainSettingsScreen(
                                 subtitle =
                                         if (currentTheme == ThemeMode.DARK) "Dark Mode"
                                         else "Light Mode",
-                                showDivider = false,
                                 onClick = { onNavigateSheet(SettingsSheet.Theme) }
+                        )
+                        ModernSettingItem(
+                                icon = Icons.Outlined.Category,
+                                title = "Manage Categories",
+                                subtitle = "Customize expense, income & goal categories",
+                                showDivider = false,
+                                onClick = {
+                                        context.startActivity(
+                                                Intent(context, ManageCategoriesActivity::class.java)
+                                        )
+                                }
                         )
                 }
 

@@ -1,5 +1,5 @@
 package com.kishan.trackeasy.scan
-import com.kishan.trackeasy.expense.ExpenseCategory
+import com.kishan.trackeasy.models.Category
 
 import android.net.Uri
 import androidx.compose.animation.Crossfade
@@ -530,7 +530,7 @@ fun ScanOcrResultsCard(
 @Composable
 fun ScanCategoryBottomSheet(
         show: Boolean,
-        categories: List<ExpenseCategory>,
+        categories: List<Category>,
         onDismiss: () -> Unit,
         onSelect: (String) -> Unit
 ) {
@@ -577,7 +577,7 @@ fun ScanCategoryBottomSheet(
                                                                         modifier =
                                                                                 Modifier.size(60.dp)
                                                                                         .background(
-                                                                                                category.color
+                                                                                                Color(android.graphics.Color.parseColor(category.color))
                                                                                                         .copy(
                                                                                                                 alpha =
                                                                                                                         0.15f
@@ -589,15 +589,8 @@ fun ScanCategoryBottomSheet(
                                                                         contentAlignment =
                                                                                 Alignment.Center
                                                                 ) {
-                                                                        Icon(
-                                                                                category.icon,
-                                                                                null,
-                                                                                tint =
-                                                                                        category.color,
-                                                                                modifier =
-                                                                                        Modifier.size(
-                                                                                                30.dp
-                                                                                        )
+                                                                        Box(
+                                                                                modifier = Modifier.size(16.dp).background(Color(android.graphics.Color.parseColor(category.color)), CircleShape)
                                                                         )
                                                                 }
                                                                 Spacer(Modifier.height(8.dp))

@@ -1,5 +1,6 @@
 package com.kishan.trackeasy.expense
 
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.kishan.trackeasy.data.UserPreferences
 
 import android.app.DatePickerDialog
@@ -7,6 +8,7 @@ import android.app.TimePickerDialog
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.content.Intent
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -99,19 +101,7 @@ object ValidationLimits {
 /* ============================================================
 DATA CLASSES
 ============================================================ */
-data class ExpenseCategory(val name: String, val icon: ImageVector, val color: Color)
-
-val expenseCategories =
-        listOf(
-                ExpenseCategory("Food", Icons.Default.Restaurant, Color(0xFFFF6B6B)),
-                ExpenseCategory("Transport", Icons.Default.DirectionsCar, Color(0xFF4ECDC4)),
-                ExpenseCategory("Shopping", Icons.Default.ShoppingBag, Color(0xFFFFD93D)),
-                ExpenseCategory("Entertainment", Icons.Default.Movie, Color(0xFFA8E6CF)),
-                ExpenseCategory("Bills", Icons.Default.Receipt, Color(0xFF95E1D3)),
-                ExpenseCategory("Health", Icons.Default.LocalHospital, Color(0xFFFF8B94)),
-                ExpenseCategory("Education", Icons.Default.School, Color(0xFF6C5CE7)),
-                ExpenseCategory("Other", Icons.Default.MoreHoriz, Color(0xFFB2B2B2))
-        )
+// Removed hardcoded categories
 
 /* ============================================================
 ACTIVITY
@@ -216,8 +206,20 @@ class AddExpenseActivity : ComponentActivity() {
             if (!settingsLoaded) {
                 LoadingScreen(walletColor)
             } else {
+                val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                val repository = remember { com.kishan.trackeasy.data.CategoryRepository() }
+                val factory = remember { com.kishan.trackeasy.viewmodel.CategoryViewModelFactory(repository, currentUid, userType) }
+                val viewModel: com.kishan.trackeasy.viewmodel.CategoryViewModel = androidx.lifecycle.ViewModelProvider(this, factory)[com.kishan.trackeasy.viewmodel.CategoryViewModel::class.java]
+                val categories by viewModel.expenseCategories.collectAsStateWithLifecycle(initialValue = emptyList())
+
                 TrackEasyTheme(themeMode = when (userTheme) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }) {
                     AddExpenseScreen(
+                            categories = categories,
+                            onManageCategories = {
+                                startActivity(Intent(this@AddExpenseActivity, com.kishan.trackeasy.categories.ManageCategoriesActivity::class.java).apply {
+                                    putExtra("INITIAL_TAB", "expense")
+                                })
+                            },
                             currency = currency,
                             walletColor = walletColor,
                             startingBalance = startingBalance,
@@ -318,6 +320,8 @@ MAIN ADD EXPENSE SCREEN — REDESIGNED
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddExpenseScreen(
+        categories: List<com.kishan.trackeasy.models.Category>,
+        onManageCategories: () -> Unit,
         currency: String,
         walletColor: Color,
         startingBalance: Double,
@@ -398,6 +402,7 @@ private fun AddExpenseScreen(
                 // 2. Category
                 AddExpenseAnimatedEntry(visible = startAnimations, delay = 200) {
                     CategorySection(
+                            categories = categories,
                             selectedCategory = selectedCategory,
                             onCategoryClick = {
                                 keyboard?.hide()
@@ -523,6 +528,11 @@ private fun AddExpenseScreen(
 
         if (showCategoryPicker) {
             CategoryBottomSheet(
+                    categories = categories,
+                    onManageCategories = {
+                        showCategoryPicker = false
+                        onManageCategories()
+                    },
                     selectedCategory = selectedCategory,
                     onCategorySelected = {
                         selectedCategory = it
@@ -839,9 +849,9 @@ private fun AmountInputSection(
 CATEGORY SECTION — Premium Card
 ============================================================ */
 @Composable
-private fun CategorySection(selectedCategory: String, onCategoryClick: () -> Unit) {
+private fun CategorySection(categories: List<com.kishan.trackeasy.models.Category>, selectedCategory: String, onCategoryClick: () -> Unit) {
     val category =
-            expenseCategories.find { it.name == selectedCategory } ?: expenseCategories.first()
+            categories.find { it.name == selectedCategory } ?: categories.firstOrNull()
 
     Card(
             modifier = Modifier.fillMaxWidth().clickable(onClick = onCategoryClick),
@@ -863,17 +873,12 @@ private fun CategorySection(selectedCategory: String, onCategoryClick: () -> Uni
                         modifier =
                                 Modifier.size(54.dp)
                                         .background(
-                                                category.color.copy(alpha = 0.2f),
+                                                if (category != null) Color(android.graphics.Color.parseColor(category.color)).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant,
                                                 RoundedCornerShape(16.dp)
                                         ),
                         contentAlignment = Alignment.Center
                 ) {
-                    Icon(
-                            category.icon,
-                            null,
-                            tint = category.color,
-                            modifier = Modifier.size(28.dp)
-                    )
+                    Box(modifier = Modifier.size(16.dp).background(if (category != null) Color(android.graphics.Color.parseColor(category.color)) else Color.Transparent, CircleShape))
                 }
                 Spacer(Modifier.width(16.dp))
                 Column {
@@ -883,7 +888,7 @@ private fun CategorySection(selectedCategory: String, onCategoryClick: () -> Uni
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                            category.name,
+                            category?.name ?: "Select",
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                     )
@@ -1184,6 +1189,8 @@ MODAL BOTTOM SHEET FOR CATEGORY (Replaces standard Dialog)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun CategoryBottomSheet(
+        categories: List<com.kishan.trackeasy.models.Category>,
+        onManageCategories: () -> Unit,
         selectedCategory: String,
         onCategorySelected: (String) -> Unit,
         onDismiss: () -> Unit
@@ -1196,20 +1203,26 @@ private fun CategoryBottomSheet(
             containerColor = MaterialTheme.colorScheme.surface
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
-            Text(
-                    "Choose Category",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
-            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                        "Choose Category",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.Bold
+                )
+                TextButton(onClick = onManageCategories) {
+                    Text("Manage")
+                }
+            }
             Spacer(Modifier.height(24.dp))
 
-            expenseCategories.chunked(4).forEach { row ->
+            categories.chunked(4).forEach { row ->
                 Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     row.forEach { category ->
                         val isSelected = category.name == selectedCategory
+                        val parsedColor = Color(android.graphics.Color.parseColor(category.color))
                         Column(
                                 modifier =
                                         Modifier.weight(1f)
@@ -1221,18 +1234,13 @@ private fun CategoryBottomSheet(
                                     modifier =
                                             Modifier.size(60.dp)
                                                     .background(
-                                                            if (isSelected) category.color
-                                                            else category.color.copy(alpha = 0.15f),
+                                                            if (isSelected) parsedColor
+                                                            else parsedColor.copy(alpha = 0.15f),
                                                             RoundedCornerShape(18.dp)
                                                     ),
                                     contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                        category.icon,
-                                        null,
-                                        tint = if (isSelected) Color.White else category.color,
-                                        modifier = Modifier.size(30.dp)
-                                )
+                                Box(modifier = Modifier.size(16.dp).background(if (isSelected) Color.White else parsedColor, CircleShape))
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(

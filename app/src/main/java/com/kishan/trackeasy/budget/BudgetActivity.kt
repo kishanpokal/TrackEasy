@@ -4,6 +4,12 @@ import com.kishan.trackeasy.analytics.AnalyticsActivity
 import com.kishan.trackeasy.goals.GoalsActivity
 import com.kishan.trackeasy.home.MainActivity
 import com.kishan.trackeasy.profile.ProfileActivity
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kishan.trackeasy.data.CategoryRepository
+import com.kishan.trackeasy.viewmodel.CategoryViewModel
+import com.kishan.trackeasy.viewmodel.CategoryViewModelFactory
+import com.kishan.trackeasy.models.Category
 
 import android.Manifest
 import android.content.Context
@@ -89,20 +95,6 @@ import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-/* ---------------- DATA CLASSES ---------------- */
-data class Category(val name: String, val icon: ImageVector, val color: Color)
-
-val budgetCategories =
-        listOf(
-                Category("Food", Icons.Filled.Restaurant, Color(0xFFEF5350)),
-                Category("Transport", Icons.Filled.DirectionsBus, Color(0xFF42A5F5)),
-                Category("Shopping", Icons.Filled.ShoppingCart, Color(0xFFFF7043)),
-                Category("Entertainment", Icons.Filled.Movie, Color(0xFFAB47BC)),
-                Category("Health", Icons.Filled.Favorite, Color(0xFF66BB6A)),
-                Category("Education", Icons.Filled.School, Color(0xFFEC407A)),
-                Category("Bills", Icons.Filled.Receipt, Color(0xFF29B6F6)),
-                Category("Other", Icons.Filled.Category, Color(0xFF9E9E9E))
-        )
 
 data class Budget(
         val id: String = "",
@@ -484,9 +476,22 @@ fun BudgetScreen(
         themeViewModel: ThemeViewModel,
         onBack: () -> Unit
 ) {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        var userType by remember { mutableStateOf("normal") }
+
+        LaunchedEffect(uid) {
+                FirebaseFirestore.getInstance().collection("users").document(uid).get().addOnSuccessListener { snap ->
+                        userType = snap.getString("userType") ?: "normal"
+                }
+        }
+
+        val repository = remember { CategoryRepository() }
+        val factory = remember(uid, userType) { CategoryViewModelFactory(repository, uid, userType) }
+        val categoryViewModel: CategoryViewModel = viewModel(factory = factory)
+        val budgetCategories by categoryViewModel.budgetCategories.collectAsStateWithLifecycle(initialValue = emptyList())
+
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
-        val uid = FirebaseAuth.getInstance().currentUser?.uid ?: return
         val db = FirebaseFirestore.getInstance()
         val prefs = com.kishan.trackeasy.utils.SecurityPrefs.getPrefs(context, "budget_notifications")
 
@@ -500,7 +505,6 @@ fun BudgetScreen(
         var editBudget by remember { mutableStateOf<Budget?>(null) }
         var showOverallDialog by remember { mutableStateOf(false) }
         var budgetToDelete by remember { mutableStateOf<Budget?>(null) }
-        var userType by remember { mutableStateOf("normal") }
 
         val monthKey = currentMonthKey()
         val expenseListener = remember { mutableStateOf<ListenerRegistration?>(null) }
@@ -512,16 +516,6 @@ fun BudgetScreen(
         val underBudget = categorizedBudgets[BudgetStatus.UNDER_BUDGET] ?: emptyList()
         val nearLimit = categorizedBudgets[BudgetStatus.NEAR_LIMIT] ?: emptyList()
         val overBudget = categorizedBudgets[BudgetStatus.OVER_BUDGET] ?: emptyList()
-
-        LaunchedEffect(uid) {
-                if (uid != null) {
-                        db.collection("users").document(uid).addSnapshotListener { snap, _ ->
-                                if (snap != null && snap.exists()) {
-                                        userType = snap.getString("userType") ?: "normal"
-                                }
-                        }
-                }
-        }
 
         // Firebase listeners
         LaunchedEffect(uid, monthKey) {
@@ -953,6 +947,7 @@ fun BudgetScreen(
                                                                                         )
                                                                 ) {
                                                                         EnhancedBudgetCard(
+                                                                                budgetCategories = budgetCategories,
                                                                                 budget = budget,
                                                                                 spent = spent,
                                                                                 progress = progress,
@@ -1042,6 +1037,7 @@ fun BudgetScreen(
                                                                                         )
                                                                 ) {
                                                                         EnhancedBudgetCard(
+                                                                                budgetCategories = budgetCategories,
                                                                                 budget = budget,
                                                                                 spent = spent,
                                                                                 progress = progress,
@@ -1131,6 +1127,7 @@ fun BudgetScreen(
                                                                                         )
                                                                 ) {
                                                                         EnhancedBudgetCard(
+                                                                                budgetCategories = budgetCategories,
                                                                                 budget = budget,
                                                                                 spent = spent,
                                                                                 progress = progress,
@@ -1166,6 +1163,7 @@ fun BudgetScreen(
 
         /* ---------------- DIALOGS ---------------- */
         HandleBudgetDialogs(
+                                        budgetCategories = budgetCategories,
                 editBudget = editBudget,
                 budgetToDelete = budgetToDelete,
                 showOverallDialog = showOverallDialog,
@@ -1964,6 +1962,7 @@ fun EmptyBudgetsState(walletColor: Color, onCreateBudget: () -> Unit) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnhancedBudgetCard(
+        budgetCategories: List<Category>,
         budget: Budget,
         spent: Double,
         progress: Double,
@@ -1975,7 +1974,7 @@ fun EnhancedBudgetCard(
         onClick: () -> Unit,
         onDelete: () -> Unit
 ) {
-        val category = budgetCategories.find { it.name == budget.category } ?: budgetCategories[0]
+        val category = budgetCategories.find { it.name == budget.category } ?: budgetCategories.firstOrNull() ?: Category(name = budget.category, color = "#9E9E9E", type = "budget")
         var showMenu by remember { mutableStateOf(false) }
 
         // Animated progress for smooth fill
@@ -2007,7 +2006,7 @@ fun EnhancedBudgetCard(
                                 .shadow(
                                         elevation = 3.dp,
                                         shape = RoundedCornerShape(20.dp),
-                                        spotColor = category.color.copy(alpha = 0.2f)
+                                        spotColor = (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray).copy(alpha = 0.2f)
                                 ),
                 onClick = onClick,
                 shape = RoundedCornerShape(20.dp),
@@ -2022,12 +2021,12 @@ fun EnhancedBudgetCard(
                                                                 Brush.horizontalGradient(
                                                                         colors =
                                                                                 listOf(
-                                                                                        category.color
+                                                                                        (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                                                                 .copy(
                                                                                                         alpha =
                                                                                                                 0.12f
                                                                                                 ),
-                                                                                        category.color
+                                                                                        (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                                                                 .copy(
                                                                                                         alpha =
                                                                                                                 0.06f
@@ -2050,12 +2049,12 @@ fun EnhancedBudgetCard(
                                                                                 Brush.radialGradient(
                                                                                         colors =
                                                                                                 listOf(
-                                                                                                        category.color
+                                                                                                        (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                                                                                 .copy(
                                                                                                                         alpha =
                                                                                                                                 0.25f
                                                                                                                 ),
-                                                                                                        category.color
+                                                                                                        (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                                                                                 .copy(
                                                                                                                         alpha =
                                                                                                                                 0.15f
@@ -2066,11 +2065,11 @@ fun EnhancedBudgetCard(
                                                                 ),
                                                 contentAlignment = Alignment.Center
                                         ) {
-                                                Icon(
-                                                        imageVector = category.icon,
-                                                        contentDescription = null,
-                                                        tint = category.color,
-                                                        modifier = Modifier.size(28.dp)
+                                                Text(
+                                                        text = budget.category.firstOrNull()?.uppercase() ?: "?",
+                                                        fontSize = 24.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        color = (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                 )
                                         }
 
@@ -2174,7 +2173,7 @@ fun EnhancedBudgetCard(
                                                 colors =
                                                         CardDefaults.cardColors(
                                                                 containerColor =
-                                                                        category.color.copy(
+                                                                        (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray).copy(
                                                                                 alpha = 0.08f
                                                                         )
                                                         )
@@ -2193,7 +2192,7 @@ fun EnhancedBudgetCard(
                                                                 Icon(
                                                                         Icons.Filled.Payment,
                                                                         null,
-                                                                        tint = category.color,
+                                                                        tint = (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray),
                                                                         modifier =
                                                                                 Modifier.size(14.dp)
                                                                 )
@@ -2215,7 +2214,7 @@ fun EnhancedBudgetCard(
                                                                 color =
                                                                         if (progress > 1.0)
                                                                                 Color(0xFFFF5252)
-                                                                        else category.color,
+                                                                        else (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray),
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis
                                                         )
@@ -2334,6 +2333,8 @@ fun EnhancedBudgetCard(
                                                 }
                                         }
 
+                                        val baseColor = category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray
+
                                         Box(
                                                 modifier =
                                                         Modifier.fillMaxWidth()
@@ -2364,12 +2365,8 @@ fun EnhancedBudgetCard(
                                                                                                                 BudgetStatus
                                                                                                                         .UNDER_BUDGET ->
                                                                                                                         listOf(
-                                                                                                                                category.color,
-                                                                                                                                category.color
-                                                                                                                                        .copy(
-                                                                                                                                                alpha =
-                                                                                                                                                        0.8f
-                                                                                                                                        )
+                                                                                                                                baseColor,
+                                                                                                                                baseColor.copy(alpha = 0.8f)
                                                                                                                         )
                                                                                                                 BudgetStatus
                                                                                                                         .NEAR_LIMIT ->
@@ -2475,6 +2472,7 @@ fun EnhancedBudgetCard(
 /* ---------------- DIALOG HANDLER ---------------- */
 @Composable
 fun HandleBudgetDialogs(
+        budgetCategories: List<Category>,
         editBudget: Budget?,
         budgetToDelete: Budget?,
         showOverallDialog: Boolean,
@@ -2533,6 +2531,7 @@ fun HandleBudgetDialogs(
 
         editBudget?.let { budget ->
                 EnhancedEditBudgetDialog(
+                        budgetCategories = budgetCategories,
                         initial = budget,
                         currency = currency,
                         walletColor = walletColor,
@@ -2546,6 +2545,7 @@ fun HandleBudgetDialogs(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnhancedEditBudgetDialog(
+        budgetCategories: List<Category>,
         initial: Budget,
         currency: String,
         walletColor: Color,
@@ -2755,14 +2755,14 @@ fun EnhancedEditBudgetDialog(
                         Spacer(Modifier.height(12.dp))
 
                         val selectedCat =
-                                budgetCategories.find { it.name == category } ?: budgetCategories[0]
+                                budgetCategories.find { it.name == category } ?: budgetCategories.firstOrNull()
                         Card(
                                 modifier = Modifier.fillMaxWidth().clickable { showPicker = true },
                                 shape = RoundedCornerShape(14.dp),
                                 colors =
                                         CardDefaults.cardColors(
                                                 containerColor =
-                                                        selectedCat.color.copy(alpha = 0.08f)
+                                                        (selectedCat?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray).copy(alpha = 0.08f)
                                         )
                         ) {
                                 Row(
@@ -2778,7 +2778,7 @@ fun EnhancedEditBudgetDialog(
                                                         modifier =
                                                                 Modifier.size(44.dp)
                                                                         .background(
-                                                                                selectedCat.color
+                                                                                (selectedCat?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                                                         .copy(
                                                                                                 alpha =
                                                                                                         0.15f
@@ -2787,12 +2787,7 @@ fun EnhancedEditBudgetDialog(
                                                                         ),
                                                         contentAlignment = Alignment.Center
                                                 ) {
-                                                        Icon(
-                                                                selectedCat.icon,
-                                                                null,
-                                                                tint = selectedCat.color,
-                                                                modifier = Modifier.size(22.dp)
-                                                        )
+                                                        Box(modifier = Modifier.size(16.dp).background(selectedCat?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray, CircleShape))
                                                 }
                                                 Column {
                                                         Text(
@@ -2805,7 +2800,7 @@ fun EnhancedEditBudgetDialog(
                                                                                 .onSurfaceVariant
                                                         )
                                                         Text(
-                                                                selectedCat.name,
+                                                                (selectedCat?.name ?: "Select"),
                                                                 style =
                                                                         MaterialTheme.typography
                                                                                 .bodyLarge,
@@ -2887,7 +2882,8 @@ fun EnhancedEditBudgetDialog(
 
                 if (showPicker) {
                         EnhancedCategoryPickerDialog(
-                                category,
+                                                        budgetCategories,
+                                                        category,
                                 walletColor,
                                 { cat ->
                                         category = cat
@@ -2900,6 +2896,7 @@ fun EnhancedEditBudgetDialog(
 
 @Composable
 fun EnhancedCategoryPickerDialog(
+        budgetCategories: List<Category>,
         selectedCategory: String,
         walletColor: Color,
         onCategorySelected: (String) -> Unit,
@@ -2968,7 +2965,7 @@ fun EnhancedCategoryPickerDialog(
                                                                                 containerColor =
                                                                                         if (isSelected
                                                                                         )
-                                                                                                category.color
+                                                                                                (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                                                                         .copy(
                                                                                                                 alpha =
                                                                                                                         0.12f
@@ -3006,7 +3003,7 @@ fun EnhancedCategoryPickerDialog(
                                                                                                         52.dp
                                                                                                 )
                                                                                                 .background(
-                                                                                                        category.color
+                                                                                                        (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                                                                                 .copy(
                                                                                                                         alpha =
                                                                                                                                 if (isSelected
@@ -3030,16 +3027,10 @@ fun EnhancedCategoryPickerDialog(
                                                                                         Alignment
                                                                                                 .Center
                                                                         ) {
-                                                                                Icon(
-                                                                                        category.icon,
-                                                                                        null,
-                                                                                        tint =
-                                                                                                category.color,
-                                                                                        modifier =
-                                                                                                Modifier.size(
-                                                                                                        26.dp
-                                                                                                )
-                                                                                )
+                                                                                Box(
+                            modifier = Modifier.size(16.dp)
+                                     .background((category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray), CircleShape)
+                        )
                                                                         }
                                                                         Spacer(
                                                                                 modifier =
@@ -3067,7 +3058,7 @@ fun EnhancedCategoryPickerDialog(
                                                                                 color =
                                                                                         if (isSelected
                                                                                         )
-                                                                                                category.color
+                                                                                                (category?.let { Color(android.graphics.Color.parseColor(it.color)) } ?: Color.Gray)
                                                                                         else
                                                                                                 MaterialTheme
                                                                                                         .colorScheme

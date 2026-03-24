@@ -7,6 +7,12 @@ import android.app.TimePickerDialog
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kishan.trackeasy.data.CategoryRepository
+import com.kishan.trackeasy.models.Category
+import com.kishan.trackeasy.viewmodel.CategoryViewModel
+import com.kishan.trackeasy.viewmodel.CategoryViewModelFactory
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -276,6 +282,18 @@ private fun EditExpenseScreen(
         onBack: () -> Unit,
         onSaved: () -> Unit
 ) {
+        val uid_cat = FirebaseAuth.getInstance().currentUser?.uid ?: return
+        var userType by remember { mutableStateOf("normal") }
+        LaunchedEffect(uid_cat) {
+                FirebaseFirestore.getInstance().collection("users").document(uid_cat).get().addOnSuccessListener { snap ->
+                        userType = snap.getString("userType") ?: "normal"
+                }
+        }
+        val repository = remember { CategoryRepository() }
+        val factory = remember(uid_cat, userType) { CategoryViewModelFactory(repository, uid_cat, userType) }
+        val categoryViewModel: CategoryViewModel = viewModel(factory = factory)
+        val expenseCategories by categoryViewModel.expenseCategories.collectAsStateWithLifecycle(initialValue = emptyList())
+
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         val focusManager = LocalFocusManager.current
@@ -504,6 +522,7 @@ private fun EditExpenseScreen(
                                 EditExpenseAnimatedEntry(visible = startAnimations, delay = 200) {
                                         CategorySection(
                                                 selectedCategory = selectedCategory,
+                                                expenseCategories = expenseCategories,
                                                 onCategoryClick = {
                                                         keyboardController?.hide()
                                                         focusManager.clearFocus(true)
@@ -618,6 +637,7 @@ private fun EditExpenseScreen(
                 if (showCategoryPicker) {
                         CategoryBottomSheet(
                                 selectedCategory = selectedCategory,
+                                expenseCategories = expenseCategories,
                                 onCategorySelected = {
                                         selectedCategory = it
                                         showCategoryPicker = false
@@ -798,9 +818,9 @@ private fun AmountInputSection(
 CATEGORY SECTION — Premium Card
 ============================================================ */
 @Composable
-private fun CategorySection(selectedCategory: String, onCategoryClick: () -> Unit) {
+private fun CategorySection(selectedCategory: String, expenseCategories: List<Category>, onCategoryClick: () -> Unit) {
         val category =
-                expenseCategories.find { it.name == selectedCategory } ?: expenseCategories.first()
+                expenseCategories.find { it.name == selectedCategory } ?: expenseCategories.firstOrNull() ?: Category(name = "Unknown", color = "#808080")
 
         Card(
                 modifier = Modifier.fillMaxWidth().clickable(onClick = onCategoryClick),
@@ -826,16 +846,14 @@ private fun CategorySection(selectedCategory: String, onCategoryClick: () -> Uni
                                         modifier =
                                                 Modifier.size(54.dp)
                                                         .background(
-                                                                category.color.copy(alpha = 0.2f),
+                                                                Color(android.graphics.Color.parseColor(category.color)).copy(alpha = 0.2f),
                                                                 RoundedCornerShape(16.dp)
                                                         ),
                                         contentAlignment = Alignment.Center
                                 ) {
-                                        Icon(
-                                                category.icon,
-                                                null,
-                                                tint = category.color,
+                                        Box(
                                                 modifier = Modifier.size(28.dp)
+                                                        .background(Color(android.graphics.Color.parseColor(category.color)), CircleShape)
                                         )
                                 }
                                 Spacer(Modifier.width(16.dp))
@@ -1178,6 +1196,7 @@ MODAL BOTTOM SHEET FOR CATEGORY
 @Composable
 private fun CategoryBottomSheet(
         selectedCategory: String,
+        expenseCategories: List<Category>,
         onCategorySelected: (String) -> Unit,
         onDismiss: () -> Unit
 ) {
@@ -1223,11 +1242,10 @@ private fun CategoryBottomSheet(
                                                                 modifier =
                                                                         Modifier.size(60.dp)
                                                                                 .background(
-                                                                                        if (isSelected
-                                                                                        )
-                                                                                                category.color
+                                                                                        if (isSelected)
+                                                                                                Color(android.graphics.Color.parseColor(category.color))
                                                                                         else
-                                                                                                category.color
+                                                                                                Color(android.graphics.Color.parseColor(category.color))
                                                                                                         .copy(
                                                                                                                 alpha =
                                                                                                                         0.15f
@@ -1238,15 +1256,9 @@ private fun CategoryBottomSheet(
                                                                                 ),
                                                                 contentAlignment = Alignment.Center
                                                         ) {
-                                                                Icon(
-                                                                        category.icon,
-                                                                        null,
-                                                                        tint =
-                                                                                if (isSelected)
-                                                                                        Color.White
-                                                                                else category.color,
-                                                                        modifier =
-                                                                                Modifier.size(30.dp)
+                                                                Box(
+                                                                        modifier = Modifier.size(30.dp)
+                                                                                .background(if (isSelected) Color.White else Color(android.graphics.Color.parseColor(category.color)), CircleShape)
                                                                 )
                                                         }
                                                         Spacer(Modifier.height(8.dp))

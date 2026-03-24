@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.income
+package com.kishan.trackeasy.income
 import com.kishan.trackeasy.expense.Transaction
 
 import com.kishan.trackeasy.data.UserPreferences
@@ -6,6 +6,12 @@ import com.kishan.trackeasy.data.UserPreferences
 import android.app.DatePickerDialog
 import android.os.Build
 import android.os.Bundle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kishan.trackeasy.data.CategoryRepository
+import com.kishan.trackeasy.models.Category
+import com.kishan.trackeasy.viewmodel.CategoryViewModel
+import com.kishan.trackeasy.viewmodel.CategoryViewModelFactory
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -18,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -188,6 +195,18 @@ private fun EditIncomeScreen(
     onBack: () -> Unit,
     onSaved: () -> Unit
 ) {
+    val uid_cat = FirebaseAuth.getInstance().currentUser?.uid ?: return
+    var userType by remember { mutableStateOf("normal") }
+    LaunchedEffect(uid_cat) {
+        FirebaseFirestore.getInstance().collection("users").document(uid_cat).get().addOnSuccessListener { snap ->
+            userType = snap.getString("userType") ?: "normal"
+        }
+    }
+    val repository = remember { CategoryRepository() }
+    val factory = remember(uid_cat, userType) { CategoryViewModelFactory(repository, uid_cat, userType) }
+    val categoryViewModel: CategoryViewModel = viewModel(factory = factory)
+    val incomeCategories by categoryViewModel.incomeCategories.collectAsStateWithLifecycle(initialValue = emptyList())
+
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -243,6 +262,7 @@ private fun EditIncomeScreen(
                 EditIncomeAnimatedEntry(visible = startAnimations, delay = 200) {
                     CategorySectionIncome(
                         selectedCategory = selectedCategory,
+                        incomeCategories = incomeCategories,
                         onCategoryClick = {
                             keyboard?.hide()
                             focusManager.clearFocus(true)
@@ -315,6 +335,7 @@ private fun EditIncomeScreen(
         if (showCategoryPicker) {
             CategoryBottomSheetIncome(
                 selectedCategory = selectedCategory,
+                incomeCategories = incomeCategories,
                 onCategorySelected = {
                     selectedCategory = it
                     showCategoryPicker = false
@@ -486,8 +507,8 @@ private fun AmountInputSectionIncome(
    CATEGORY SECTION — Premium Card
    ============================================================ */
 @Composable
-private fun CategorySectionIncome(selectedCategory: String, onCategoryClick: () -> Unit) {
-    val category = incomeCategories.find { it.name == selectedCategory } ?: incomeCategories.first()
+private fun CategorySectionIncome(selectedCategory: String, incomeCategories: List<Category>, onCategoryClick: () -> Unit) {
+    val category = incomeCategories.find { it.name == selectedCategory } ?: incomeCategories.firstOrNull() ?: Category(name = "Unknown", color = "#808080")
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onCategoryClick),
@@ -502,10 +523,10 @@ private fun CategorySectionIncome(selectedCategory: String, onCategoryClick: () 
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier.size(54.dp).background(category.color.copy(alpha = 0.2f), RoundedCornerShape(16.dp)),
+                    modifier = Modifier.size(54.dp).background(Color(android.graphics.Color.parseColor(category.color)).copy(alpha = 0.2f), RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(category.icon, null, tint = category.color, modifier = Modifier.size(28.dp))
+                    Box(modifier = Modifier.size(28.dp).background(Color(android.graphics.Color.parseColor(category.color)), CircleShape))
                 }
                 Spacer(Modifier.width(16.dp))
                 Column {
@@ -638,7 +659,7 @@ private fun SaveButtonIncome(isSaving: Boolean, enabled: Boolean, walletColor: C
    ============================================================ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryBottomSheetIncome(selectedCategory: String, onCategorySelected: (String) -> Unit, onDismiss: () -> Unit) {
+private fun CategoryBottomSheetIncome(selectedCategory: String, incomeCategories: List<Category>, onCategorySelected: (String) -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
@@ -657,10 +678,10 @@ private fun CategoryBottomSheetIncome(selectedCategory: String, onCategorySelect
                             Box(
                                 modifier = Modifier
                                     .size(60.dp)
-                                    .background(if (isSelected) category.color else category.color.copy(alpha = 0.15f), RoundedCornerShape(18.dp)),
+                                    .background(if (isSelected) Color(android.graphics.Color.parseColor(category.color)) else Color(android.graphics.Color.parseColor(category.color)).copy(alpha = 0.15f), RoundedCornerShape(18.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(category.icon, null, tint = if (isSelected) Color.White else category.color, modifier = Modifier.size(30.dp))
+                                Box(modifier = Modifier.size(30.dp).background(if (isSelected) Color.White else Color(android.graphics.Color.parseColor(category.color)), CircleShape))
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(category.name, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)

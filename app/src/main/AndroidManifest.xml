@@ -97,6 +97,9 @@
         <!-- ════════════════ Goals ════════════════ -->
         <activity android:name=".goals.GoalsActivity" android:exported="false" />
 
+        <!-- ════════════════ Manage Categories ════════════════ -->
+        <activity android:name=".categories.ManageCategoriesActivity" android:exported="false" />
+
         <!-- ════════════════ Recurring ════════════════ -->
         <activity android:name=".recurring.AddRecurringActivity" android:exported="false" />
         <activity android:name=".recurring.RecurringActivity" android:exported="false" />

@@ -3,9 +3,10 @@ package com.kishan.trackeasy.income
 import com.kishan.trackeasy.data.UserPreferences
 
 import android.app.DatePickerDialog
-import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.content.Intent
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -93,20 +94,7 @@ object IncomeValidationLimits {
 /* ============================================================
    DATA CLASSES
    ============================================================ */
-data class IncomeCategory(
-    val name: String,
-    val icon: ImageVector,
-    val color: Color
-)
-
-val incomeCategories = listOf(
-    IncomeCategory("Salary", Icons.Default.Work, Color(0xFF4CAF50)),
-    IncomeCategory("Freelance", Icons.Default.Computer, Color(0xFF2196F3)),
-    IncomeCategory("Gift", Icons.Default.CardGiftcard, Color(0xFFFFC107)),
-    IncomeCategory("Bonus", Icons.Default.Star, Color(0xFF673AB7)),
-    IncomeCategory("Passive Income", Icons.AutoMirrored.Filled.TrendingUp, Color(0xFF009688)),
-    IncomeCategory("Other", Icons.Default.MoreHoriz, Color(0xFF9E9E9E))
-)
+// Removed hardcoded income categories
 
 /* ============================================================
    ACTIVITY
@@ -193,8 +181,20 @@ class AddIncomeActivity : ComponentActivity() {
             if (!settingsLoaded) {
                 LoadingScreen(walletColor)
             } else {
+                val currentUid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
+                val repository = remember { com.kishan.trackeasy.data.CategoryRepository() }
+                val factory = remember { com.kishan.trackeasy.viewmodel.CategoryViewModelFactory(repository, currentUid, userType) }
+                val viewModel: com.kishan.trackeasy.viewmodel.CategoryViewModel = androidx.lifecycle.ViewModelProvider(this, factory)[com.kishan.trackeasy.viewmodel.CategoryViewModel::class.java]
+                val categories by viewModel.incomeCategories.collectAsStateWithLifecycle(initialValue = emptyList())
+
                 TrackEasyTheme(themeMode = when (userTheme) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }) {
                     AddIncomeScreen(
+                        categories = categories,
+                        onManageCategories = {
+                            startActivity(Intent(this@AddIncomeActivity, com.kishan.trackeasy.categories.ManageCategoriesActivity::class.java).apply {
+                                putExtra("INITIAL_TAB", "income")
+                            })
+                        },
                         currency = currency,
                         walletColor = walletColor,
                         onBack = {
@@ -290,6 +290,8 @@ private fun LoadingScreen(color: Color) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AddIncomeScreen(
+    categories: List<com.kishan.trackeasy.models.Category>,
+    onManageCategories: () -> Unit,
     currency: String,
     walletColor: Color,
     onBack: () -> Unit,
@@ -359,6 +361,7 @@ private fun AddIncomeScreen(
                 // 2. Category
                 AddIncomeAnimatedEntry(visible = startAnimations, delay = 200) {
                     CategorySectionIncome(
+                        categories = categories,
                         selectedCategory = selectedCategory,
                         onCategoryClick = {
                             keyboard?.hide()
@@ -431,6 +434,11 @@ private fun AddIncomeScreen(
 
         if (showCategoryPicker) {
             CategoryBottomSheetIncome(
+                categories = categories,
+                onManageCategories = {
+                    showCategoryPicker = false
+                    onManageCategories()
+                },
                 selectedCategory = selectedCategory,
                 onCategorySelected = {
                     selectedCategory = it
@@ -597,8 +605,8 @@ private fun AmountInputSectionIncome(
    CATEGORY SECTION — Premium Card
    ============================================================ */
 @Composable
-private fun CategorySectionIncome(selectedCategory: String, onCategoryClick: () -> Unit) {
-    val category = incomeCategories.find { it.name == selectedCategory } ?: incomeCategories.first()
+private fun CategorySectionIncome(categories: List<com.kishan.trackeasy.models.Category>, selectedCategory: String, onCategoryClick: () -> Unit) {
+    val category = categories.find { it.name == selectedCategory } ?: categories.firstOrNull()
 
     Card(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onCategoryClick),
@@ -613,15 +621,15 @@ private fun CategorySectionIncome(selectedCategory: String, onCategoryClick: () 
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
-                    modifier = Modifier.size(54.dp).background(category.color.copy(alpha = 0.2f), RoundedCornerShape(16.dp)),
+                    modifier = Modifier.size(54.dp).background(if (category != null) Color(android.graphics.Color.parseColor(category.color)).copy(alpha = 0.2f) else MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Icon(category.icon, null, tint = category.color, modifier = Modifier.size(28.dp))
+                    Box(modifier = Modifier.size(16.dp).background(if (category != null) Color(android.graphics.Color.parseColor(category.color)) else Color.Transparent, CircleShape))
                 }
                 Spacer(Modifier.width(16.dp))
                 Column {
                     Text("Category", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(category.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    Text(category?.name ?: "Select", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                 }
             }
             Icon(Icons.Default.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -749,18 +757,24 @@ private fun SaveButtonIncome(isSaving: Boolean, enabled: Boolean, walletColor: C
    ============================================================ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CategoryBottomSheetIncome(selectedCategory: String, onCategorySelected: (String) -> Unit, onDismiss: () -> Unit) {
+private fun CategoryBottomSheetIncome(categories: List<com.kishan.trackeasy.models.Category>, onManageCategories: () -> Unit, selectedCategory: String, onCategorySelected: (String) -> Unit, onDismiss: () -> Unit) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState, containerColor = MaterialTheme.colorScheme.surface) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp)) {
-            Text("Choose Category", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Choose Category", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onManageCategories) {
+                    Text("Manage")
+                }
+            }
             Spacer(Modifier.height(24.dp))
 
-            incomeCategories.chunked(4).forEach { row ->
+            categories.chunked(4).forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     row.forEach { category ->
                         val isSelected = category.name == selectedCategory
+                        val parsedColor = Color(android.graphics.Color.parseColor(category.color))
                         Column(
                             modifier = Modifier.weight(1f).clickable { onCategorySelected(category.name) }.padding(vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
@@ -768,10 +782,10 @@ private fun CategoryBottomSheetIncome(selectedCategory: String, onCategorySelect
                             Box(
                                 modifier = Modifier
                                     .size(60.dp)
-                                    .background(if (isSelected) category.color else category.color.copy(alpha = 0.15f), RoundedCornerShape(18.dp)),
+                                    .background(if (isSelected) parsedColor else parsedColor.copy(alpha = 0.15f), RoundedCornerShape(18.dp)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(category.icon, null, tint = if (isSelected) Color.White else category.color, modifier = Modifier.size(30.dp))
+                                Box(modifier = Modifier.size(16.dp).background(if (isSelected) Color.White else parsedColor, CircleShape))
                             }
                             Spacer(Modifier.height(8.dp))
                             Text(category.name, fontSize = 12.sp, fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal, textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis)

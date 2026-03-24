@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ui.components
+package com.kishan.trackeasy.ui.components
 
 import com.kishan.trackeasy.budget.BudgetActivity
 import com.kishan.trackeasy.expense.AddExpenseActivity
@@ -149,7 +149,7 @@ fun AppNavigationBar(
         label = "fab_elevation"
     )
 
-    // ── Theme-aware Liquid Glass tokens ──────────────────────────────────────
+    // -- Theme-aware Liquid Glass tokens --------------------------------------
     val glassBg     = if (isDarkTheme) Color(0xF00D0D0D) else Color(0xFBFFFFFF)  // Bright white in light mode
     val glassStroke = if (isDarkTheme) Color(0x2EFFFFFF) else Color(0x40000000)  // Darker border in light mode for contrast
     val glassShine  = if (isDarkTheme) Color(0x12FFFFFF) else Color(0x80FFFFFF)  // Stronger shine in light mode
@@ -164,7 +164,7 @@ fun AppNavigationBar(
             .navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 14.dp)
     ) {
-        // ── Glow halo behind pill ──────────────────────────────────────────
+        // -- Glow halo behind pill ------------------------------------------
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -178,7 +178,7 @@ fun AppNavigationBar(
                 )
         )
 
-        // ── Glass Pill ────────────────────────────────────────────────────
+        // -- Glass Pill ----------------------------------------------------
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -265,7 +265,7 @@ fun AppNavigationBar(
             }
         }
 
-        // ── Floating Action Button ────────────────────────────────────────
+        // -- Floating Action Button ----------------------------------------
         Box(
             modifier = Modifier
                 .size(62.dp)
@@ -322,7 +322,7 @@ fun AppNavigationBar(
         }
     }
 
-    // ── Dialogs ──────────────────────────────────────────────────────────────
+    // -- Dialogs --------------------------------------------------------------
     val dialogProps = DialogProperties(
         usePlatformDefaultWidth = false,
         dismissOnClickOutside = false,

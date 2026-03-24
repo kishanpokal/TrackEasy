@@ -1,5 +1,4 @@
 package com.kishan.trackeasy.scan
-import com.kishan.trackeasy.expense.expenseCategories
 
 import android.Manifest
 import android.annotation.SuppressLint
@@ -8,6 +7,12 @@ import android.app.TimePickerDialog
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kishan.trackeasy.data.CategoryRepository
+import com.kishan.trackeasy.models.Category
+import com.kishan.trackeasy.viewmodel.CategoryViewModel
+import com.kishan.trackeasy.viewmodel.CategoryViewModelFactory
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -90,6 +95,18 @@ class ScanBillActivity : ComponentActivity() {
 fun ScanBillScreen(onBackClick: () -> Unit) {
     val functions = com.google.firebase.functions.FirebaseFunctions.getInstance()
     val remoteConfig = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance()
+    val uid_cat = FirebaseAuth.getInstance().currentUser?.uid ?: return
+    var userType_cat by remember { mutableStateOf("normal") }
+    LaunchedEffect(uid_cat) {
+        FirebaseFirestore.getInstance().collection("users").document(uid_cat).get().addOnSuccessListener { snap ->
+            userType_cat = snap.getString("userType") ?: "normal"
+        }
+    }
+    val repository = remember { CategoryRepository() }
+    val factory = remember(uid_cat, userType_cat) { CategoryViewModelFactory(repository, uid_cat, userType_cat) }
+    val categoryViewModel: CategoryViewModel = viewModel(factory = factory)
+    val expenseCategories by categoryViewModel.expenseCategories.collectAsStateWithLifecycle(initialValue = emptyList())
+
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val coroutineScope = rememberCoroutineScope()
