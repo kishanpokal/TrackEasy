@@ -56,6 +56,7 @@ class ThemeViewModel(application: Application) : AndroidViewModel(application) {
                         when (themeString.lowercase()) {
                             "light" -> ThemeMode.LIGHT
                             "dark" -> ThemeMode.DARK
+                            "amoled" -> ThemeMode.AMOLED
                             else -> ThemeMode.SYSTEM
                         }
                 dataStoreManager.saveThemeMode(mode) // updates _themeMode automatically

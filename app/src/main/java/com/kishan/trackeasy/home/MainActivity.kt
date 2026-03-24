@@ -591,7 +591,7 @@ class MainActivity : ComponentActivity() {
                                 }
                         }
                         val themeMode =
-                                if (userData?.theme == "dark") ThemeMode.DARK else ThemeMode.LIGHT
+                                when (userData?.theme ) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }
                         val currencySymbol =
                                 if (userData?.currency == "INR") "₹"
                                 else userData?.currency.orEmpty()

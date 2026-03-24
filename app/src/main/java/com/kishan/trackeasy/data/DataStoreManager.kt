@@ -56,6 +56,7 @@ class DataStoreManager(private val context: Context) {
             ThemeMode.LIGHT.name -> ThemeMode.LIGHT
             ThemeMode.DARK.name -> ThemeMode.DARK
             ThemeMode.SYSTEM.name -> ThemeMode.SYSTEM
+            ThemeMode.AMOLED.name -> ThemeMode.AMOLED
             else -> ThemeMode.SYSTEM
         }
     }

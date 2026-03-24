@@ -44,7 +44,7 @@ class EditProfileActivity : ComponentActivity() {
             }
 
             TrackEasyTheme(
-                themeMode = if (userTheme == "dark") ThemeMode.DARK else ThemeMode.LIGHT,
+                themeMode = when (userTheme ) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT },
                 content = {
                     EditProfileScreen()
                 },

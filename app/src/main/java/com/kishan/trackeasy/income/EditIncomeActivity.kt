@@ -85,7 +85,7 @@ class EditIncomeActivity : ComponentActivity() {
 
         setContent {
             var settingsLoaded by remember { mutableStateOf(false) }
-            var isDark by remember { mutableStateOf(false) }
+            var userTheme by remember { mutableStateOf("light") }
             var currency by remember { mutableStateOf("₹") }
             var walletColor by remember { mutableStateOf(Color(0xFF4CAF50)) }
 
@@ -97,7 +97,7 @@ class EditIncomeActivity : ComponentActivity() {
                         val doc = FirebaseFirestore.getInstance().collection("users").document(uid).get().await()
                         if (doc.exists()) {
                             currency = doc.getString("currency") ?: settings.preferredCurrency ?: "₹"
-                            isDark = doc.getString("theme") == "dark"
+                            userTheme = doc.getString("theme") ?: "light"
                         } else currency = settings.preferredCurrency ?: "₹"
                     } else currency = settings.preferredCurrency ?: "₹"
 
@@ -115,7 +115,7 @@ class EditIncomeActivity : ComponentActivity() {
                 if (uid != null) {
                     FirebaseFirestore.getInstance().collection("users").document(uid).addSnapshotListener { doc, _ ->
                         if (doc != null && doc.exists()) {
-                            isDark = doc.getString("theme") == "dark"
+                            userTheme = doc.getString("theme") ?: "light"
                             currency = doc.getString("currency") ?: currency
                         }
                     }
@@ -125,7 +125,7 @@ class EditIncomeActivity : ComponentActivity() {
             if (!settingsLoaded) {
                 LoadingScreen(walletColor)
             } else {
-                TrackEasyTheme(themeMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT) {
+                TrackEasyTheme(themeMode = when (userTheme) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }) {
                     EditIncomeScreen(
                         transaction = transaction,
                         currency = currency,

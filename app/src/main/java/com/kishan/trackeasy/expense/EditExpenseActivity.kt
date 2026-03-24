@@ -138,7 +138,7 @@ class EditExpenseActivity : ComponentActivity() {
 
                 setContent {
                         var settingsLoaded by remember { mutableStateOf(false) }
-                        var isDark by remember { mutableStateOf(false) }
+                        var userTheme by remember { mutableStateOf("light") }
                         var currency by remember { mutableStateOf("₹") }
                         var walletColor by remember { mutableStateOf(Color(0xFF4CAF50)) }
                         var startingBalance by remember { mutableStateOf(0.0) }
@@ -159,7 +159,7 @@ class EditExpenseActivity : ComponentActivity() {
                                                                 doc.getString("currency")
                                                                         ?: settings.preferredCurrency
                                                                                 ?: "₹"
-                                                        isDark = doc.getString("theme") == "dark"
+                                                        userTheme = doc.getString("theme") ?: "light"
                                                         startingBalance =
                                                                 doc.getString("startingBalance")
                                                                         ?.toDoubleOrNull()
@@ -188,7 +188,7 @@ class EditExpenseActivity : ComponentActivity() {
                                 LoadingScreen(walletColor)
                         } else {
                                 TrackEasyTheme(
-                                        themeMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT
+                                        themeMode = when (userTheme) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }
                                 ) {
                                         EditExpenseScreen(
                                                 transaction = transaction,

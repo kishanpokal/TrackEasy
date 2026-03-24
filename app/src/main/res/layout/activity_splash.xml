@@ -145,7 +145,7 @@
             android:layout_height="wrap_content"
             android:alpha="0.5"
             android:fontFamily="sans-serif-light"
-            android:text="Version 1.0.0"
+            android:text="Version 2.0.0"
             android:textColor="@color/white"
             android:textSize="11sp" />
 

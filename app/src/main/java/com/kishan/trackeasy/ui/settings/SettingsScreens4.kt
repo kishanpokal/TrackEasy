@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ui.settings
+package com.kishan.trackeasy.ui.settings
 
 import com.kishan.trackeasy.auth.LoginActivity
 
@@ -14,6 +14,12 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.DarkMode as OutlinedDarkMode
+import androidx.compose.material.icons.outlined.LightMode as OutlinedLightMode
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Color
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -59,95 +65,87 @@ fun ThemeScreen(themeViewModel: ThemeViewModel, onBack: () -> Unit) {
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                        ThemeOptionCard(
-                                icon = Icons.Default.LightMode,
-                                label = "Light",
-                                isSelected = currentTheme == ThemeMode.LIGHT,
-                                enabled = !isLoading,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                        if (isLoading || currentTheme == ThemeMode.LIGHT)
-                                                return@ThemeOptionCard
-                                        isLoading = true
-                                        coroutineScope.launch {
-                                                try {
-                                                        themeViewModel.setTheme(ThemeMode.LIGHT)
-                                                        if (uid.isNotEmpty()) {
-                                                                db.collection("users")
-                                                                        .document(uid)
-                                                                        .update("theme", "light")
-                                                                        .await()
+                ThemeSelector(
+                        selected = currentTheme,
+                        onSelect = { selectedMode ->
+                                if (isLoading || currentTheme == selectedMode) return@ThemeSelector
+                                isLoading = true
+                                coroutineScope.launch {
+                                        try {
+                                                themeViewModel.setTheme(selectedMode)
+                                                if (uid.isNotEmpty()) {
+                                                        val themeString = when (selectedMode) {
+                                                                ThemeMode.LIGHT -> "light"
+                                                                ThemeMode.DARK -> "dark"
+                                                                ThemeMode.AMOLED -> "amoled"
+                                                                else -> "system"
                                                         }
-                                                        Toast.makeText(
-                                                                        context,
-                                                                        "Light mode enabled",
-                                                                        Toast.LENGTH_SHORT
-                                                                )
-                                                                .show()
-                                                        onBack()
-                                                } catch (e: Exception) {
-                                                        Toast.makeText(
-                                                                        context,
-                                                                        "Failed: ${e.message}",
-                                                                        Toast.LENGTH_SHORT
-                                                                )
-                                                                .show()
-                                                } finally {
-                                                        isLoading = false
+                                                        db.collection("users").document(uid).update("theme", themeString).await()
                                                 }
+                                                val themeName = when (selectedMode) {
+                                                        ThemeMode.LIGHT -> "Light"
+                                                        ThemeMode.DARK -> "Dark"
+                                                        ThemeMode.AMOLED -> "AMOLED"
+                                                        else -> "System"
+                                                }
+                                                Toast.makeText(context, "$themeName mode enabled", Toast.LENGTH_SHORT).show()
+                                                onBack()
+                                        } catch(e: Exception) {
+                                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                        } finally {
+                                                isLoading = false
                                         }
                                 }
-                        )
-
-                        ThemeOptionCard(
-                                icon = Icons.Default.DarkMode,
-                                label = "Dark",
-                                isSelected = currentTheme == ThemeMode.DARK,
-                                enabled = !isLoading,
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                        if (isLoading || currentTheme == ThemeMode.DARK)
-                                                return@ThemeOptionCard
-                                        isLoading = true
-                                        coroutineScope.launch {
-                                                try {
-                                                        themeViewModel.setTheme(ThemeMode.DARK)
-                                                        if (uid.isNotEmpty()) {
-                                                                db.collection("users")
-                                                                        .document(uid)
-                                                                        .update("theme", "dark")
-                                                                        .await()
-                                                        }
-                                                        Toast.makeText(
-                                                                        context,
-                                                                        "Dark mode enabled",
-                                                                        Toast.LENGTH_SHORT
-                                                                )
-                                                                .show()
-                                                        onBack()
-                                                } catch (e: Exception) {
-                                                        Toast.makeText(
-                                                                        context,
-                                                                        "Failed: ${e.message}",
-                                                                        Toast.LENGTH_SHORT
-                                                                )
-                                                                .show()
-                                                } finally {
-                                                        isLoading = false
-                                                }
-                                        }
-                                }
-                        )
-                }
+                        }
+                )
 
                 if (isLoading) {
                         CircularProgressIndicator()
                 }
         }
+}
+
+@Composable
+fun ThemeSelector(selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(12.dp))
+    ) {
+        val options = listOf(
+            Triple(ThemeMode.LIGHT, "Light", Icons.Outlined.OutlinedLightMode),
+            Triple(ThemeMode.DARK, "Dark", Icons.Outlined.OutlinedDarkMode),
+            Triple(ThemeMode.AMOLED, "AMOLED", Icons.Outlined.Contrast)
+        )
+        
+        options.forEach { (mode, label, icon) ->
+            val isSelected = selected == mode
+            val bgColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+            val contentColor = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .background(bgColor)
+                    .clickable { onSelect(mode) }
+                    .padding(vertical = 12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label,
+                    tint = contentColor
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = contentColor
+                )
+            }
+        }
+    }
 }
 
 @Composable

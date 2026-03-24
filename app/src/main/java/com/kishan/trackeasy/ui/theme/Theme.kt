@@ -39,6 +39,20 @@ private val LightColorScheme = lightColorScheme(
     onSurface = Color.Black
 )
 
+// ---------- AMOLED Theme ----------
+private val AmoledColorScheme = darkColorScheme(
+    primary = OrangePrimary,
+    secondary = OrangeSecondary,
+    tertiary = OrangeSecondary,
+    background = Color.Black,
+    surface = Color.Black,
+    onPrimary = Color.White,
+    onSecondary = Color.Black,
+    onTertiary = Color.Black,
+    onBackground = Color.White,
+    onSurface = Color.White
+)
+
 // ---------- Theme Wrapper ----------
 @Composable
 fun TrackEasyTheme(
@@ -50,9 +64,11 @@ fun TrackEasyTheme(
         ThemeMode.DARK -> true
         ThemeMode.LIGHT -> false
         ThemeMode.SYSTEM -> isSystemInDarkTheme()
+        ThemeMode.AMOLED -> true
     }
 
     val colorScheme = when {
+        themeMode == ThemeMode.AMOLED -> AmoledColorScheme
         dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
             val context = LocalContext.current
             if (isDarkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)

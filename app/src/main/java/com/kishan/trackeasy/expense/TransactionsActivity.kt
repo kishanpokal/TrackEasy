@@ -161,7 +161,7 @@ class TransactionsActivity : ComponentActivity() {
                 } finally { settingsLoaded = true }
             }
 
-            TrackEasyTheme(themeMode = if (userTheme == "dark") ThemeMode.DARK else ThemeMode.LIGHT) {
+            TrackEasyTheme(themeMode = when (userTheme ) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }) {
                 if (!settingsLoaded) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = walletColor)

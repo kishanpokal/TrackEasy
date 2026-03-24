@@ -70,7 +70,7 @@ class ScanBillActivity : ComponentActivity() {
                 if (uid != null) {
                     val doc = db.collection("users").document(uid).get().await()
                     val t = doc.getString("theme") ?: "light"
-                    themeMode = if (t == "dark") ThemeMode.DARK else ThemeMode.LIGHT
+                    themeMode = when (t ) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }
                 }
             }
 

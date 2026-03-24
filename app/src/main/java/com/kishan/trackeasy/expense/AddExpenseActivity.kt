@@ -154,7 +154,7 @@ class AddExpenseActivity : ComponentActivity() {
 
         setContent {
             var settingsLoaded by remember { mutableStateOf(false) }
-            var isDark by remember { mutableStateOf(false) }
+            var userTheme by remember { mutableStateOf("light") }
             var currency by remember { mutableStateOf("₹") }
             var walletColor by remember { mutableStateOf(Color(0xFF4CAF50)) }
             var startingBalance by remember { mutableStateOf(0.0) }
@@ -174,7 +174,7 @@ class AddExpenseActivity : ComponentActivity() {
                         if (doc.exists()) {
                             currency =
                                     doc.getString("currency") ?: settings.preferredCurrency ?: "₹"
-                            isDark = doc.getString("theme") == "dark"
+                            userTheme = doc.getString("theme") ?: "light"
                             userType = doc.getString("userType") ?: "normal"
                             startingBalance =
                                     doc.getString("startingBalance")?.toDoubleOrNull() ?: 0.0
@@ -202,7 +202,7 @@ class AddExpenseActivity : ComponentActivity() {
                             .document(uid)
                             .addSnapshotListener { doc, _ ->
                                 if (doc != null && doc.exists()) {
-                                    isDark = doc.getString("theme") == "dark"
+                                    userTheme = doc.getString("theme") ?: "light"
                                     currency = doc.getString("currency") ?: currency
                                     userType = doc.getString("userType") ?: "normal"
                                     startingBalance =
@@ -216,7 +216,7 @@ class AddExpenseActivity : ComponentActivity() {
             if (!settingsLoaded) {
                 LoadingScreen(walletColor)
             } else {
-                TrackEasyTheme(themeMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT) {
+                TrackEasyTheme(themeMode = when (userTheme) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }) {
                     AddExpenseScreen(
                             currency = currency,
                             walletColor = walletColor,

@@ -101,7 +101,7 @@
 //
 //        setContent {
 //            var settingsLoaded by remember { mutableStateOf(false) }
-//            var isDark by remember { mutableStateOf(false) }
+//            var userTheme by remember { mutableStateOf("light") }
 //            var currency by remember { mutableStateOf("₹") }
 //            var walletColor by remember { mutableStateOf(Color(0xFF4CAF50)) }
 //
@@ -114,7 +114,7 @@
 //                    }
 //                    if (doc != null && doc.exists()) {
 //                        currency = doc.getString("currency") ?: currency
-//                        isDark = doc.getString("theme") == "dark"
+//                        userTheme = doc.getString("theme") ?: "light"
 //                        doc.getString("walletColor")?.let { hex ->
 //                            try {
 //                                walletColor = Color(hex.toColorInt())
@@ -134,7 +134,7 @@
 //                    CircularProgressIndicator(color = walletColor)
 //                }
 //            } else {
-//                TrackEasyTheme(themeMode = if (isDark) ThemeMode.DARK else ThemeMode.LIGHT) {
+//                TrackEasyTheme(themeMode = when (userTheme) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }) {
 //                    RecurrEditScreen(
 //                        currency = currency,
 //                        walletColor = walletColor,
