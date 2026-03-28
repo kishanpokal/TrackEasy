@@ -245,7 +245,8 @@ fun ScanReceiptSection(
         imageUri: Uri?,
         isProcessing: Boolean,
         onCameraClick: () -> Unit,
-        onGalleryClick: () -> Unit
+        onGalleryClick: () -> Unit,
+        onImageClick: () -> Unit = {}
 ) {
         AnimatedDashedBorderCard(modifier = Modifier.fillMaxWidth().height(280.dp)) {
                 if (imageUri != null) {
@@ -258,6 +259,7 @@ fun ScanReceiptSection(
                                                 .padding(8.dp)
                                                 .clip(RoundedCornerShape(16.dp))
                                                 .alpha(if (isProcessing) 0.6f else 1f)
+                                                .clickable(enabled = !isProcessing) { onImageClick() }
                         )
                         if (isProcessing) {
                                 ScanLaserAnimation()
@@ -330,6 +332,66 @@ fun ScanReceiptSection(
                         }
                 }
         }
+}
+
+// ─── FULLSCREEN IMAGE VIEWER ─────────────────────────────────────────────
+
+@Composable
+fun FullscreenImageViewer(
+    imageUri: Uri,
+    onDismiss: () -> Unit
+) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onDismiss,
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black)
+                .clickable { onDismiss() },
+            contentAlignment = Alignment.Center
+        ) {
+            AsyncImage(
+                model = imageUri,
+                contentDescription = "Receipt Full View",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(16.dp)
+            )
+            // Close button
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(16.dp)
+                    .background(
+                        color = Color.Black.copy(alpha = 0.5f),
+                        shape = CircleShape
+                    )
+            ) {
+                Icon(
+                    Icons.Default.Close,
+                    contentDescription = "Close",
+                    tint = Color.White,
+                    modifier = Modifier.size(24.dp)
+                )
+            }
+            // Hint text at bottom
+            Text(
+                "Tap anywhere to close",
+                color = Color.White.copy(alpha = 0.5f),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 32.dp)
+            )
+        }
+    }
 }
 
 @Composable
@@ -654,4 +716,221 @@ fun ScanSaveButton(onClick: () -> Unit, isSaving: Boolean, enabled: Boolean) {
                         }
                 }
         }
+}
+
+// ─── CONFIDENCE INDICATOR ──────────────────────────────────────────────────
+
+@Composable
+fun ConfidenceIndicator(
+    confidence: Float,
+    modifier: Modifier = Modifier
+) {
+    val color = when {
+        confidence >= 0.8f -> Color(0xFF4CAF50)  // Green
+        confidence >= 0.5f -> Color(0xFFFFC107)  // Yellow
+        else -> Color(0xFFF44336)                // Red
+    }
+    val label = when {
+        confidence >= 0.8f -> "High Confidence"
+        confidence >= 0.5f -> "Medium Confidence"
+        else -> "Low Confidence"
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = confidence.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 800, easing = EaseOutCubic),
+        label = "confidence"
+    )
+
+    Card(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.SemiBold)
+                Text("${(confidence * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = color, fontWeight = FontWeight.Bold)
+            }
+            Spacer(modifier = Modifier.height(6.dp))
+            LinearProgressIndicator(
+                progress = { animatedProgress },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = color,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            )
+        }
+    }
+}
+
+// ─── LINE ITEMS SECTION ────────────────────────────────────────────────────
+
+@Composable
+fun LineItemsSection(
+    lineItems: List<com.kishan.trackeasy.ocr.LineItem>,
+    currencySymbol: String = "₹",
+    modifier: Modifier = Modifier
+) {
+    if (lineItems.isEmpty()) return
+
+    var expanded by remember { mutableStateOf(false) }
+
+    Card(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded },
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Default.Receipt, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Line Items (${lineItems.size})", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                }
+                Icon(
+                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
+            if (expanded) {
+                Spacer(modifier = Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                Spacer(modifier = Modifier.height(8.dp))
+
+                lineItems.forEachIndexed { index, item ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(item.description, style = MaterialTheme.typography.bodySmall, maxLines = 2)
+                            if (item.quantity != null) {
+                                Text(
+                                    "Qty: ${item.quantity.toInt()} × $currencySymbol${String.format("%.2f", item.unitPrice ?: 0.0)}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Text(
+                            "$currencySymbol${String.format("%.2f", item.totalPrice)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    if (index < lineItems.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.2f), modifier = Modifier.padding(vertical = 2.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ─── TAX BREAKDOWN SECTION ─────────────────────────────────────────────────
+
+@Composable
+fun TaxBreakdownSection(
+    taxes: List<com.kishan.trackeasy.ocr.TaxBreakdown>,
+    currencySymbol: String = "₹",
+    modifier: Modifier = Modifier
+) {
+    if (taxes.isEmpty()) return
+
+    Card(
+        modifier = modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.AccountBalance, contentDescription = null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.tertiary)
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Tax Breakdown", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+
+            taxes.forEach { tax ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        "${tax.label}${if (tax.rate != null) " @ ${tax.rate}%" else ""}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        "$currencySymbol${String.format("%.2f", tax.amount)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), modifier = Modifier.padding(vertical = 4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text("Total Tax", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "$currencySymbol${String.format("%.2f", taxes.sumOf { it.amount })}",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+        }
+    }
+}
+
+// ─── PAYMENT METHOD BADGE ──────────────────────────────────────────────────
+
+@Composable
+fun PaymentMethodBadge(
+    paymentMethod: com.kishan.trackeasy.ocr.PaymentMethod?,
+    modifier: Modifier = Modifier
+) {
+    if (paymentMethod == null) return
+
+    val icon = when (paymentMethod.type) {
+        "UPI" -> Icons.Default.PhoneAndroid
+        "Card" -> Icons.Default.CreditCard
+        "Cash" -> Icons.Default.Payments
+        "Wallet" -> Icons.Default.AccountBalanceWallet
+        else -> Icons.Default.Payment
+    }
+
+    val label = buildString {
+        append(paymentMethod.type)
+        if (!paymentMethod.provider.isNullOrEmpty()) append(" • ${paymentMethod.provider}")
+        if (!paymentMethod.last4.isNullOrEmpty()) append(" ••••${paymentMethod.last4}")
+    }
+
+    Card(
+        modifier = modifier.padding(horizontal = 20.dp, vertical = 4.dp),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSecondaryContainer, fontWeight = FontWeight.Medium)
+        }
+    }
 }

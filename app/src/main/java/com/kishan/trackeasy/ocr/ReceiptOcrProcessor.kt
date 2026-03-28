@@ -3,7 +3,11 @@ package com.kishan.trackeasy.ocr
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.Matrix
+import android.graphics.Paint
 import android.graphics.Point
 import android.graphics.Rect
 import android.net.Uri
@@ -11,663 +15,434 @@ import android.util.Log
 import androidx.exifinterface.media.ExifInterface
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.TextRecognizer
+import com.google.mlkit.vision.text.chinese.ChineseTextRecognizerOptions
+import com.google.mlkit.vision.text.devanagari.DevanagariTextRecognizerOptions
+import com.google.mlkit.vision.text.japanese.JapaneseTextRecognizerOptions
+import com.google.mlkit.vision.text.korean.KoreanTextRecognizerOptions
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class TextElement(
-        val text: String,
-        val boundingBox: Rect?,
-        val cornerPoints: Array<Point>?,
-        val recognizedLanguage: String?,
-        val confidence: Float
+    val text: String,
+    val boundingBox: Rect?,
+    val cornerPoints: Array<Point>?,
+    val recognizedLanguage: String?,
+    val confidence: Float,
+    val script: String = "latin"  // "latin", "cjk", "devanagari", "korean", "arabic", "thai", "unknown"
 )
 
 object ReceiptOcrProcessor {
 
-    suspend fun loadBitmapFromUriSafely(context: Context, uri: Uri): Bitmap? =
-            withContext(Dispatchers.IO) {
-                try {
-                    val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        BitmapFactory.decodeStream(stream, null, options)
-                    }
+    private const val TAG = "ReceiptOcrProcessor"
 
-                    // Set max dimension for processing without memory exhaustion
-                    val maxDim = 2400
-                    val sample = calculateInSampleSize(options, maxDim, maxDim)
-                    val options2 =
-                            BitmapFactory.Options().apply {
-                                inSampleSize = sample
-                                inPreferredConfig = Bitmap.Config.ARGB_8888
-                            }
-                    var bmp: Bitmap? = null
-                    context.contentResolver.openInputStream(uri)?.use { stream ->
-                        bmp = BitmapFactory.decodeStream(stream, null, options2)
-                    }
+    // ─── PUBLIC ENTRY POINT ─────────────────────────────────────────────────
 
-                    bmp?.let { unrotatedBmp ->
-                        try {
-                            context.contentResolver.openInputStream(uri)?.use { stream ->
-                                val exif = ExifInterface(stream)
-                                val orientation =
-                                        exif.getAttributeInt(
-                                                ExifInterface.TAG_ORIENTATION,
-                                                ExifInterface.ORIENTATION_NORMAL
-                                        )
-                                val rotate =
-                                        when (orientation) {
-                                            ExifInterface.ORIENTATION_ROTATE_90 -> 90
-                                            ExifInterface.ORIENTATION_ROTATE_180 -> 180
-                                            ExifInterface.ORIENTATION_ROTATE_270 -> 270
-                                            else -> 0
-                                        }
-                                if (rotate != 0) {
-                                    val matrix = Matrix().apply { postRotate(rotate.toFloat()) }
-                                    val rotated =
-                                            Bitmap.createBitmap(
-                                                    unrotatedBmp,
-                                                    0,
-                                                    0,
-                                                    unrotatedBmp.width,
-                                                    unrotatedBmp.height,
-                                                    matrix,
-                                                    true
-                                            )
-                                    unrotatedBmp.recycle()
-                                    return@withContext rotated
-                                }
-                            }
-                        } catch (ex: Exception) {
-                            Log.w("ReceiptOcrProcessor", "Rotation failed: ${ex.message}")
-                        }
-                    }
-                    return@withContext bmp
-                } catch (e: Exception) {
-                    Log.e("ReceiptOcrProcessor", "Error loading bitmap from URI", e)
-                    return@withContext null
+    suspend fun parseReceipt(
+        context: Context,
+        uri: Uri,
+        customCategories: List<String> = emptyList()
+    ): ParsedReceipt =
+        withContext(Dispatchers.IO) {
+            val warnings = mutableListOf<String>()
+            val elements: List<TextElement>
+            val detectedScript: String
+
+            try {
+                // Step 1: Run multi-script OCR with timeout
+                val ocrResult = withTimeoutOrNull(20_000L) {
+                    runMultiScriptOcr(context, uri)
                 }
+
+                if (ocrResult == null || ocrResult.first.isEmpty()) {
+                    warnings.add("OCR produced no text. Image may be blurry or empty.")
+                    return@withContext ParsedReceipt(
+                        overallConfidence = 0f,
+                        parsingWarnings = warnings
+                    )
+                }
+
+                elements = ocrResult.first
+                detectedScript = ocrResult.second
+            } catch (e: Exception) {
+                Log.e(TAG, "OCR failed: ${e.message}", e)
+                return@withContext ParsedReceipt(
+                    overallConfidence = 0f,
+                    parsingWarnings = listOf("OCR failed: ${e.message}")
+                )
             }
 
-    private fun calculateInSampleSize(
-            options: BitmapFactory.Options,
-            reqWidth: Int,
-            reqHeight: Int
-    ): Int {
-        val (height: Int, width: Int) = options.outHeight to options.outWidth
+            // Step 2: Extract all fields using GlobalDetectors
+            val fullText = elements.joinToString("\n") { it.text }
+            val rawText = fullText
+            val imageHeight = elements.mapNotNull { it.boundingBox?.bottom }.maxOrNull() ?: 1000
+
+            val currency = GlobalDetectors.detectCurrency(elements, fullText)
+            val amountResult = GlobalDetectors.detectBestAmountWithLayout(elements, detectedScript)
+            val date = GlobalDetectors.detectBestDate(elements)
+            val time = GlobalDetectors.detectBestTime(elements)
+            val vendor = GlobalDetectors.detectVendorName(elements, imageHeight)
+            val lineItems = GlobalDetectors.extractLineItems(elements, currency)
+            val taxBreakdown = GlobalDetectors.extractTaxBreakdown(elements)
+            val paymentMethod = GlobalDetectors.detectPaymentMethod(elements)
+            val metadata = GlobalDetectors.extractReceiptMetadata(elements)
+            val subtotal = GlobalDetectors.detectSubtotal(elements)
+            val discount = GlobalDetectors.detectDiscount(elements)
+            val tip = GlobalDetectors.detectTip(elements)
+            val categoryMatch = GlobalDetectors.detectBestCategory(vendor, fullText, lineItems, currency, customCategories)
+
+            // Step 3: Compute overall confidence
+            val avgConfidence = elements.map { it.confidence }.average().toFloat().let {
+                if (it.isNaN()) 0f else it
+            }
+            var confidenceScore = avgConfidence
+            if (amountResult != null) confidenceScore += 0.1f
+            if (date != null) confidenceScore += 0.05f
+            if (vendor != null) confidenceScore += 0.05f
+            if (lineItems.isNotEmpty()) confidenceScore += 0.05f
+            confidenceScore = confidenceScore.coerceIn(0f, 1f)
+
+            // Warnings
+            if (amountResult == null) warnings.add("Could not detect total amount")
+            if (date == null) warnings.add("Could not detect date")
+            if (vendor == null) warnings.add("Could not detect vendor name")
+            if (elements.size < 5) warnings.add("Very few text elements detected — image may be low quality")
+
+            // Detect language from elements
+            val detectedLanguage = elements
+                .mapNotNull { it.recognizedLanguage }
+                .filter { it.isNotBlank() && it != "und" }
+                .groupingBy { it }
+                .eachCount()
+                .maxByOrNull { it.value }?.key ?: "en"
+
+            ParsedReceipt(
+                vendor = vendor,
+                amount = amountResult?.first?.toDoubleOrNull(),
+                currency = currency,
+                date = date,
+                time = time,
+                category = categoryMatch.category,
+                subCategory = categoryMatch.subCategory,
+                lineItems = lineItems,
+                taxBreakdown = taxBreakdown,
+                subtotal = subtotal,
+                discount = discount,
+                tip = tip,
+                paymentMethod = paymentMethod,
+                metadata = metadata,
+                overallConfidence = confidenceScore,
+                detectedScript = detectedScript,
+                detectedLanguage = detectedLanguage,
+                parsingWarnings = warnings,
+                rawText = rawText
+            )
+        }
+
+    // ─── MULTI-SCRIPT OCR PIPELINE ──────────────────────────────────────────
+
+    private suspend fun runMultiScriptOcr(context: Context, uri: Uri): Pair<List<TextElement>, String> =
+        coroutineScope {
+            val bmp = loadBitmapFromUriSafely(context, uri) ?: return@coroutineScope Pair(emptyList(), "latin")
+            val processed = try { preprocessBitmapForOCR(bmp) } catch (e: Exception) {
+                Log.w(TAG, "Preprocessing failed: ${e.message}"); bmp
+            }
+
+            val image = InputImage.fromBitmap(processed, 0)
+
+            // Step 1: Always run Latin recognizer (fastest, most common)
+            val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val latinElements = runRecognizer(latinRecognizer, image, "latin")
+
+            // Step 2: Analyze script distribution
+            val dominantScript = detectDominantScript(latinElements, processed)
+
+            val finalElements = if (dominantScript != "latin" && latinElements.size > 2) {
+                // Step 3: Run specialized recognizer for non-Latin
+                val specializedRecognizer = getRecognizerForScript(dominantScript)
+                if (specializedRecognizer != null) {
+                    val specializedElements = runRecognizer(specializedRecognizer, image, dominantScript)
+                    mergeResults(latinElements, specializedElements)
+                } else {
+                    latinElements
+                }
+            } else {
+                latinElements
+            }
+
+            // Cleanup
+            if (processed != bmp) processed.recycle()
+            bmp.recycle()
+
+            Pair(finalElements, dominantScript)
+        }
+
+    private suspend fun runRecognizer(
+        recognizer: TextRecognizer,
+        image: InputImage,
+        scriptTag: String
+    ): List<TextElement> {
+        return try {
+            val result = recognizer.process(image).await()
+            val elements = mutableListOf<TextElement>()
+            for (block in result.textBlocks) {
+                for (line in block.lines) {
+                    val conf = line.elements.mapNotNull { it.confidence }.average().toFloat()
+                    elements.add(TextElement(
+                        text = line.text,
+                        boundingBox = line.boundingBox,
+                        cornerPoints = line.cornerPoints,
+                        recognizedLanguage = line.recognizedLanguage,
+                        confidence = if (conf.isNaN()) 0.5f else conf,
+                        script = scriptTag
+                    ))
+                }
+            }
+            Log.d(TAG, "[$scriptTag] Found ${elements.size} elements")
+            elements
+        } catch (e: Exception) {
+            Log.e(TAG, "[$scriptTag] Recognizer failed: ${e.message}", e)
+            emptyList()
+        }
+    }
+
+    private fun getRecognizerForScript(script: String): TextRecognizer? = when (script) {
+        "cjk_chinese" -> TextRecognition.getClient(ChineseTextRecognizerOptions.Builder().build())
+        "cjk_japanese" -> TextRecognition.getClient(JapaneseTextRecognizerOptions.Builder().build())
+        "korean" -> TextRecognition.getClient(KoreanTextRecognizerOptions.Builder().build())
+        "devanagari" -> TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+        else -> null
+    }
+
+    /** Detect which script family dominates the recognized text */
+    private fun detectDominantScript(elements: List<TextElement>, @Suppress("UNUSED_PARAMETER") bmp: Bitmap): String {
+        val allText = elements.joinToString("") { it.text }
+        if (allText.isEmpty()) return "latin"
+
+        var cjkCount = 0; var devanagariCount = 0; var arabicCount = 0
+        var thaiCount = 0; var koreanCount = 0; var latinCount = 0
+
+        for (ch in allText) {
+            when {
+                ch.code in 0x4E00..0x9FFF || ch.code in 0x3400..0x4DBF -> cjkCount++
+                ch.code in 0x3040..0x309F || ch.code in 0x30A0..0x30FF -> cjkCount++ // Hiragana/Katakana
+                ch.code in 0x0900..0x097F -> devanagariCount++
+                ch.code in 0x0600..0x06FF || ch.code in 0x0750..0x077F -> arabicCount++
+                ch.code in 0x0E00..0x0E7F -> thaiCount++
+                ch.code in 0xAC00..0xD7AF || ch.code in 0x1100..0x11FF -> koreanCount++
+                ch.isLetter() -> latinCount++
+            }
+        }
+
+        val total = (cjkCount + devanagariCount + arabicCount + thaiCount + koreanCount + latinCount)
+            .coerceAtLeast(1)
+
+        // Need >15% non-Latin to trigger specialized recognizer
+        val threshold = total * 0.15
+
+        return when {
+            koreanCount > threshold -> "korean"
+            cjkCount > threshold -> {
+                // Differentiate Chinese vs Japanese by presence of kana
+                val kanaCount = allText.count { it.code in 0x3040..0x309F || it.code in 0x30A0..0x30FF }
+                if (kanaCount > cjkCount * 0.1) "cjk_japanese" else "cjk_chinese"
+            }
+            devanagariCount > threshold -> "devanagari"
+            arabicCount > threshold -> "arabic"
+            thaiCount > threshold -> "thai"
+            else -> "latin"
+        }
+    }
+
+    /** Merge Latin + specialized results, de-duplicating by bounding box overlap */
+    private fun mergeResults(
+        primary: List<TextElement>,
+        secondary: List<TextElement>
+    ): List<TextElement> {
+        val merged = primary.toMutableList()
+        for (sec in secondary) {
+            val secBox = sec.boundingBox ?: continue
+            val overlap = primary.any { prim ->
+                val primBox = prim.boundingBox ?: return@any false
+                boxOverlapRatio(primBox, secBox) > 0.5
+            }
+            if (!overlap) {
+                merged.add(sec)
+            } else {
+                // Replace primary with secondary if secondary has higher confidence
+                val matchIdx = merged.indexOfFirst { prim ->
+                    val primBox = prim.boundingBox ?: return@indexOfFirst false
+                    boxOverlapRatio(primBox, secBox) > 0.5
+                }
+                if (matchIdx >= 0 && sec.confidence > merged[matchIdx].confidence) {
+                    merged[matchIdx] = sec
+                }
+            }
+        }
+        return merged.sortedBy { it.boundingBox?.top ?: 0 }
+    }
+
+    private fun boxOverlapRatio(a: Rect, b: Rect): Float {
+        val overlapLeft = maxOf(a.left, b.left)
+        val overlapTop = maxOf(a.top, b.top)
+        val overlapRight = minOf(a.right, b.right)
+        val overlapBottom = minOf(a.bottom, b.bottom)
+        if (overlapRight <= overlapLeft || overlapBottom <= overlapTop) return 0f
+        val overlapArea = (overlapRight - overlapLeft).toLong() * (overlapBottom - overlapTop)
+        val areaA = a.width().toLong() * a.height()
+        val areaB = b.width().toLong() * b.height()
+        val minArea = minOf(areaA, areaB).coerceAtLeast(1)
+        return overlapArea.toFloat() / minArea
+    }
+
+    // ─── IMAGE PREPROCESSING ────────────────────────────────────────────────
+
+    private fun preprocessBitmapForOCR(original: Bitmap): Bitmap {
+        var bmp = original
+
+        // 1. Downscale if too large (memory safety)
+        if (bmp.width > 2400 || bmp.height > 2400) {
+            val scale = 2400f / maxOf(bmp.width, bmp.height)
+            val scaled = Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+            if (scaled != bmp) bmp = scaled
+        }
+
+        // 2. Upscale if too small (improve OCR on small images)
+        if (bmp.width < 800 && bmp.height < 800) {
+            val scale = 2f
+            val upscaled = Bitmap.createScaledBitmap(bmp, (bmp.width * scale).toInt(), (bmp.height * scale).toInt(), true)
+            if (upscaled != bmp) bmp = upscaled
+        }
+
+        // 3. Contrast enhancement using ColorMatrix (lightweight CLAHE alternative)
+        val enhanced = Bitmap.createBitmap(bmp.width, bmp.height, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(enhanced)
+        val paint = Paint()
+
+        // Boost contrast: scale=1.3, translate=-40 shifts midtones
+        val contrastMatrix = ColorMatrix(floatArrayOf(
+            1.3f, 0f,   0f,   0f, -40f,
+            0f,   1.3f, 0f,   0f, -40f,
+            0f,   0f,   1.3f, 0f, -40f,
+            0f,   0f,   0f,   1f,  0f
+        ))
+
+        // Also slightly increase saturation to make text pop
+        val satMatrix = ColorMatrix()
+        satMatrix.setSaturation(0.2f) // Reduce saturation (makes text clearer)
+
+        contrastMatrix.preConcat(satMatrix)
+        paint.colorFilter = ColorMatrixColorFilter(contrastMatrix)
+        canvas.drawBitmap(bmp, 0f, 0f, paint)
+
+        return enhanced
+    }
+
+    // ─── BITMAP LOADING ─────────────────────────────────────────────────────
+
+    suspend fun loadBitmapFromUriSafely(context: Context, uri: Uri): Bitmap? =
+        withContext(Dispatchers.IO) {
+            try {
+                val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream, null, options)
+                }
+
+                val maxDim = 2400
+                val sample = calculateInSampleSize(options, maxDim, maxDim)
+                val options2 = BitmapFactory.Options().apply {
+                    inSampleSize = sample
+                    inPreferredConfig = Bitmap.Config.ARGB_8888
+                }
+                var bmp: Bitmap? = null
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    bmp = BitmapFactory.decodeStream(stream, null, options2)
+                }
+
+                bmp?.let { unrotatedBmp ->
+                    try {
+                        context.contentResolver.openInputStream(uri)?.use { stream ->
+                            val exif = ExifInterface(stream)
+                            val orientation = exif.getAttributeInt(
+                                ExifInterface.TAG_ORIENTATION,
+                                ExifInterface.ORIENTATION_NORMAL
+                            )
+                            val rotate = when (orientation) {
+                                ExifInterface.ORIENTATION_ROTATE_90 -> 90
+                                ExifInterface.ORIENTATION_ROTATE_180 -> 180
+                                ExifInterface.ORIENTATION_ROTATE_270 -> 270
+                                else -> 0
+                            }
+                            if (rotate != 0) {
+                                val matrix = Matrix().apply { postRotate(rotate.toFloat()) }
+                                val rotated = Bitmap.createBitmap(
+                                    unrotatedBmp, 0, 0,
+                                    unrotatedBmp.width, unrotatedBmp.height,
+                                    matrix, true
+                                )
+                                unrotatedBmp.recycle()
+                                return@withContext rotated
+                            }
+                        }
+                    } catch (ex: Exception) {
+                        Log.w(TAG, "Rotation failed: ${ex.message}")
+                    }
+                }
+                return@withContext bmp
+            } catch (e: Exception) {
+                Log.e(TAG, "Error loading bitmap from URI", e)
+                return@withContext null
+            }
+        }
+
+    private fun calculateInSampleSize(options: BitmapFactory.Options, reqWidth: Int, reqHeight: Int): Int {
+        val (height, width) = options.outHeight to options.outWidth
         var inSampleSize = 1
         if (height > reqHeight || width > reqWidth) {
             val halfHeight = height / 2
             val halfWidth = width / 2
-            while ((halfHeight / inSampleSize) >= reqHeight &&
-                    (halfWidth / inSampleSize) >= reqWidth) {
+            while ((halfHeight / inSampleSize) >= reqHeight && (halfWidth / inSampleSize) >= reqWidth) {
                 inSampleSize *= 2
             }
         }
         return inSampleSize
     }
 
-    suspend fun runTextRecognitionWithLayout(context: Context, uri: Uri): List<TextElement> =
-            withContext(Dispatchers.IO) {
-                val bmp = loadBitmapFromUriSafely(context, uri) ?: return@withContext emptyList()
+    // ─── BACKWARD COMPATIBILITY (keep old public API working) ───────────────
 
-                // Apply advanced pre-processing: Grayscale + High Contrast for better text clarity
-                val processed =
-                        try {
-                            preprocessBitmapForOCR(bmp)
-                        } catch (e: Exception) {
-                            Log.w("ReceiptOcrProcessor", "Preprocessing failed: ${e.message}")
-                            bmp
-                        }
-
-                val image = InputImage.fromBitmap(processed, 0)
-                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-
-                return@withContext try {
-                    val result = recognizer.process(image).await()
-                    val elements = mutableListOf<TextElement>()
-
-                    // Using lines as elements for better horizontal context
-                    for (block in result.textBlocks) {
-                        for (line in block.lines) {
-                            val conf =
-                                    line.elements.mapNotNull { it.confidence }.average().toFloat()
-                            val finalConf = if (conf.isNaN()) 0.5f else conf
-
-                            elements.add(
-                                    TextElement(
-                                            text = line.text,
-                                            boundingBox = line.boundingBox,
-                                            cornerPoints = line.cornerPoints,
-                                            recognizedLanguage = line.recognizedLanguage,
-                                            confidence = finalConf
-                                    )
-                            )
-                        }
-                    }
-                    Log.d("ReceiptOcrProcessor", "Found ${elements.size} text elements")
-                    elements
-                } catch (e: Exception) {
-                    Log.e("ReceiptOcrProcessor", "ML Kit extraction failed: ${e.message}", e)
-                    emptyList()
-                } finally {
-                    if (processed != bmp) processed.recycle()
-                    bmp.recycle()
-                }
-            }
-
-    private fun preprocessBitmapForOCR(original: Bitmap): Bitmap {
-        var bmp = original
-        if (bmp.width > 2200) {
-            val ratio = 2200f / bmp.width
-            val scaled = Bitmap.createScaledBitmap(bmp, 2200, (bmp.height * ratio).toInt(), true)
-            if (scaled != bmp) {
-                bmp = scaled
-            }
-        }
-
-        // We removed the harsh grayscale and high-contrast binarization step.
-        // ML Kit v2 Latin recognizer is trained on natural images and handles
-        // handwriting much better without artificial binarization.
-        return bmp
+    suspend fun runTextRecognitionWithLayout(context: Context, uri: Uri): List<TextElement> {
+        val result = runMultiScriptOcr(context, uri)
+        return result.first
     }
 
-    private fun getNearbyElements(
-            center: TextElement,
-            all: List<TextElement>,
-            radiusPx: Int
-    ): List<TextElement> {
-        val cbox = center.boundingBox ?: return emptyList()
-        val cx = cbox.centerX()
-        val cy = cbox.centerY()
-        return all.filter { e ->
-            val b = e.boundingBox ?: return@filter false
-            kotlin.math.abs(b.centerX() - cx) <= radiusPx &&
-                    kotlin.math.abs(b.centerY() - cy) <= radiusPx &&
-                    e != center
-        }
-    }
+    fun detectBestAmountWithLayout(elements: List<TextElement>): Pair<String, Double>? =
+        GlobalDetectors.detectBestAmountWithLayout(elements)
 
-    private fun findAdjacentValue(
-            labelEl: TextElement,
-            elements: List<TextElement>,
-            isDate: Boolean = false
-    ): String? {
-        val candidates = getNearbyElements(labelEl, elements, 300)
+    fun detectBestDate(elements: List<TextElement>): String? =
+        GlobalDetectors.detectBestDate(elements)
 
-        // Prefer elements on the same line or slightly below
-        val belowCand =
-                candidates.firstOrNull {
-                    val box = it.boundingBox
-                    box != null &&
-                            box.top >= labelEl.boundingBox!!.top - 40 &&
-                            box.top <= labelEl.boundingBox!!.bottom + 80 &&
-                            box.left >= labelEl.boundingBox!!.left - 100
-                }
-
-        if (belowCand != null) {
-            val parsed = if (isDate) tryParseToStandardDate(belowCand.text) else belowCand.text
-            if (parsed != null) return parsed
-        }
-        return null
-    }
-
-    fun detectBestAmountWithLayout(elements: List<TextElement>): Pair<String, Double>? {
-        if (elements.isEmpty()) return null
-
-        val FINAL_TOTAL_KEYWORDS =
-                listOf(
-                        "total",
-                        "grand total",
-                        "net payable",
-                        "amount due",
-                        "amount payable",
-                        "balance due",
-                        "to pay",
-                        "paid amount",
-                        "final amount",
-                        "amt pd",
-                        "net amount",
-                        "total amt"
-                )
-        val REJECT_KEYWORDS =
-                listOf(
-                        "qty",
-                        "quantity",
-                        "gst",
-                        "cgst",
-                        "sgst",
-                        "igst",
-                        "tax",
-                        "discount",
-                        "invoice",
-                        "bill no",
-                        "order no",
-                        "rate",
-                        "price",
-                        "each",
-                        "change",
-                        "cash tendered",
-                        "subtotal"
-                )
-
-        // Regex to capture standard decimal amounts and Indian formatted amounts (e.g. 1,00,000.00)
-        val amountRegex =
-                Regex(
-                        """(?:₹|rs\.?|inr|\$|€|£|aed|sar|sgd)?\s*([0-9]{1,3}(?:[, ][0-9]{2,3})*(?:\.[0-9]{2,3})?)""",
-                        RegexOption.IGNORE_CASE
-                )
-
-        data class Candidate(val value: Double, val score: Double, val text: String)
-        val candidates = mutableListOf<Candidate>()
-
-        val maxBottom = elements.mapNotNull { it.boundingBox?.bottom }.maxOrNull() ?: return null
-        val bottomZone = maxBottom * 0.55 // The lower half of the receipt
-
-        for (el in elements) {
-            val text = el.text.lowercase()
-            val box = el.boundingBox ?: continue
-
-            // Skip rows indicating subtotals or individual item taxes
-            if (REJECT_KEYWORDS.any { text.contains(it) }) continue
-            if (text.count { it.isDigit() } <= 1) continue
-
-            val matches = amountRegex.findAll(el.text)
-            for (match in matches) {
-                val raw = match.groupValues[1].replace(",", "").replace(" ", "")
-                val value = raw.toDoubleOrNull() ?: continue
-
-                // Typical receipt bounds
-                if (value < 0.5 || value > 5_000_000) continue
-
-                var score = 0.0
-                score += el.confidence * 200
-
-                // Massive boost for amounts at the bottom of the bill
-                if (box.bottom >= bottomZone) score += 800 else score -= 100
-
-                // Penalize very small amounts which are often taxes (e.g., 5.02)
-                if (value < 10.0) score -= 500
-
-                // Larger font size is a strong indicator of the "Grand Total"
-                score += box.height() * 3
-
-                // Word context boosts
-                FINAL_TOTAL_KEYWORDS.forEach { if (text.contains(it)) score += 1000 }
-                if (raw.contains(".")) score += 200
-
-                candidates.add(Candidate(value = value, score = score, text = el.text))
-            }
-        }
-
-        // Pass 2: Search for adjacent value when a label is standalone on a line
-        for (el in elements) {
-            if (FINAL_TOTAL_KEYWORDS.any { el.text.lowercase().contains(it) }) {
-                val adj = findAdjacentValue(el, elements, false)
-                if (adj != null) {
-                    val match = amountRegex.find(adj)
-                    if (match != null) {
-                        val v =
-                                match.groupValues[1]
-                                        .replace(",", "")
-                                        .replace(" ", "")
-                                        .toDoubleOrNull()
-                        if (v != null && v > 0) {
-                            candidates.add(Candidate(value = v, score = 2500.0, text = adj))
-                        }
-                    }
-                }
-            }
-        }
-
-        if (candidates.isEmpty()) return null
-        // Pick the top candidate based on score, but if scores are close, prefer the larger amount
-        val best =
-                candidates.maxWithOrNull(compareBy<Candidate> { it.score }.thenBy { it.value })
-                        ?: return null
-        val formatted = String.format(Locale.getDefault(), "%.2f", best.value)
-        return Pair(formatted, best.score)
-    }
-
-    fun detectBestDate(elements: List<TextElement>): String? {
-        val dateKeywords =
-                listOf("date", "dated", "invoice date", "bill date", "receipt date", "txn date")
-
-        // Comprehensive Date Patterns
-        val datePatterns =
-                listOf(
-                        Regex("""\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b"""), // 12-05-2023 or 12/05/23
-                        Regex("""\b\d{4}[/-]\d{1,2}[/-]\d{1,2}\b"""), // 2023-05-12
-                        Regex(
-                                """\b\d{1,2}\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{2,4}\b""",
-                                RegexOption.IGNORE_CASE
-                        ),
-                        Regex("""\b\d{1,2}\.\d{1,2}\.\d{2,4}\b""") // 12.05.2023
-                )
-
-        // 1. Look adjacent to explicit Date labels
-        for (el in elements) {
-            if (dateKeywords.any { el.text.lowercase().contains(it) }) {
-                val adjacent = findAdjacentValue(el, elements, isDate = true)
-                if (adjacent != null && isReasonableDate(adjacent)) return adjacent
-            }
-        }
-
-        // 2. Scan the full text combined as a fallback
-        val fullText = elements.joinToString(" ") { it.text }
-        for (pattern in datePatterns) {
-            val matches = pattern.findAll(fullText)
-            for (match in matches) {
-                val parsed = tryParseToStandardDate(match.value)
-                if (parsed != null && isReasonableDate(parsed)) return parsed
-            }
-        }
-        return null
-    }
-
-    fun detectBestTime(elements: List<TextElement>): String? {
-        val timePatterns =
-                listOf(
-                        Regex(
-                                """\b(0?[1-9]|1[0-2]):([0-5]\d)\s*(AM|PM|a\.m\.|p\.m\.)\b""",
-                                RegexOption.IGNORE_CASE
-                        ),
-                        Regex("""\b([01]?\d|2[0-3]):([0-5]\d)(?::([0-5]\d))?\b"""),
-                        Regex(
-                                """\b([01]?\d|2[0-3])[.:]([0-5]\d)\s*(AM|PM)?\b""",
-                                RegexOption.IGNORE_CASE
-                        )
-                )
-
-        val fullText = elements.joinToString(" ") { it.text }
-        for (pattern in timePatterns) {
-            val match = pattern.find(fullText) ?: continue
-            val parsed = tryParseToStandardTime(match.value)
-            if (parsed != null) return parsed
-        }
-        return null
-    }
+    fun detectBestTime(elements: List<TextElement>): String? =
+        GlobalDetectors.detectBestTime(elements)
 
     fun detectVendorName(elements: List<TextElement>): String? {
-        val rejectWords =
-                listOf(
-                        "invoice",
-                        "receipt",
-                        "tax",
-                        "gst",
-                        "bill",
-                        "cash",
-                        "total",
-                        "welcome",
-                        "store",
-                        "duplicate",
-                        "original"
-                )
-
-        val topCandidates =
-                elements
-                        .filter {
-                            it.confidence >= 0.5f &&
-                                    it.boundingBox != null &&
-                                    it.boundingBox.top < 850 && // Vendor is usually at the very top
-                                    it.text.length >= 3 &&
-                                    !it.text.matches(
-                                            Regex("""[\d\W]+""")
-                                    ) && // Exclude purely non-alphanumeric/numeric strings like
-                                    // Phone Numbers
-                                    rejectWords.none { r -> it.text.lowercase().contains(r) }
-                        }
-                        .sortedBy { it.boundingBox!!.top }
-
-        if (topCandidates.isEmpty()) return null
-
-        val first = topCandidates.first().text.trim()
-        val second = topCandidates.getOrNull(1)?.text?.trim()
-
-        // If the second line is very close to the first, combine them for a full vendor name
-        return if (second != null &&
-                        topCandidates[1].boundingBox!!.top <
-                                topCandidates[0].boundingBox!!.bottom + 80
-        ) {
-            "$first $second".take(100)
-        } else {
-            first.take(100)
-        }
+        val imageHeight = elements.mapNotNull { it.boundingBox?.bottom }.maxOrNull() ?: 1000
+        return GlobalDetectors.detectVendorName(elements, imageHeight)
     }
 
-    fun detectBestCategory(vendor: String?, fullText: String): String {
-        val textLower = fullText.lowercase() + " " + (vendor?.lowercase() ?: "")
+    fun detectBestCategory(vendor: String?, fullText: String, customCategories: List<String> = emptyList()): String =
+        GlobalDetectors.detectBestCategory(vendor, fullText, customCategories = customCategories).category
 
-        // Extended Category matching tailored for top global and Indian apps/services
-        val categoryMap =
-                mapOf(
-                        "Food" to
-                                listOf(
-                                        "restaurant",
-                                        "cafe",
-                                        "pizza",
-                                        "burger",
-                                        "zomato",
-                                        "swiggy",
-                                        "mcdonalds",
-                                        "kfc",
-                                        "starbucks",
-                                        "dominos",
-                                        "subway",
-                                        "grocery",
-                                        "supermarket",
-                                        "blinkit",
-                                        "zepto",
-                                        "instacart",
-                                        "food",
-                                        "dining",
-                                        "bakery",
-                                        "kitchen",
-                                        "biryani"
-                                ),
-                        "Transport" to
-                                listOf(
-                                        "uber",
-                                        "ola",
-                                        "taxi",
-                                        "bus",
-                                        "metro",
-                                        "fuel",
-                                        "petrol",
-                                        "diesel",
-                                        "fastag",
-                                        "flight",
-                                        "parking",
-                                        "toll",
-                                        "irctc",
-                                        "railway",
-                                        "airline",
-                                        "indigo",
-                                        "airasia",
-                                        "make my trip",
-                                        "mmt",
-                                        "makemytrip",
-                                        "rapido"
-                                ),
-                        "Shopping" to
-                                listOf(
-                                        "amazon",
-                                        "flipkart",
-                                        "mall",
-                                        "store",
-                                        "shopping",
-                                        "dmart",
-                                        "reliance",
-                                        "walmart",
-                                        "target",
-                                        "clothing",
-                                        "electronics",
-                                        "myntra",
-                                        "ajio",
-                                        "nykaa",
-                                        "croma",
-                                        "shopee",
-                                        "lifestyle",
-                                        "max fashion"
-                                ),
-                        "Entertainment" to
-                                listOf(
-                                        "movie",
-                                        "cinema",
-                                        "pvr",
-                                        "inox",
-                                        "netflix",
-                                        "spotify",
-                                        "ticket",
-                                        "concert",
-                                        "theatre",
-                                        "gaming",
-                                        "prime",
-                                        "hotstar",
-                                        "bookmyshow",
-                                        "amusement",
-                                        "park"
-                                ),
-                        "Bills" to
-                                listOf(
-                                        "electricity",
-                                        "water",
-                                        "recharge",
-                                        "internet",
-                                        "utility",
-                                        "phone",
-                                        "mobile",
-                                        "broadband",
-                                        "gas",
-                                        "rent",
-                                        "subscription",
-                                        "airtel",
-                                        "jio",
-                                        "vi",
-                                        "bsnl",
-                                        "bescom",
-                                        "act fibernet",
-                                        "tata sky"
-                                ),
-                        "Health" to
-                                listOf(
-                                        "hospital",
-                                        "clinic",
-                                        "pharmacy",
-                                        "medicine",
-                                        "doctor",
-                                        "medical",
-                                        "healthcare",
-                                        "insurance",
-                                        "gym",
-                                        "fitness",
-                                        "apollo",
-                                        "netmeds",
-                                        "pharmeasy",
-                                        "1mg",
-                                        "healthkart"
-                                ),
-                        "Education" to
-                                listOf(
-                                        "school",
-                                        "college",
-                                        "fees",
-                                        "course",
-                                        "tuition",
-                                        "books",
-                                        "stationery",
-                                        "education",
-                                        "udemy",
-                                        "coursera",
-                                        "byjus",
-                                        "unacademy",
-                                        "upgrad"
-                                )
-                )
+    fun tryParseToStandardDate(raw: String): String? =
+        GlobalDetectors.tryParseToStandardDate(raw)
 
-        var best = "Other"
-        var maxScore = 0.0
+    fun tryParseToStandardTime(raw: String): String? =
+        GlobalDetectors.tryParseToStandardTime(raw)
 
-        for ((cat, keywords) in categoryMap) {
-            var score = 0.0
-            for (kw in keywords) {
-                if (vendor != null && vendor.lowercase().contains(kw))
-                        score += 60.0 // Strong boost if present in Vendor Name
-                if (textLower.contains(kw)) score += 15.0
-            }
-            if (score > maxScore) {
-                maxScore = score
-                best = cat
-            }
-        }
-        return if (maxScore > 0) best else "Other"
-    }
-
-    fun tryParseToStandardDate(raw: String): String? {
-        val cleaned = raw.replace(Regex("[,]"), " ").trim()
-        val formats =
-                listOf(
-                        "dd/MM/yyyy",
-                        "d/M/yyyy",
-                        "dd-MM-yyyy",
-                        "d-M-yyyy",
-                        "dd MMM yyyy",
-                        "d MMM yyyy",
-                        "yyyy-MM-dd",
-                        "yyyy/MM/dd",
-                        "dd MMMM yyyy",
-                        "dd.MM.yyyy",
-                        "MM/dd/yyyy",
-                        "MMM dd yyyy",
-                        "dd/MM/yy",
-                        "dd-MM-yy",
-                        "dd-MMM-yyyy",
-                        "dd-MMM-yy",
-                        "MMM d yyyy"
-                )
-        for (fmt in formats) {
-            try {
-                val sdf = SimpleDateFormat(fmt, Locale.ENGLISH).apply { isLenient = false }
-                val dt = sdf.parse(cleaned) ?: continue
-                return SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(dt)
-            } catch (_: Exception) {}
-        }
-        return null
-    }
-
-    fun tryParseToStandardTime(raw: String): String? {
-        val normalized =
-                raw.replace(".", ":")
-                        .toLowerCase()
-                        .replace("am", " am")
-                        .replace("pm", " pm")
-                        .replace(Regex("\\s+"), " ")
-                        .trim()
-        val formats = listOf("hh:mm a", "h:mm a", "HH:mm", "H:mm", "HH:mm:ss", "hh:mm:ss a")
-        for (fmt in formats) {
-            try {
-                val sdf = SimpleDateFormat(fmt, Locale.ENGLISH).apply { isLenient = true }
-                val dt = sdf.parse(normalized) ?: continue
-                return SimpleDateFormat("hh:mm a", Locale.getDefault()).format(dt)
-            } catch (_: Exception) {}
-        }
-        return null
-    }
-
-    fun isReasonableDate(dateStr: String): Boolean {
-        try {
-            val format = SimpleDateFormat("dd MMM yyyy", Locale.getDefault())
-            val date = format.parse(dateStr) ?: return false
-            val calNow = Calendar.getInstance()
-            val twoYearsAgo = Calendar.getInstance().apply { add(Calendar.YEAR, -2) }.time
-            val oneMonthFuture = Calendar.getInstance().apply { add(Calendar.MONTH, 1) }.time
-            return date.after(twoYearsAgo) && date.before(oneMonthFuture)
-        } catch (e: Exception) {
-            return false
-        }
-    }
+    fun isReasonableDate(dateStr: String): Boolean =
+        GlobalDetectors.isReasonableDate(dateStr)
 }

@@ -21,10 +21,13 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -33,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.view.WindowCompat
@@ -93,7 +97,6 @@ class ScanBillActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScanBillScreen(onBackClick: () -> Unit) {
-    val functions = com.google.firebase.functions.FirebaseFunctions.getInstance()
     val remoteConfig = com.google.firebase.remoteconfig.FirebaseRemoteConfig.getInstance()
     val uid_cat = FirebaseAuth.getInstance().currentUser?.uid ?: return
     var userType_cat by remember { mutableStateOf("normal") }
@@ -123,7 +126,6 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
     // Local Preferences & Ad Limits
     val userPrefs = remember { UserPreferences(context) }
     var scanCredits by remember { mutableIntStateOf(0) }
-    val adsWatchedToday by userPrefs.adsWatchedTodayFlow.collectAsState(initial = 0)
     val lastAdWatchDate by userPrefs.lastAdWatchDateFlow.collectAsState(initial = "")
 
     var rewardedAd: RewardedAd? by remember { mutableStateOf(null) }
@@ -199,10 +201,6 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
     var isHandlingAdFlow by remember { mutableStateOf(false) }
     var adsWatchedThisMonth by remember { mutableIntStateOf(0) }
 
-
-
-
-
     // OCR States
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
     var isProcessing by remember { mutableStateOf(false) }
@@ -223,6 +221,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
 
     // Saving State
     var isSaving by remember { mutableStateOf(false) }
+    var showFullscreenImage by remember { mutableStateOf(false) }
 
     // 1. Load User Data & Check Limits
     LaunchedEffect(uid) {
@@ -247,9 +246,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                     val currentHour =
                             java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY)
 
-                    // Reset if it's past the 1st of the month OR if it's the 1st AND past 9 AM
                     if (currentDay > 1 || (currentDay == 1 && currentHour >= 9)) {
-                        // Reset scans for the new month
                         currentScans = 0
                         db.collection("users")
                                 .document(uid)
@@ -292,11 +289,10 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
 
     val handleScanAttempt = { action: () -> Unit ->
         if (userType.equals("pro", ignoreCase = true) || scanCount < 10) {
-            action() // Use monthly free scans
+            action()
         } else if (scanCredits > 0) {
-            action() // Use locally earned ad credits
+            action()
         } else {
-            // Check limits & cooldown
             val now = System.currentTimeMillis()
             val cooldownRemaining = 5 * 60 * 1000 - (now - (lastAdWatchDate.toLongOrNull() ?: 0L))
             
@@ -341,14 +337,10 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                 }
 
                 ad.show(activityContext) { _ ->
-                    // Ad was fully watched. 
-                    // The actual secure database update to add credits is handled on the Vercel SSV server!
-                    // Here we just locally update the UI so the user doesn't have to wait.
                     coroutineScope.launch {
                         userPrefs.setLastAdWatchDate(System.currentTimeMillis().toString())
                         Toast.makeText(context, "Ad finished! Adding credit securely...", Toast.LENGTH_LONG).show()
                         isHandlingAdFlow = false
-                        // The DisposableEffect SnapshotListener will automatically update the UI when Vercel is done!
                     }
                 }
             } ?: run {
@@ -405,37 +397,50 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                 }
             }
 
-    // 3. Auto-Trigger OCR when image is selected
+    // New state for advanced OCR fields
+    var lineItems by remember { mutableStateOf(emptyList<com.kishan.trackeasy.ocr.LineItem>()) }
+    var taxBreakdown by remember { mutableStateOf(emptyList<com.kishan.trackeasy.ocr.TaxBreakdown>()) }
+    var paymentMethod by remember { mutableStateOf<com.kishan.trackeasy.ocr.PaymentMethod?>(null) }
+    var overallConfidence by remember { mutableStateOf(0f) }
+    var detectedCurrency by remember { mutableStateOf<com.kishan.trackeasy.ocr.CurrencyInfo?>(null) }
+    var detectedScript by remember { mutableStateOf("latin") }
+
+    // 3. Auto-Trigger OCR when image is selected — uses unified parseReceipt()
     LaunchedEffect(selectedImageUri) {
         val uri = selectedImageUri ?: return@LaunchedEffect
         isProcessing = true
         showResults = false
         try {
-            val elements = ReceiptOcrProcessor.runTextRecognitionWithLayout(context, uri)
-            if (elements.isNotEmpty()) {
-                val fullText = elements.joinToString("\n") { it.text }
-                recognizedText = fullText
+            val parsed = ReceiptOcrProcessor.parseReceipt(
+                context, uri,
+                customCategories = expenseCategories.map { it.name }
+            )
 
-                // Extract Amount
-                val detectedAmount = ReceiptOcrProcessor.detectBestAmountWithLayout(elements)
-                if (detectedAmount != null) amount = detectedAmount.first
+            if (parsed.rawText.isNotEmpty()) {
+                recognizedText = parsed.rawText
 
-                // Extract Date
-                val detectedDate = ReceiptOcrProcessor.detectBestDate(elements)
-                if (detectedDate != null) date = detectedDate
+                // Core fields
+                if (parsed.amount != null) amount = String.format("%.2f", parsed.amount)
+                if (parsed.date != null) date = parsed.date
+                if (parsed.time != null) time = parsed.time
+                if (parsed.vendor != null) vendorName = parsed.vendor
+                category = parsed.category ?: "Other"
 
-                // Extract Time
-                val detectedTime = ReceiptOcrProcessor.detectBestTime(elements)
-                if (detectedTime != null) time = detectedTime
-
-                // Extract Vendor
-                val vendor = ReceiptOcrProcessor.detectVendorName(elements)
-                if (vendor != null) vendorName = vendor
-
-                // Extract Category
-                category = ReceiptOcrProcessor.detectBestCategory(vendor, fullText)
+                // Advanced fields
+                lineItems = parsed.lineItems
+                taxBreakdown = parsed.taxBreakdown
+                paymentMethod = parsed.paymentMethod
+                overallConfidence = parsed.overallConfidence
+                detectedCurrency = parsed.currency
+                detectedScript = parsed.detectedScript
 
                 showResults = true
+
+                // Show warnings if any
+                if (parsed.parsingWarnings.isNotEmpty()) {
+                    val warnings = parsed.parsingWarnings.joinToString(", ")
+                    Log.d("ScanBill", "OCR Warnings: $warnings")
+                }
             } else {
                 Toast.makeText(context, "Could not read text clearly.", Toast.LENGTH_SHORT).show()
             }
@@ -511,15 +516,21 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
 
                     val expenseData =
                             hashMapOf(
+                                    "ownerId" to uid,
                                     "amount" to amount.toDouble(),
                                     "category" to category,
                                     "date" to date,
                                     "time" to time,
                                     "vendor" to vendorName,
                                     "imageUrl" to imageUrl,
+                                    "receiptUrl" to imageUrl,
+                                    "receiptStoredInCloud" to false,
                                     "note" to "Scanned Receipt - $vendorName",
                                     "createdAt" to com.google.firebase.Timestamp.now(),
-                                    "isExpense" to true
+                                    "isExpense" to true,
+                                    "currency" to (detectedCurrency?.code ?: currencySymbol),
+                                    "source" to "ocr_scan",
+                                    "status" to "confirmed"
                             )
 
                     firestoreDb
@@ -742,8 +753,104 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                         handleScanAttempt {
                             galleryLauncher.launch("image/*") 
                         } 
-                    }
+                    },
+                    onImageClick = { showFullscreenImage = true }
             )
+
+            // Fullscreen image viewer dialog
+            if (showFullscreenImage && selectedImageUri != null) {
+                FullscreenImageViewer(
+                    imageUri = selectedImageUri!!,
+                    onDismiss = { showFullscreenImage = false }
+                )
+            }
+
+            // Remove / Retake / Re-select action chips
+            if (selectedImageUri != null && !isProcessing) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    // Remove
+                    Surface(
+                        onClick = {
+                            selectedImageUri = null
+                            showResults = false
+                            amount = ""
+                            date = SimpleDateFormat("dd MMM yyyy", Locale.getDefault()).format(Date())
+                            time = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
+                            vendorName = ""
+                            category = "Other"
+                            recognizedText = ""
+                        },
+                        modifier = Modifier.weight(1f).height(34.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Close, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.error)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Remove", fontSize = 11.sp, color = MaterialTheme.colorScheme.error, maxLines = 1)
+                        }
+                    }
+
+                    // Retake
+                    Surface(
+                        onClick = {
+                            handleScanAttempt {
+                                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                                    val photoFile = File.createTempFile("scan_", ".jpg", context.cacheDir)
+                                    tempPhotoUri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", photoFile)
+                                    val uri = tempPhotoUri
+                                    if (uri != null) cameraLauncher.launch(uri)
+                                } else {
+                                    permissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            }
+                        },
+                        modifier = Modifier.weight(1f).height(34.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.CameraAlt, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Retake", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+
+                    // Re-select
+                    Surface(
+                        onClick = {
+                            handleScanAttempt { galleryLauncher.launch("image/*") }
+                        },
+                        modifier = Modifier.weight(1f).height(34.dp),
+                        shape = RoundedCornerShape(10.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxSize(),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(Icons.Default.Image, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(4.dp))
+                            Text("Gallery", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                        }
+                    }
+                }
+            }
 
             AnimatedVisibility(
                     visible = showResults,
@@ -803,7 +910,13 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                             enabled = !isSaving
                     )
 
-                    Spacer(modifier = Modifier.height(32.dp))
+                    // Advanced OCR sections
+                    Spacer(modifier = Modifier.height(8.dp))
+                    ConfidenceIndicator(confidence = overallConfidence)
+                    PaymentMethodBadge(paymentMethod = paymentMethod)
+                    LineItemsSection(lineItems = lineItems, currencySymbol = currencySymbol)
+
+                    Spacer(modifier = Modifier.height(24.dp))
 
                     ScanSaveButton(
                             onClick = {
