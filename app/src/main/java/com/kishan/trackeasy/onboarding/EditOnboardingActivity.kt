@@ -175,9 +175,14 @@ fun EditProfileScreen(
         }
         var startingBalance by remember { mutableStateOf(userData.startingBalance) }
         val systemDark = isSystemInDarkTheme()
-        var isDarkMode by remember {
+        var selectedThemeMode by remember {
                 mutableStateOf(
-                        if (userData.theme.isNotBlank()) userData.theme == "dark" else systemDark
+                        when (userData.theme.lowercase()) {
+                                "dark" -> ThemeMode.DARK
+                                "light" -> ThemeMode.LIGHT
+                                "amoled" -> ThemeMode.AMOLED
+                                else -> if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT
+                        }
                 )
         }
         var nickname by remember { mutableStateOf(userData.nickname) }
@@ -472,21 +477,15 @@ fun EditProfileScreen(
                                                                                                 )
                                                                                         3 ->
                                                                                                 Step3Content(
-                                                                                                        isDarkMode,
+                                                                                                        selectedThemeMode,
                                                                                                         colorScheme,
                                                                                                         themeViewModel,
                                                                                                         onThemeChange = {
-                                                                                                                isDarkMode =
+                                                                                                                selectedThemeMode =
                                                                                                                         it
                                                                                                                 themeViewModel
                                                                                                                         .setTheme(
-                                                                                                                                if (it
-                                                                                                                                )
-                                                                                                                                        ThemeMode
-                                                                                                                                                .DARK
-                                                                                                                                else
-                                                                                                                                        ThemeMode
-                                                                                                                                                .LIGHT
+                                                                                                                                it
                                                                                                                         )
                                                                                                         },
                                                                                                         onBack = {
@@ -504,7 +503,7 @@ fun EditProfileScreen(
                                                                                                         selectedCountry,
                                                                                                         walletName,
                                                                                                         walletColor,
-                                                                                                        isDarkMode,
+                                                                                                        selectedThemeMode,
                                                                                                         salaryDay,
                                                                                                         tagline,
                                                                                                         colorScheme,
@@ -532,7 +531,7 @@ fun EditProfileScreen(
                                                                                                                         walletName,
                                                                                                                         walletColor,
                                                                                                                         startingBalance,
-                                                                                                                        isDarkMode,
+                                                                                                                        selectedThemeMode,
                                                                                                                         nickname,
                                                                                                                         tagline,
                                                                                                                         onSuccess = {
@@ -1419,10 +1418,10 @@ private fun Step2Content(
 
 @Composable
 private fun Step3Content(
-        isDarkMode: Boolean,
+        themeMode: ThemeMode,
         colorScheme: ColorScheme,
         themeViewModel: ThemeViewModel,
-        onThemeChange: (Boolean) -> Unit,
+        onThemeChange: (ThemeMode) -> Unit,
         onBack: () -> Unit,
         onNext: () -> Unit
 ) {
@@ -1446,8 +1445,11 @@ private fun Step3Content(
                                         modifier = Modifier.fillMaxWidth()
                                 ) {
                                         Icon(
-                                                if (isDarkMode) Icons.Default.DarkMode
-                                                else Icons.Default.LightMode,
+                                                when (themeMode) {
+                                                        ThemeMode.DARK -> Icons.Default.DarkMode
+                                                        ThemeMode.LIGHT -> Icons.Default.LightMode
+                                                        ThemeMode.AMOLED, ThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
+                                                },
                                                 contentDescription = null,
                                                 tint = colorScheme.primary,
                                                 modifier = Modifier.size(32.dp)
@@ -1472,8 +1474,8 @@ private fun Step3Content(
 
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                         ThemeOptionCard(
-                                                selected = !isDarkMode,
-                                                onClick = { onThemeChange(false) },
+                                                selected = themeMode == ThemeMode.LIGHT,
+                                                onClick = { onThemeChange(ThemeMode.LIGHT) },
                                                 icon = Icons.Default.LightMode,
                                                 title = "Light",
                                                 description = "Bright & clear",
@@ -1482,11 +1484,21 @@ private fun Step3Content(
                                         )
 
                                         ThemeOptionCard(
-                                                selected = isDarkMode,
-                                                onClick = { onThemeChange(true) },
+                                                selected = themeMode == ThemeMode.DARK,
+                                                onClick = { onThemeChange(ThemeMode.DARK) },
                                                 icon = Icons.Default.DarkMode,
                                                 title = "Dark",
                                                 description = "Easy on eyes",
+                                                colorScheme = colorScheme,
+                                                modifier = Modifier.weight(1f)
+                                        )
+
+                                        ThemeOptionCard(
+                                                selected = themeMode == ThemeMode.AMOLED,
+                                                onClick = { onThemeChange(ThemeMode.AMOLED) },
+                                                icon = Icons.Default.SettingsBrightness,
+                                                title = "AMOLED",
+                                                description = "True black",
                                                 colorScheme = colorScheme,
                                                 modifier = Modifier.weight(1f)
                                         )
@@ -1538,7 +1550,7 @@ private fun Step4Content(
         selectedCountry: Country?,
         walletName: String,
         walletColor: Color,
-        isDarkMode: Boolean,
+        themeMode: ThemeMode,
         salaryDay: Int,
         tagline: String,
         colorScheme: ColorScheme,
@@ -1653,11 +1665,18 @@ private fun Step4Content(
 
                                 // Theme
                                 SummaryRow(
-                                        icon =
-                                                if (isDarkMode) Icons.Default.DarkMode
-                                                else Icons.Default.LightMode,
+                                        icon = when (themeMode) {
+                                                ThemeMode.DARK -> Icons.Default.DarkMode
+                                                ThemeMode.LIGHT -> Icons.Default.LightMode
+                                                ThemeMode.AMOLED, ThemeMode.SYSTEM -> Icons.Default.SettingsBrightness
+                                        },
                                         label = "Theme",
-                                        value = if (isDarkMode) "Dark Mode" else "Light Mode",
+                                        value = when (themeMode) {
+                                                ThemeMode.DARK -> "Dark Mode"
+                                                ThemeMode.LIGHT -> "Light Mode"
+                                                ThemeMode.AMOLED -> "AMOLED Dark"
+                                                ThemeMode.SYSTEM -> "System Default"
+                                        },
                                         colorScheme = colorScheme
                                 )
                         }
@@ -2558,7 +2577,7 @@ private fun saveUserData(
         walletName: String,
         walletColor: Color,
         startingBalance: String,
-        isDarkMode: Boolean,
+        themeMode: ThemeMode,
         nickname: String,
         tagline: String,
         onSuccess: () -> Unit,
@@ -2588,7 +2607,7 @@ private fun saveUserData(
                         "walletName" to walletName,
                         "walletColor" to String.format("#%06X", 0xFFFFFF and walletColor.toArgb()),
                         "startingBalance" to startingBalance,
-                        "theme" to if (isDarkMode) "dark" else "light",
+                        "theme" to themeMode.name.lowercase(),
                         "nickname" to nickname,
                         "tagline" to tagline,
                         "notificationsEnabled" to true,

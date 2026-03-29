@@ -5,6 +5,7 @@ import com.kishan.trackeasy.expense.AddExpenseActivity
 import com.kishan.trackeasy.goals.GoalsActivity
 import com.kishan.trackeasy.home.MainActivity
 import com.kishan.trackeasy.income.AddIncomeActivity
+import com.kishan.trackeasy.recurring.RecurringActivity
 import com.kishan.trackeasy.scan.ScanBillActivity
 
 import android.app.Activity
@@ -354,6 +355,14 @@ fun AppNavigationBar(
                         onClick = { showPlannerDialog = false; context.startActivity(Intent(context, BudgetActivity::class.java)) }
                     )
                 }
+                Spacer(Modifier.height(14.dp))
+                PlannerOptionCard(
+                    modifier = Modifier.fillMaxWidth(), icon = Icons.Default.Autorenew,
+                    title = "Recurring", description = "Automate repeating income & expenses",
+                    backgroundColor = Color(0xFFFF9800),
+                    isDarkTheme = isDarkTheme,
+                    onClick = { showPlannerDialog = false; context.startActivity(Intent(context, RecurringActivity::class.java)) }
+                )
             }
         }
     }

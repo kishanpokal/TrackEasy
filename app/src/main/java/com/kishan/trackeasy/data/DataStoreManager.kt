@@ -52,7 +52,8 @@ class DataStoreManager(private val context: Context) {
 
     // --- Enum-based ThemeMode support ---
     val themeMode: Flow<ThemeMode> = context.dataStore.data.map { prefs ->
-        when (prefs[THEME_KEY]) {
+        val savedTheme = prefs[THEME_KEY]?.uppercase()
+        when (savedTheme) {
             ThemeMode.LIGHT.name -> ThemeMode.LIGHT
             ThemeMode.DARK.name -> ThemeMode.DARK
             ThemeMode.SYSTEM.name -> ThemeMode.SYSTEM

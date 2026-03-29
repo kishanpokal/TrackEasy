@@ -116,4 +116,17 @@ sealed class AppNotification {
         override val destination = "home"
         override val colorInt: Int = 0xFF4CAF50.toInt() // Green
     }
+
+    /** Recurring transaction auto-fired by RecurringTransactionWorker. */
+    data class RecurringFired(
+            override val title: String,
+            override val message: String,
+            val isIncome: Boolean = true
+    ) : AppNotification() {
+        override val channelId = NotificationDispatcher.CHANNEL_GENERAL
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_summary
+        override val destination = "home"
+        override val colorInt: Int =
+                if (isIncome) 0xFF4CAF50.toInt() else 0xFFEF5350.toInt()
+    }
 }

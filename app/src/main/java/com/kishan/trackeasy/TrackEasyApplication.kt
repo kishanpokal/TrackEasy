@@ -9,6 +9,7 @@ import com.kishan.trackeasy.notifications.ExactAlarmScheduler
 import com.kishan.trackeasy.notifications.NotificationDispatcher
 import com.kishan.trackeasy.notifications.NotificationStateTracker
 import com.kishan.trackeasy.notifications.SafetyNotificationWorker
+import com.kishan.trackeasy.workers.RecurringWorkerScheduler
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
@@ -51,6 +52,9 @@ class TrackEasyApplication : Application(), Configuration.Provider {
         scheduleDailyNotificationWorker() // Goal & Budget checks (daily)
         DailyReminderOrchestratorWorker.schedule(this) // Orchestrator (daily)
         SafetyNotificationWorker.schedule(this) // Safety fallback (6h)
+
+        // 3.5️⃣ Schedule recurring transactions daily worker
+        RecurringWorkerScheduler.schedule(this)
 
         // 4️⃣ Track user activity & check orchestrator health
         MainScope().launch {

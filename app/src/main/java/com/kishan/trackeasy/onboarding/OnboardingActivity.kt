@@ -254,7 +254,7 @@ fun OnboardingScreen(
         }
         var startingBalance by remember { mutableStateOf("") }
         val systemDark = isSystemInDarkTheme()
-        var isDarkMode by remember { mutableStateOf(systemDark) }
+        var themeMode by remember { mutableStateOf(if (systemDark) ThemeMode.DARK else ThemeMode.LIGHT) }
         var nickname by remember { mutableStateOf("") }
         val tagline = "Every Expense Under Control"
         val totalSalary = incomeList.sumOf { it.amount.toIntOrNull() ?: 0 }
@@ -541,22 +541,12 @@ fun OnboardingScreen(
                                                                                                 )
                                                                                         3 ->
                                                                                                 Step3Content(
-                                                                                                        isDarkMode,
+                                                                                                        themeMode,
                                                                                                         colorScheme,
                                                                                                         themeViewModel,
-                                                                                                        onThemeChange = {
-                                                                                                                isDarkMode =
-                                                                                                                        it
-                                                                                                                themeViewModel
-                                                                                                                        .setTheme(
-                                                                                                                                if (it
-                                                                                                                                )
-                                                                                                                                        ThemeMode
-                                                                                                                                                .DARK
-                                                                                                                                else
-                                                                                                                                        ThemeMode
-                                                                                                                                                .LIGHT
-                                                                                                                        )
+                                                                                                        onThemeChange = { mode ->
+                                                                                                                themeMode = mode
+                                                                                                                themeViewModel.setTheme(mode)
                                                                                                         },
                                                                                                         onBack = {
                                                                                                                 step =
@@ -573,7 +563,7 @@ fun OnboardingScreen(
                                                                                                         selectedCountry,
                                                                                                         walletName,
                                                                                                         walletColor,
-                                                                                                        isDarkMode,
+                                                                                                        themeMode,
                                                                                                         salaryDay,
                                                                                                         tagline,
                                                                                                         colorScheme,
@@ -601,7 +591,7 @@ fun OnboardingScreen(
                                                                                                                         walletName,
                                                                                                                         walletColor,
                                                                                                                         startingBalance,
-                                                                                                                        isDarkMode,
+                                                                                                                        themeMode,
                                                                                                                         nickname,
                                                                                                                         tagline,
                                                                                                                         onSuccess = {
@@ -1447,10 +1437,10 @@ private fun Step2Content(
 
 @Composable
 private fun Step3Content(
-        isDarkMode: Boolean,
+        themeMode: ThemeMode,
         colorScheme: ColorScheme,
         themeViewModel: ThemeViewModel,
-        onThemeChange: (Boolean) -> Unit,
+        onThemeChange: (ThemeMode) -> Unit,
         onBack: () -> Unit,
         onNext: () -> Unit
 ) {
@@ -1472,8 +1462,11 @@ private fun Step3Content(
                                         modifier = Modifier.fillMaxWidth()
                                 ) {
                                         Icon(
-                                                if (isDarkMode) Icons.Default.DarkMode
-                                                else Icons.Default.LightMode,
+                                                when (themeMode) {
+                                                        ThemeMode.DARK -> Icons.Default.DarkMode
+                                                        ThemeMode.AMOLED -> Icons.Default.Contrast
+                                                        else -> Icons.Default.LightMode
+                                                },
                                                 contentDescription = null,
                                                 tint = colorScheme.primary,
                                                 modifier = Modifier.size(32.dp)
@@ -1494,22 +1487,31 @@ private fun Step3Content(
                                         }
                                 }
                                 Spacer(Modifier.height(24.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         ThemeOptionCard(
-                                                selected = !isDarkMode,
-                                                onClick = { onThemeChange(false) },
+                                                selected = themeMode == ThemeMode.LIGHT,
+                                                onClick = { onThemeChange(ThemeMode.LIGHT) },
                                                 icon = Icons.Default.LightMode,
                                                 title = "Light",
-                                                description = "Bright & clear",
+                                                description = "Bright",
                                                 colorScheme = colorScheme,
                                                 modifier = Modifier.weight(1f)
                                         )
                                         ThemeOptionCard(
-                                                selected = isDarkMode,
-                                                onClick = { onThemeChange(true) },
+                                                selected = themeMode == ThemeMode.DARK,
+                                                onClick = { onThemeChange(ThemeMode.DARK) },
                                                 icon = Icons.Default.DarkMode,
                                                 title = "Dark",
-                                                description = "Easy on eyes",
+                                                description = "Relaxed",
+                                                colorScheme = colorScheme,
+                                                modifier = Modifier.weight(1f)
+                                        )
+                                        ThemeOptionCard(
+                                                selected = themeMode == ThemeMode.AMOLED,
+                                                onClick = { onThemeChange(ThemeMode.AMOLED) },
+                                                icon = Icons.Default.Contrast,
+                                                title = "AMOLED",
+                                                description = "Pitch Black",
                                                 colorScheme = colorScheme,
                                                 modifier = Modifier.weight(1f)
                                         )
@@ -1559,7 +1561,7 @@ private fun Step4Content(
         selectedCountry: Country?,
         walletName: String,
         walletColor: Color,
-        isDarkMode: Boolean,
+        themeMode: ThemeMode,
         salaryDay: Int,
         tagline: String,
         colorScheme: ColorScheme,
@@ -2486,7 +2488,7 @@ private fun saveUserData(
         walletName: String,
         walletColor: Color,
         startingBalance: String,
-        isDarkMode: Boolean,
+        themeMode: ThemeMode,
         nickname: String,
         tagline: String,
         onSuccess: () -> Unit,
@@ -2514,7 +2516,7 @@ private fun saveUserData(
                         "walletName" to walletName,
                         "walletColor" to String.format("#%06X", 0xFFFFFF and walletColor.toArgb()),
                         "startingBalance" to startingBalance,
-                        "theme" to if (isDarkMode) "dark" else "light",
+                        "theme" to themeMode.name.lowercase(),
                         "nickname" to nickname,
                         "tagline" to tagline,
                         "notificationsEnabled" to true,
@@ -2578,6 +2580,55 @@ private fun saveUserData(
                                                 .document(uid)
                                                 .collection("recurrences")
                                                 .add(recurrTemplate)
+                                                .await()
+
+                                        // Also write to the proper 'recurrings' collection
+                                        // so it appears in Recurring List immediately
+                                        val properTemplate =
+                                                hashMapOf<String, Any>(
+                                                        "ownerId" to uid,
+                                                        "userId" to uid,
+                                                        "type" to "income",
+                                                        "title" to
+                                                                "Monthly Salary (Auto)",
+                                                        "amount" to totalSalary,
+                                                        "currency" to
+                                                                (selectedCountry?.currency
+                                                                        ?: "INR"),
+                                                        "category" to "Income",
+                                                        "note" to "",
+                                                        "isRecurring" to true,
+                                                        "recurringType" to "income",
+                                                        "recurringStartDate" to startDateIso,
+                                                        "recurringTime" to "16:00",
+                                                        "recurringFrequency" to "MONTHLY",
+                                                        "recurringInterval" to 1,
+                                                        "recurringWeekdays" to emptyList<Int>(),
+                                                        "recurringMonthDays" to
+                                                                listOf(
+                                                                        salaryDay.coerceIn(
+                                                                                1,
+                                                                                28
+                                                                        )
+                                                                ),
+                                                        "recurringEndType" to "never",
+                                                        "timezone" to "Asia/Kolkata",
+                                                        "status" to "active",
+                                                        "source" to "onboarding_migrated",
+                                                        "createdAt" to
+                                                                com.google.firebase.firestore
+                                                                        .FieldValue
+                                                                        .serverTimestamp(),
+                                                        "updatedAt" to
+                                                                com.google.firebase.firestore
+                                                                        .FieldValue
+                                                                        .serverTimestamp()
+                                                )
+                                        firestore
+                                                .collection("users")
+                                                .document(uid)
+                                                .collection("recurrings")
+                                                .add(properTemplate)
                                                 .await()
                                 } catch (e: Exception) {
                                         // don't fail onboarding if recurrence creation fails; log

@@ -73,20 +73,11 @@ fun ThemeScreen(themeViewModel: ThemeViewModel, onBack: () -> Unit) {
                                 coroutineScope.launch {
                                         try {
                                                 themeViewModel.setTheme(selectedMode)
-                                                if (uid.isNotEmpty()) {
-                                                        val themeString = when (selectedMode) {
-                                                                ThemeMode.LIGHT -> "light"
-                                                                ThemeMode.DARK -> "dark"
-                                                                ThemeMode.AMOLED -> "amoled"
-                                                                else -> "system"
-                                                        }
-                                                        db.collection("users").document(uid).update("theme", themeString).await()
-                                                }
                                                 val themeName = when (selectedMode) {
                                                         ThemeMode.LIGHT -> "Light"
                                                         ThemeMode.DARK -> "Dark"
                                                         ThemeMode.AMOLED -> "AMOLED"
-                                                        else -> "System"
+                                                        else -> "System Default"
                                                 }
                                                 Toast.makeText(context, "$themeName mode enabled", Toast.LENGTH_SHORT).show()
                                                 onBack()

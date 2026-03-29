@@ -1,0 +1,322 @@
+package com.kishan.trackeasy.viewmodel
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.kishan.trackeasy.data.RecurringRepository
+import com.kishan.trackeasy.models.RecurringTransaction
+import com.kishan.trackeasy.utils.RecurrenceEngine
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import java.time.LocalDate
+
+/**
+ * ViewModel for all recurring transaction screens.
+ * Provides: real-time list (active/paused), form state, CRUD operations, live preview.
+ */
+class RecurringViewModel(
+    private val repo: RecurringRepository,
+    private val uid: String
+) : ViewModel() {
+
+    // ── Real-time recurring list ──
+
+    val recurrings: StateFlow<List<RecurringTransaction>> = repo.getRecurringsFlow()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    init {
+        // Migrate any onboarding salary recurrences into the standard format
+        viewModelScope.launch {
+            repo.migrateOnboardingRecurrences()
+        }
+    }
+
+    val active: StateFlow<List<RecurringTransaction>> = recurrings
+        .map { list -> list.filter { it.status == "active" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val paused: StateFlow<List<RecurringTransaction>> = recurrings
+        .map { list -> list.filter { it.status == "paused" } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    // ── UI State ──
+
+    private val _uiState = MutableStateFlow(RecurringUiState())
+    val uiState: StateFlow<RecurringUiState> = _uiState.asStateFlow()
+
+    // ── Form State ──
+
+    var formState: RecurringFormState by mutableStateOf(RecurringFormState())
+        private set
+
+    // ──────────────────────────────────────────────
+    //  Form Operations
+    // ──────────────────────────────────────────────
+
+    /** Functional update pattern — never expose mutable state directly. */
+    fun updateForm(update: RecurringFormState.() -> RecurringFormState) {
+        formState = formState.update()
+    }
+
+    /** Resets form to defaults for creating a new recurring. */
+    fun resetForm() {
+        formState = RecurringFormState()
+    }
+
+    /** Populates formState from an existing template for editing. */
+    fun loadForEdit(id: String) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isLoading = true) }
+            try {
+                val template = recurrings.value.find { it.id == id } 
+                    ?: repo.getRecurring(id).getOrNull()
+
+                if (template != null) {
+                    formState = RecurringFormState(
+                        id = template.id,
+                        type = template.type,
+                        title = template.title,
+                        amount = if (template.amount > 0) template.amount.toString() else "",
+                        category = template.category,
+                        note = template.note,
+                        startDate = template.recurringStartDate.ifBlank { LocalDate.now().toString() },
+                        time = template.recurringTime.ifBlank { "08:00" },
+                        frequency = template.recurringFrequency,
+                        interval = template.recurringInterval.coerceAtLeast(1).toString(),
+                        selectedWeekdays = template.recurringWeekdays,
+                        monthDay = (template.recurringMonthDays.firstOrNull()
+                            ?: try { LocalDate.parse(template.recurringStartDate).dayOfMonth } catch (_: Exception) { 1 }).toString(),
+                        endType = template.recurringEndType,
+                        endAfterCount = (template.recurringEndCount ?: 12).toString(),
+                        endOnDate = template.recurringEndDate,
+                        isEditMode = true
+                    )
+                }
+            } catch (_: Exception) {
+                showError("Failed to load recurring for edit")
+            } finally {
+                _uiState.update { it.copy(isLoading = false) }
+            }
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    //  CRUD Operations
+    // ──────────────────────────────────────────────
+
+    /** Create or update a recurring template based on formState. */
+    fun saveRecurring(currency: String, onSuccess: () -> Unit = {}) {
+        val form = formState
+        val cleanAmount = form.amount.replace(",", "").toDoubleOrNull()
+        val parsedInterval = form.interval.toIntOrNull() ?: 0
+        val parsedMonthDay = if (form.frequency == "MONTHLY") form.monthDay.toIntOrNull() ?: 0 else 1
+        val parsedEndCount = form.endAfterCount.toIntOrNull() ?: 1
+
+        if (form.title.isBlank() || cleanAmount == null || cleanAmount <= 0) {
+            showError("Please fill in title and a valid amount")
+            return
+        }
+        
+        if (parsedInterval <= 0) {
+            showError("Please enter a valid interval")
+            return
+        }
+        
+        if (form.frequency == "MONTHLY" && (parsedMonthDay < 1 || parsedMonthDay > 31)) {
+            showError("Please enter a valid day of the month (1-31)")
+            return
+        }
+
+        if (form.endType == "after" && parsedEndCount <= 0) {
+            showError("Please enter a valid occurrences count")
+            return
+        }
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true) }
+            try {
+                val startDate = form.startDate.ifBlank { LocalDate.now().toString() }
+                val monthDays = if (form.frequency == "MONTHLY") {
+                    listOf(parsedMonthDay)
+                } else emptyList()
+
+                val template = RecurringTransaction(
+                    id = form.id,
+                    ownerId = uid,
+                    userId = uid,
+                    type = form.type,
+                    title = form.title.trim(),
+                    amount = cleanAmount,
+                    currency = currency,
+                    category = form.category,
+                    note = form.note.trim(),
+                    isRecurring = true,
+                    recurringType = form.type,
+                    recurringStartDate = startDate,
+                    recurringTime = form.time,
+                    recurringFrequency = form.frequency,
+                    recurringInterval = parsedInterval,
+                    recurringWeekdays = if (form.frequency == "WEEKLY") form.selectedWeekdays.sorted() else emptyList(),
+                    recurringMonthDays = monthDays,
+                    recurringEndType = form.endType,
+                    recurringEndCount = if (form.endType == "after") parsedEndCount else null,
+                    recurringEndDate = if (form.endType == "onDate") form.endOnDate else null,
+                    timezone = java.util.TimeZone.getDefault().id,
+                    status = "active"
+                )
+
+                // Pre-compute nextRunDate
+                val nextRun = RecurrenceEngine.computeNextRunDate(
+                    template,
+                    LocalDate.now().minusDays(1) // include today
+                )
+
+                val templateWithNext = template.copy(nextRunDate = nextRun?.toString())
+
+                val result = if (form.isEditMode) {
+                    repo.updateRecurring(templateWithNext)
+                        .map { form.id }
+                } else {
+                    repo.addRecurring(templateWithNext)
+                }
+
+                result.onSuccess {
+                    showSuccess(if (form.isEditMode) "Recurring updated" else "Recurring saved")
+                    onSuccess()
+                }.onFailure { e ->
+                    showError("Failed: ${e.message}")
+                }
+            } catch (e: Exception) {
+                showError("Save failed: ${e.message}")
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    /** Soft delete a recurring template. */
+    fun deleteRecurring(id: String, onSuccess: () -> Unit = {}) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSaving = true) }
+            try {
+                repo.deleteRecurring(id).onSuccess {
+                    showSuccess("Recurring deleted")
+                    onSuccess()
+                }.onFailure { e ->
+                    showError("Delete failed: ${e.message}")
+                }
+            } finally {
+                _uiState.update { it.copy(isSaving = false) }
+            }
+        }
+    }
+
+    /** Toggle pause/resume for a recurring template. */
+    fun togglePause(template: RecurringTransaction) {
+        viewModelScope.launch {
+            try {
+                repo.togglePause(template.id, template.status).onSuccess {
+                    val action = if (template.status == "active") "paused" else "resumed"
+                    showSuccess("Recurring $action")
+                }.onFailure { e ->
+                    showError("Toggle failed: ${e.message}")
+                }
+            } catch (e: Exception) {
+                showError("Toggle failed: ${e.message}")
+            }
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    //  Preview
+    // ──────────────────────────────────────────────
+
+    /**
+     * Computes next 6 occurrence dates from formState using RecurrenceEngine.
+     * Live preview — call whenever form changes.
+     */
+    fun previewOccurrences(): List<LocalDate> {
+        val form = formState
+        val startDate = form.startDate.ifBlank { LocalDate.now().toString() }
+        val monthDays = if (form.frequency == "MONTHLY") {
+            val d = form.monthDay.toIntOrNull() ?: 1
+            listOf(d)
+        } else emptyList()
+
+        val template = RecurringTransaction(
+            recurringStartDate = startDate,
+            recurringFrequency = form.frequency,
+            recurringInterval = form.interval.toIntOrNull()?.coerceAtLeast(1) ?: 1,
+            recurringWeekdays = if (form.frequency == "WEEKLY") form.selectedWeekdays.sorted() else emptyList(),
+            recurringMonthDays = monthDays,
+            recurringEndType = form.endType,
+            recurringEndCount = if (form.endType == "after") form.endAfterCount.toIntOrNull() ?: 1 else null,
+            recurringEndDate = if (form.endType == "onDate") form.endOnDate else null
+        )
+
+        return try {
+            val from = try {
+                LocalDate.parse(startDate).minusDays(1)
+            } catch (_: Exception) {
+                LocalDate.now().minusDays(1)
+            }
+            RecurrenceEngine.nextOccurrences(template, from, count = 6)
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    // ──────────────────────────────────────────────
+    //  Message Helpers
+    // ──────────────────────────────────────────────
+
+    private fun showSuccess(msg: String) {
+        _uiState.update { it.copy(successMessage = msg, errorMessage = null) }
+        autoClearMessages()
+    }
+
+    private fun showError(msg: String) {
+        _uiState.update { it.copy(errorMessage = msg, successMessage = null) }
+        autoClearMessages()
+    }
+
+    private fun autoClearMessages() {
+        viewModelScope.launch {
+            delay(3000)
+            _uiState.update { it.copy(successMessage = null, errorMessage = null) }
+        }
+    }
+}
+
+// ──────────────────────────────────────────────
+//  State Classes
+// ──────────────────────────────────────────────
+
+data class RecurringUiState(
+    val isLoading: Boolean = false,
+    val isSaving: Boolean = false,
+    val successMessage: String? = null,
+    val errorMessage: String? = null
+)
+
+data class RecurringFormState(
+    val id: String = "",
+    val type: String = "expense",
+    val title: String = "",
+    val amount: String = "",
+    val category: String = "",
+    val note: String = "",
+    val startDate: String = LocalDate.now().toString(),
+    val time: String = "08:00",
+    val frequency: String = "MONTHLY",
+    val interval: String = "1",
+    val selectedWeekdays: List<Int> = emptyList(),
+    val monthDay: String = LocalDate.now().dayOfMonth.toString(),
+    val endType: String = "never",
+    val endAfterCount: String = "12",
+    val endOnDate: String? = null,
+    val isEditMode: Boolean = false
+)
