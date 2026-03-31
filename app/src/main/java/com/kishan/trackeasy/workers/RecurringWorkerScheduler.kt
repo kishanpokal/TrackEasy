@@ -3,15 +3,15 @@ package com.kishan.trackeasy.workers
 import android.content.Context
 import android.util.Log
 import androidx.work.*
+import java.time.LocalDateTime
+import java.time.temporal.ChronoUnit
 import java.util.concurrent.TimeUnit
 
 /**
- * Schedules and cancels the daily [RecurringTransactionWorker].
+ * Schedules and cancels [RecurringTransactionWorker].
  *
- * Uses a PeriodicWorkRequest running every 24 hours with:
- * - ExistingPeriodicWorkPolicy.KEEP (won't re-schedule if already running)
- * - NetworkType.CONNECTED constraint (needs Firestore access)
- * - Tag: "recurring_transactions_daily"
+ * It uses precise OneTimeWorkRequests for exact moments of occurrences,
+ * keeping the next 3 occurrences queued for maximum reliability.
  */
 object RecurringWorkerScheduler {
 
@@ -19,14 +19,69 @@ object RecurringWorkerScheduler {
     private const val UNIQUE_WORK_NAME = "recurring_transactions_daily"
 
     /**
-     * Schedules the RecurringTransactionWorker to run every 24 hours.
-     * Uses KEEP policy so calling this multiple times is safe — it won't
-     * reset an already-scheduled worker.
+     * Schedules exact OneTimeWorkerRequests for the given precise occurrences.
+     */
+    fun scheduleExact(
+        context: Context,
+        templateId: String,
+        occurrenceDateTimes: List<LocalDateTime>
+    ) {
+        val workManager = WorkManager.getInstance(context)
+        val now = LocalDateTime.now()
+
+        for (i in occurrenceDateTimes.indices) {
+            val dateTime = occurrenceDateTimes[i]
+            val uniqueName = "recurring_${templateId}_occ_$i"
+            
+            val delayMillis = if (dateTime.isAfter(now)) {
+                ChronoUnit.MILLIS.between(now, dateTime)
+            } else {
+                0L // Run immediately if it's already past due
+            }
+
+            val inputData = workDataOf(
+                "recurringId" to templateId,
+                "occurrenceDateTime" to dateTime.toString()
+            )
+
+            // No network constraint! It caches offline if no internet.
+            val constraints = Constraints.Builder().build()
+
+            val request = OneTimeWorkRequestBuilder<RecurringTransactionWorker>()
+                .setInitialDelay(delayMillis, TimeUnit.MILLISECONDS)
+                .setConstraints(constraints)
+                .setInputData(inputData)
+                .addTag(templateId)
+                .addTag("recurring_exact")
+                .setBackoffCriteria(
+                    BackoffPolicy.EXPONENTIAL,
+                    15_000L,
+                    TimeUnit.MILLISECONDS
+                )
+                .build()
+
+            workManager.enqueueUniqueWork(
+                uniqueName,
+                ExistingWorkPolicy.REPLACE, // Update if altered
+                request
+            )
+            Log.d(TAG, "Scheduled exact worker $uniqueName for $dateTime (delay: $delayMillis ms)")
+        }
+    }
+
+    /**
+     * Cancels all scheduled exact workers for a given template.
+     */
+    fun cancelExact(context: Context, templateId: String) {
+        WorkManager.getInstance(context).cancelAllWorkByTag(templateId)
+        Log.d(TAG, "Cancelled exact workers for template: $templateId")
+    }
+
+    /**
+     * Optional global fallback. Kept for migration or safety catch-all.
      */
     fun schedule(context: Context) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
+        val constraints = Constraints.Builder().build() // Removed network constraint
 
         val request = PeriodicWorkRequestBuilder<RecurringTransactionWorker>(
             24, TimeUnit.HOURS
@@ -47,15 +102,10 @@ object RecurringWorkerScheduler {
                 request
             )
 
-        Log.d(TAG, "Recurring transaction worker scheduled (24h periodic, KEEP policy)")
+        Log.d(TAG, "Recurring global fallback worker scheduled")
     }
 
-    /**
-     * Cancels the scheduled RecurringTransactionWorker.
-     */
     fun cancel(context: Context) {
-        WorkManager.getInstance(context)
-            .cancelUniqueWork(UNIQUE_WORK_NAME)
-        Log.d(TAG, "Recurring transaction worker cancelled")
+        WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_WORK_NAME)
     }
 }

@@ -129,4 +129,16 @@ sealed class AppNotification {
         override val colorInt: Int =
                 if (isIncome) 0xFF4CAF50.toInt() else 0xFFEF5350.toInt()
     }
+
+    /** Warning when a recurring expense cannot fire due to low wallet balance. */
+    data class LowBalanceWarning(
+            override val title: String,
+            override val message: String
+    ) : AppNotification() {
+        override val channelId = NotificationDispatcher.CHANNEL_ALERT
+        override val priority = NotificationCompat.PRIORITY_HIGH
+        override val iconRes = com.kishan.trackeasy.R.drawable.ic_notif_budget
+        override val destination = "home"
+        override val colorInt: Int = 0xFFFF9800.toInt() // Orange warning
+    }
 }

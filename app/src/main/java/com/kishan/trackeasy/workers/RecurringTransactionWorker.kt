@@ -6,8 +6,10 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.kishan.trackeasy.data.RecurringRepository
 import com.kishan.trackeasy.models.RecurringTransaction
 import com.kishan.trackeasy.notifications.AppNotification
@@ -15,19 +17,14 @@ import com.kishan.trackeasy.notifications.NotificationDispatcher
 import com.kishan.trackeasy.utils.RecurrenceEngine
 import kotlinx.coroutines.tasks.await
 import java.time.LocalDate
+import java.time.LocalDateTime
 
 /**
- * Background worker that runs daily and fires due recurring transactions.
+ * Background worker that runs exactly on time to fire a recurring transaction.
+ * Also acts as a daily fallback if run globally without specific input.
  *
- * Follows the same pattern as [com.kishan.trackeasy.onboarding.MonthlySalaryWorker]:
- * - Reads active templates from Firestore
- * - Checks if today is an occurrence date using [RecurrenceEngine]
- * - Writes income/expense via Firestore batch (atomic)
- * - Updates wallet balance
- * - Fires a notification via [NotificationDispatcher]
- *
- * Idempotent: safe to run multiple times per day (skips already-processed templates).
- * Fault-tolerant: individual template failures don't fail the entire worker.
+ * Idempotent: safe to run multiple times.
+ * Fault-tolerant and offline-first.
  */
 class RecurringTransactionWorker(
     appContext: Context,
@@ -45,100 +42,139 @@ class RecurringTransactionWorker(
             return Result.failure()
         }
 
-        val today = LocalDate.now()
-        val todayStr = today.toString()
         val db = FirebaseFirestore.getInstance()
         val repo = RecurringRepository(uid)
 
-        Log.d(TAG, "Starting recurring transaction check for $todayStr")
+        val specificRecurringId = inputData.getString("recurringId")
+        val occurrenceDateTimeStr = inputData.getString("occurrenceDateTime")
+        
+        Log.d(TAG, "Worker running. specificRecurringId=$specificRecurringId, dateTime=$occurrenceDateTimeStr")
 
         return try {
-            val templates = repo.getActiveRecurrings()
-            if (templates.isEmpty()) {
-                Log.d(TAG, "No active recurring templates found")
-                return Result.success()
+            val userCurrency = try {
+                val doc = db.collection("users").document(uid).get().await()
+                doc.getString("currency") ?: "₹"
+            } catch (e: Exception) {
+                val doc = db.collection("users").document(uid).get(Source.CACHE).await()
+                doc.getString("currency") ?: "₹"
             }
 
-            // Load user doc once for currency and wallet info
-            val userDoc = db.collection("users").document(uid).get().await()
-            val userCurrency = userDoc.getString("currency") ?: "₹"
+            if (specificRecurringId != null) {
+                // Exact processing for a single template
+                val templateResult = repo.getRecurring(specificRecurringId)
+                if (templateResult.isSuccess) {
+                    val template = templateResult.getOrThrow()
+                    if (template.status == "active") {
+                        val processDate = occurrenceDateTimeStr?.let { LocalDateTime.parse(it).toLocalDate() } ?: LocalDate.now()
+                        processTemplate(template, processDate, processDate.toString(), uid, userCurrency, db, repo)
+                    }
+                }
+            } else {
+                // Global fallback logic
+                val templates = repo.getActiveRecurrings()
+                if (templates.isEmpty()) {
+                    Log.d(TAG, "No active recurring templates found")
+                    return Result.success()
+                }
 
-            var processedCount = 0
-            var skippedCount = 0
+                val nowDateTime = LocalDateTime.now()
+                for (template in templates) {
+                    try {
+                        val nextRunStr = template.nextRunDate
+                        if (nextRunStr != null) {
+                            val nextRunDate = try { LocalDate.parse(nextRunStr) } catch(_: Exception) { null }
+                            if (nextRunDate != null) {
+                                val time = try { java.time.LocalTime.parse(template.recurringTime) } catch(_: Exception) { java.time.LocalTime.MIDNIGHT }
+                                val nextExact = LocalDateTime.of(nextRunDate, time)
 
-            for (template in templates) {
-                try {
-                    processTemplate(template, today, todayStr, uid, userCurrency, db, repo)
-                        ?.let { fired ->
-                            if (fired) processedCount++ else skippedCount++
+                                // If this exact date/time has passed, it's overdue! Check if it's an occurrence and process.
+                                if (!nextExact.isAfter(nowDateTime)) {
+                                    Log.d(TAG, "Fallback detected overdue transaction: ${template.title}")
+                                    processTemplate(template, nextRunDate, nextRunDate.toString(), uid, userCurrency, db, repo)
+                                }
+                            }
+                        } else {
+                            // If nextRunDate missing, fallback to legacy daily check
+                            val today = LocalDate.now()
+                            processTemplate(template, today, today.toString(), uid, userCurrency, db, repo)
                         }
-                } catch (e: Exception) {
-                    // Individual template failure — log and continue
-                    Log.e(TAG, "Failed to process template '${template.title}' (${template.id}): ${e.message}", e)
+                    } catch (e: Exception) {
+                        Log.e(TAG, "Failed fallback processing for '${template.title}': ${e.message}", e)
+                    }
                 }
             }
 
-            Log.d(TAG, "Completed: processed=$processedCount, skipped=$skippedCount")
             Result.success()
         } catch (e: Exception) {
-            Log.e(TAG, "Total Firestore connectivity failure: ${e.message}", e)
-            Result.retry()
+            Log.e(TAG, "Worker execution failed: ${e.message}", e)
+            Result.retry() // Retry if totally failed
         }
     }
 
-    /**
-     * Processes a single recurring template.
-     * Returns true if a transaction was fired, false if skipped, null on error.
-     */
     private suspend fun processTemplate(
         template: RecurringTransaction,
-        today: LocalDate,
-        todayStr: String,
+        targetDate: LocalDate,
+        targetDateStr: String,
         uid: String,
         userCurrency: String,
         db: FirebaseFirestore,
         repo: RecurringRepository
     ): Boolean? {
-        // Skip if already processed today (idempotency guard)
-        if (template.lastProcessedDate == todayStr) {
-            return false
-        }
+        // Idempotency: skip if already processed for this day or completely ended
+        if (template.lastProcessedDate == targetDateStr) return false
+        if (RecurrenceEngine.hasEnded(template, targetDate)) return false
 
-        // Skip if template has ended
-        if (RecurrenceEngine.hasEnded(template, today)) {
-            return false
-        }
+        // For global fallback, ensure it's an occurrence
+        if (!RecurrenceEngine.isOccurrenceDate(template, targetDate)) return false
 
-        // Check if today is a valid occurrence date
-        if (!RecurrenceEngine.isOccurrenceDate(template, today)) {
-            return false
-        }
-
-        // Determine currency to use (template's own or user default)
         val currency = template.currency.ifBlank { userCurrency }
 
-        // Fetch current wallet balance
+        // Fetch wallet balance efficiently (support offline cache)
         val walletRef = db.collection("wallets").document(uid)
-        val walletDoc = walletRef.get().await()
+        val walletDoc = try {
+            walletRef.get().await()
+        } catch (e: Exception) {
+            walletRef.get(Source.CACHE).await()
+        }
+        
         val currentBalance = (walletDoc.getLong("balance") ?: walletDoc.getDouble("balance")?.toLong() ?: 0L)
 
-        // For expenses: skip if insufficient balance
+        // For expenses: if insufficient balance, notify the user instead of silently skipping
         if (template.type == "expense" && template.amount > currentBalance) {
-            Log.w(TAG, "Skipping expense '${template.title}': amount ${template.amount} > balance $currentBalance")
+            Log.w(TAG, "Low balance for expense '${template.title}': amount ${template.amount} > balance $currentBalance")
+            
+            val notifMessage = "We tried to log your recurring expense \"${template.title}\" " +
+                    "($currency${String.format(java.util.Locale.getDefault(), "%.2f", template.amount)}) " +
+                    "but your wallet balance is too low ($currency$currentBalance). " +
+                    "Please add funds to your wallet."
+            
+            NotificationDispatcher.dispatch(
+                applicationContext,
+                AppNotification.LowBalanceWarning(
+                    title = "⚠️ Recurring payment skipped",
+                    message = notifMessage
+                )
+            )
+
+            // Still advance the state so the system moves to the next occurrence
+            // and doesn't keep retrying the same missed date forever.
+            val newCount = template.occurrenceCount + 1
+            val updatedTemplate = template.copy(occurrenceCount = newCount)
+            val nextRun = RecurrenceEngine.computeNextRunDate(updatedTemplate, targetDate)
+            repo.markProcessed(template.id, targetDate, newCount, nextRun)
+
+            // Re-schedule the next 3 occurrences
+            val nextExactList = RecurrenceEngine.nextExactOccurrences(updatedTemplate, LocalDateTime.now(), 3)
+            RecurringWorkerScheduler.scheduleExact(applicationContext, template.id, nextExactList)
+
             return false
         }
 
-        // Compute new balance
-        val newBalance = if (template.type == "income") {
-            currentBalance + template.amount.toLong()
-        } else {
-            currentBalance - template.amount.toLong()
-        }
+        // Write atomically: transaction doc + wallet balance update using FieldValue 
+        // to avoid race conditions and write seamlessly even offline.
+        val batch = db.batch()
 
-        // Prepare the transaction document
-        val dateFormatted = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault())
-            .format(java.util.Date())
-
+        val dateFormatted = java.text.SimpleDateFormat("dd MMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
         val transactionData = hashMapOf<String, Any>(
             "ownerId" to uid,
             "amount" to template.amount,
@@ -153,23 +189,24 @@ class RecurringTransactionWorker(
             "recurringId" to template.id
         )
 
-        // Write atomically: transaction doc + wallet balance update
-        val batch = db.batch()
-
         val collectionName = if (template.type == "income") "incomes" else "expenses"
-        val txRef = db.collection("users").document(uid)
-            .collection(collectionName).document()
+        val txRef = db.collection("users").document(uid).collection(collectionName).document()
         batch.set(txRef, transactionData)
 
-        batch.set(walletRef, mapOf("balance" to newBalance), SetOptions.merge())
+        // Increment or decrement server balance
+        val amountValue = if (template.type == "income") template.amount.toLong() else -template.amount.toLong()
+        batch.set(walletRef, mapOf("balance" to FieldValue.increment(amountValue)), SetOptions.merge())
 
         batch.commit().await()
 
-        // Mark processed in the recurring template
         val newCount = template.occurrenceCount + 1
         val updatedTemplate = template.copy(occurrenceCount = newCount)
-        val nextRun = RecurrenceEngine.computeNextRunDate(updatedTemplate, today)
-        repo.markProcessed(template.id, today, newCount, nextRun)
+        val nextRun = RecurrenceEngine.computeNextRunDate(updatedTemplate, targetDate)
+        repo.markProcessed(template.id, targetDate, newCount, nextRun)
+
+        // Re-schedule the next 3 occurrences to maintain the queue
+        val nextExactList = RecurrenceEngine.nextExactOccurrences(updatedTemplate, LocalDateTime.now(), 3)
+        RecurringWorkerScheduler.scheduleExact(applicationContext, template.id, nextExactList)
 
         // Fire notification
         val notifTitle = if (template.type == "income") "Income received" else "Expense logged"
@@ -184,7 +221,7 @@ class RecurringTransactionWorker(
             )
         )
 
-        Log.d(TAG, "Fired ${template.type}: '${template.title}' amount=${template.amount}, newBalance=$newBalance")
+        Log.d(TAG, "Processed recurring ${template.type}: ${template.title} (${template.amount})")
         return true
     }
 }

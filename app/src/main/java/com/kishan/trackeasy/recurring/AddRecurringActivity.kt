@@ -1,6 +1,7 @@
 package com.kishan.trackeasy.recurring
 
 import android.app.DatePickerDialog
+import android.app.TimePickerDialog
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -339,6 +340,17 @@ fun AddRecurringForm(
 
                         Spacer(Modifier.height(14.dp))
 
+                        // Time
+                        TimePickerField(
+                            label = "Time",
+                            value = form.time,
+                            accent = accent,
+                            isDark = isDark,
+                            onPicked = { viewModel.updateForm { copy(time = it) } }
+                        )
+
+                        Spacer(Modifier.height(14.dp))
+
                         // Frequency
                         Text("Frequency", fontSize = 13.sp, fontWeight = FontWeight.Medium,
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.55f))
@@ -431,8 +443,9 @@ fun AddRecurringForm(
                     Spacer(Modifier.height(4.dp))
 
                     // ═══════ SAVE BUTTON ═══════
+                    val context = LocalContext.current
                     Button(
-                        onClick = { viewModel.saveRecurring(currency) { onSaved() } },
+                        onClick = { viewModel.saveRecurring(context, currency) { onSaved() } },
                         enabled = !uiState.isSaving && form.title.isNotBlank() && (form.amount.replace(",", "").toDoubleOrNull() ?: 0.0) > 0,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -468,6 +481,7 @@ fun AddRecurringForm(
 
     // Delete dialog
     if (showDeleteDialog && isEditMode) {
+        val context = LocalContext.current
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
             title = { Text("Delete Recurring?", fontWeight = FontWeight.Bold) },
@@ -475,7 +489,7 @@ fun AddRecurringForm(
             containerColor = MaterialTheme.colorScheme.surface,
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.deleteRecurring(form.id) { onSaved() }
+                    viewModel.deleteRecurring(context, form.id) { onSaved() }
                     showDeleteDialog = false
                 }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
@@ -731,6 +745,58 @@ private fun DatePickerField(
         ) {
             Icon(
                 Icons.Outlined.CalendarToday,
+                contentDescription = label,
+                tint = accent.copy(alpha = 0.7f),
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(12.dp))
+            Text(displayText, fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+@Composable
+private fun TimePickerField(
+    label: String,
+    value: String,
+    accent: Color,
+    isDark: Boolean,
+    onPicked: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val parts = value.split(":")
+    val initialHour = parts.getOrNull(0)?.toIntOrNull() ?: 8
+    val initialMinute = parts.getOrNull(1)?.toIntOrNull() ?: 0
+
+    val displayText = try {
+        val time = java.time.LocalTime.parse(value)
+        time.format(java.time.format.DateTimeFormatter.ofPattern("hh:mm a", java.util.Locale.getDefault()))
+    } catch (_: Exception) {
+        value.ifBlank { "Select time" }
+    }
+
+    val fieldBg = if (isDark) Color(0xFF222222) else Color(0xFFF5F5F5)
+
+    Surface(
+        onClick = {
+            TimePickerDialog(
+                context,
+                { _, hour, minute ->
+                    onPicked(String.format(java.util.Locale.getDefault(), "%02d:%02d", hour, minute))
+                },
+                initialHour, initialMinute, false
+            ).show()
+        },
+        modifier = Modifier.fillMaxWidth().height(54.dp),
+        shape = RoundedCornerShape(14.dp),
+        color = fieldBg
+    ) {
+        Row(
+            Modifier.fillMaxSize().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Outlined.Schedule,
                 contentDescription = label,
                 tint = accent.copy(alpha = 0.7f),
                 modifier = Modifier.size(20.dp)

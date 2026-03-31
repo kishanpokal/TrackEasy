@@ -39,9 +39,40 @@ object RecurrenceEngine {
     }
 
     /**
-     * Returns the next [count] occurrence dates strictly after [from].
-     * Stops early if the template has ended.
+     * Returns the next [count] exact occurrence date-times strictly after [from].
+     * Combines the date with `recurringTime`.
      */
+    fun nextExactOccurrences(
+        template: RecurringTransaction,
+        from: java.time.LocalDateTime,
+        count: Int = 3
+    ): List<java.time.LocalDateTime> {
+        if (count <= 0) return emptyList()
+        val startDate = parseDate(template.recurringStartDate) ?: return emptyList()
+        val time = parseTime(template.recurringTime) ?: java.time.LocalTime.MIDNIGHT
+        val results = mutableListOf<java.time.LocalDateTime>()
+        
+        // Start scanning from the day of `from`, or startDate if `from` is before it
+        val fromDate = from.toLocalDate()
+        var cursor = if (fromDate.isBefore(startDate)) startDate else fromDate
+
+        // Scan limit
+        val maxScanDays = 365L * 10
+        val scanLimit = cursor.plusDays(maxScanDays)
+
+        while (results.size < count && !cursor.isAfter(scanLimit)) {
+            if (hasEnded(template, cursor)) break
+            if (isOccurrenceDate(template, cursor)) {
+                val exactDateTime = java.time.LocalDateTime.of(cursor, time)
+                if (exactDateTime.isAfter(from)) {
+                    results.add(exactDateTime)
+                }
+            }
+            cursor = cursor.plusDays(1)
+        }
+        return results
+    }
+
     fun nextOccurrences(
         template: RecurringTransaction,
         from: LocalDate,
@@ -54,7 +85,6 @@ object RecurrenceEngine {
         // Start scanning from the day after `from`, or startDate if `from` is before it
         var cursor = if (from.isBefore(startDate)) startDate else from.plusDays(1)
 
-        // Safety limit to prevent infinite loops on misconfigured templates
         val maxScanDays = 365L * 10 // 10 years ahead max
         val scanLimit = cursor.plusDays(maxScanDays)
 
@@ -69,9 +99,6 @@ object RecurrenceEngine {
         return results
     }
 
-    /**
-     * Returns true if the template has exhausted its end rule as of [asOf].
-     */
     fun hasEnded(template: RecurringTransaction, asOf: LocalDate): Boolean {
         return when (template.recurringEndType.lowercase()) {
             "after" -> {
@@ -86,10 +113,6 @@ object RecurrenceEngine {
         }
     }
 
-    /**
-     * Computes the next occurrence date strictly after [afterDate].
-     * Returns null if the template has ended or no future occurrence exists within 10 years.
-     */
     fun computeNextRunDate(template: RecurringTransaction, afterDate: LocalDate): LocalDate? {
         val results = nextOccurrences(template, afterDate, count = 1)
         return results.firstOrNull()
@@ -195,6 +218,15 @@ object RecurrenceEngine {
         if (dateStr.isNullOrBlank()) return null
         return try {
             LocalDate.parse(dateStr)
+        } catch (_: DateTimeParseException) {
+            null
+        }
+    }
+
+    private fun parseTime(timeStr: String?): java.time.LocalTime? {
+        if (timeStr.isNullOrBlank()) return null
+        return try {
+            java.time.LocalTime.parse(timeStr)
         } catch (_: DateTimeParseException) {
             null
         }

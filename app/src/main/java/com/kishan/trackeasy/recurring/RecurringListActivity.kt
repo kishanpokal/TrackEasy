@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -171,6 +172,7 @@ fun RecurringListContent(
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         val maxContentWidth = if (maxWidth > 600.dp) 600.dp else maxWidth
 
+        val context = LocalContext.current
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
@@ -253,7 +255,7 @@ fun RecurringListContent(
                                     accent = accent,
                                     currency = currency,
                                     onEdit = { onEdit(template.id) },
-                                    onPause = { viewModel.togglePause(template) },
+                                    onPause = { viewModel.togglePause(context, template) },
                                     onDelete = { deleteTarget = template }
                                 )
                             }
@@ -271,7 +273,7 @@ fun RecurringListContent(
                                     accent = Color(0xFF78909C),
                                     currency = currency,
                                     onEdit = { onEdit(template.id) },
-                                    onPause = { viewModel.togglePause(template) },
+                                    onPause = { viewModel.togglePause(context, template) },
                                     onDelete = { deleteTarget = template }
                                 )
                             }
@@ -284,6 +286,7 @@ fun RecurringListContent(
 
     // Delete dialog
     deleteTarget?.let { template ->
+        val context = LocalContext.current
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text("Delete '${template.title}'?", fontWeight = FontWeight.Bold) },
@@ -291,7 +294,7 @@ fun RecurringListContent(
             containerColor = MaterialTheme.colorScheme.surface,
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.deleteRecurring(template.id)
+                    viewModel.deleteRecurring(context, template.id)
                     deleteTarget = null
                 }) {
                     Text("Delete", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)

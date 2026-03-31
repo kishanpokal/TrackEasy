@@ -261,6 +261,8 @@ object NotificationDispatcher {
                                 null // Salary credits are singular events
                         is AppNotification.RecurringFired ->
                                 null // Recurring fires are standalone
+                        is AppNotification.LowBalanceWarning ->
+                                null // Low balance warnings are standalone
                 }
         }
 
@@ -275,6 +277,7 @@ object NotificationDispatcher {
                         is AppNotification.WeeklySummary -> NotificationCompat.CATEGORY_STATUS
                         is AppNotification.SalaryCredit -> NotificationCompat.CATEGORY_EVENT
                         is AppNotification.RecurringFired -> NotificationCompat.CATEGORY_EVENT
+                        is AppNotification.LowBalanceWarning -> NotificationCompat.CATEGORY_STATUS
                 }
         }
 

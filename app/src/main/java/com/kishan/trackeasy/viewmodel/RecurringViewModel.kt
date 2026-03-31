@@ -108,7 +108,7 @@ class RecurringViewModel(
     // ──────────────────────────────────────────────
 
     /** Create or update a recurring template based on formState. */
-    fun saveRecurring(currency: String, onSuccess: () -> Unit = {}) {
+    fun saveRecurring(context: android.content.Context, currency: String, onSuccess: () -> Unit = {}) {
         val form = formState
         val cleanAmount = form.amount.replace(",", "").toDoubleOrNull()
         val parsedInterval = form.interval.toIntOrNull() ?: 0
@@ -183,7 +183,27 @@ class RecurringViewModel(
                     repo.addRecurring(templateWithNext)
                 }
 
-                result.onSuccess {
+                result.onSuccess { savedId ->
+                    val now = java.time.LocalDateTime.now()
+
+                    // Check if today is an occurrence and the chosen time has already passed.
+                    // If so, schedule an immediate catch-up so the transaction fires right away.
+                    val todayDate = LocalDate.now()
+                    val chosenTime = try { java.time.LocalTime.parse(form.time) } catch(_: Exception) { java.time.LocalTime.of(8, 0) }
+                    val todayExact = java.time.LocalDateTime.of(todayDate, chosenTime)
+                    val isOccurrenceToday = RecurrenceEngine.isOccurrenceDate(templateWithNext, todayDate)
+                    val alreadyProcessedToday = templateWithNext.lastProcessedDate == todayDate.toString()
+
+                    val immediateList = if (isOccurrenceToday && todayExact.isBefore(now) && !alreadyProcessedToday) {
+                        // Schedule this one to fire immediately (it's overdue from today)
+                        listOf(now.plusSeconds(5))
+                    } else {
+                        emptyList()
+                    }
+
+                    val futureList = RecurrenceEngine.nextExactOccurrences(templateWithNext, now, 3)
+                    com.kishan.trackeasy.workers.RecurringWorkerScheduler.scheduleExact(context, savedId, immediateList + futureList)
+
                     showSuccess(if (form.isEditMode) "Recurring updated" else "Recurring saved")
                     onSuccess()
                 }.onFailure { e ->
@@ -198,11 +218,12 @@ class RecurringViewModel(
     }
 
     /** Soft delete a recurring template. */
-    fun deleteRecurring(id: String, onSuccess: () -> Unit = {}) {
+    fun deleteRecurring(context: android.content.Context, id: String, onSuccess: () -> Unit = {}) {
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true) }
             try {
                 repo.deleteRecurring(id).onSuccess {
+                    com.kishan.trackeasy.workers.RecurringWorkerScheduler.cancelExact(context, id)
                     showSuccess("Recurring deleted")
                     onSuccess()
                 }.onFailure { e ->
@@ -215,10 +236,17 @@ class RecurringViewModel(
     }
 
     /** Toggle pause/resume for a recurring template. */
-    fun togglePause(template: RecurringTransaction) {
+    fun togglePause(context: android.content.Context, template: RecurringTransaction) {
         viewModelScope.launch {
             try {
                 repo.togglePause(template.id, template.status).onSuccess {
+                    if (template.status == "active") {
+                        com.kishan.trackeasy.workers.RecurringWorkerScheduler.cancelExact(context, template.id)
+                    } else {
+                        val nextExactList = RecurrenceEngine.nextExactOccurrences(template, java.time.LocalDateTime.now(), 3)
+                        com.kishan.trackeasy.workers.RecurringWorkerScheduler.scheduleExact(context, template.id, nextExactList)
+                    }
+
                     val action = if (template.status == "active") "paused" else "resumed"
                     showSuccess("Recurring $action")
                 }.onFailure { e ->
