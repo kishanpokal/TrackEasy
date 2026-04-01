@@ -1,0 +1,535 @@
+package com.kishan.trackeasy.ai
+
+import kotlin.math.min
+
+class FinanceNlpEngine {
+
+    companion object {
+        const val INTENT_UNKNOWN = "INTENT_UNKNOWN"
+    }
+
+    private val masterCategories =
+            listOf(
+                            "Food",
+                            "Transport",
+                            "Shopping",
+                            "Health",
+                            "Entertainment",
+                            "Utilities",
+                            "Rent",
+                            "Fuel",
+                            "Gym",
+                            "Education",
+                            "Travel",
+                            "Clothing",
+                            "Electronics",
+                            "Other",
+                            "Salary",
+                            "Freelance",
+                            "Business",
+                            "Investment",
+                            "Gift",
+                            "Bonus"
+                    )
+                    .map { it.lowercase() }
+
+    private fun stem(token: String): String {
+        var word = token
+
+        if (word.endsWith("ies")) word = word.dropLast(3) + "y"
+        else if (word.endsWith("es")) word = word.dropLast(2)
+        else if (word.endsWith("s") && !word.endsWith("ss")) word = word.dropLast(1)
+
+        if (word.endsWith("ing")) word = word.dropLast(3)
+        else if (word.endsWith("ed")) word = word.dropLast(2)
+
+        return word
+    }
+
+    fun tokenize(input: String): List<String> {
+        val sanitized = input.lowercase().replace(Regex("[^a-z0-9\\s₹$.]"), "")
+        val tokens = sanitized.split(Regex("\\s+")).filter { it.isNotBlank() }
+        return tokens.map { stem(it) }
+    }
+
+    fun normalize(input: String): String {
+        val typos =
+                mapOf(
+                        "expnese" to "expense",
+                        "incme" to "income",
+                        "balence" to "balance",
+                        "spnd" to "spend",
+                        "budgt" to "budget",
+                        "weeky" to "weekly",
+                        "montly" to "monthly",
+                        "anlytics" to "analytics",
+                        "transction" to "transaction",
+                        "recieve" to "receive",
+                        "categry" to "category",
+                        "totl" to "total",
+                        "savng" to "saving",
+                        "reprot" to "report",
+                        "sumarry" to "summary",
+                        "overiew" to "overview",
+                        "balnce" to "balance",
+                        "yealy" to "yearly"
+                )
+        val synonyms =
+                mapOf(
+                        "spent" to "expense",
+                        "paid" to "expense",
+                        "bought" to "expense",
+                        "purchased" to "expense",
+                        "used" to "expense",
+                        "gave" to "expense",
+                        "earned" to "income",
+                        "received" to "income",
+                        "got" to "income",
+                        "credited" to "income",
+                        "gained" to "income",
+                        "show" to "query",
+                        "display" to "query",
+                        "tell" to "query",
+                        "give" to "query",
+                        "what" to "query",
+                        "how much" to "query",
+                        "add" to "add",
+                        "log" to "add",
+                        "record" to "add",
+                        "create" to "add",
+                        "save" to "add",
+                        "enter" to "add",
+                        "delete" to "delete",
+                        "remove" to "delete",
+                        "cancel" to "delete",
+                        "week" to "weekly",
+                        "7 days" to "weekly",
+                        "past week" to "weekly",
+                        "last 7" to "weekly",
+                        "this week" to "weekly",
+                        "month" to "monthly",
+                        "30 days" to "monthly",
+                        "past month" to "monthly",
+                        "this month" to "monthly",
+                        "year" to "yearly",
+                        "annual" to "yearly",
+                        "365 days" to "yearly",
+                        "this year" to "yearly",
+                        "today" to "today",
+                        "now" to "today",
+                        "current day" to "today",
+                        "yesterday" to "yesterday",
+                        "last day" to "yesterday"
+                )
+
+        var normalized = input.lowercase()
+
+        synonyms.forEach { (k, v) -> normalized = normalized.replace(Regex("\\b$k\\b"), " $v ") }
+
+        val words = normalized.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val corrected =
+                words.map { w ->
+                    var word = w
+                    typos.forEach { (misspelled, correct) ->
+                        if (editDistance(word, misspelled) <= 1) {
+                            word = correct
+                        }
+                    }
+                    word
+                }
+        return corrected.joinToString(" ")
+    }
+
+    private fun editDistance(word1: String, word2: String): Int {
+        val dp = Array(word1.length + 1) { IntArray(word2.length + 1) }
+        for (i in 0..word1.length) {
+            for (j in 0..word2.length) {
+                if (i == 0) dp[i][j] = j
+                else if (j == 0) dp[i][j] = i
+                else if (word1[i - 1] == word2[j - 1]) dp[i][j] = dp[i - 1][j - 1]
+                else dp[i][j] = 1 + min(dp[i][j - 1], min(dp[i - 1][j], dp[i - 1][j - 1]))
+            }
+        }
+        return dp[word1.length][word2.length]
+    }
+
+    fun extractEntities(input: String): FinanceEntity {
+        val lower = input.lowercase()
+        var amount: Double? = null
+        var currency: String? = null
+
+        val regex = Regex("([₹$€£])?\\s*(\\d+([.,]\\d{1,2})?)")
+        val match = regex.find(lower)
+        if (match != null) {
+            currency = match.groupValues[1].takeIf { it.isNotBlank() }
+            amount = match.groupValues[2].replace(",", "").toDoubleOrNull()
+        }
+
+        if (amount == null) {
+            val shortRegex = Regex("(\\d+(\\.\\d+)?)\\s*(k|l|lac)")
+            val shortMatch = shortRegex.find(lower)
+            if (shortMatch != null) {
+                val num = shortMatch.groupValues[1].toDoubleOrNull()
+                val suffix = shortMatch.groupValues[3]
+                if (num != null) {
+                    amount =
+                            when (suffix) {
+                                "k" -> num * 1000
+                                "l", "lac" -> num * 100000
+                                else -> num
+                            }
+                }
+            }
+        }
+
+        if (amount == null) {
+            val wordMap =
+                    mapOf(
+                            "fifty" to 50.0,
+                            "hundred" to 100.0,
+                            "five hundred" to 500.0,
+                            "thousand" to 1000.0,
+                            "two thousand" to 2000.0
+                    )
+            for ((w, num) in wordMap) {
+                if (lower.contains(w)) {
+                    amount = num
+                    break
+                }
+            }
+        }
+
+        var category: String? = null
+        val words = lower.split(Regex("\\s+"))
+        for (w in words) {
+            val matched = masterCategories.find { editDistance(it, w) <= 2 && w.length >= 3 }
+            if (matched != null) {
+                category =
+                        matched.replaceFirstChar {
+                            if (it.isLowerCase()) it.titlecase() else it.toString()
+                        }
+                break
+            }
+        }
+
+        var period: String? = null
+        if (lower.contains("today") || lower.contains("now")) period = "today"
+        else if (lower.contains("yesterday")) period = "yesterday"
+        else if (lower.contains("week")) period = "week"
+        else if (lower.contains("month")) period = "month"
+        else if (lower.contains("year") || lower.contains("annual")) period = "year"
+        else if (lower.contains("all") ||
+                        lower.contains("total") ||
+                        lower.contains("overall") ||
+                        lower.contains("complete") ||
+                        lower.contains("entire") ||
+                        lower.contains("full") ||
+                        lower.contains("everything")
+        )
+                period = "all"
+
+        val transactionType: String? =
+                if (lower.contains("expense") ||
+                                lower.contains("spent") ||
+                                lower.contains("paid") ||
+                                lower.contains("bought")
+                )
+                        "expense"
+                else if (lower.contains("income") ||
+                                lower.contains("earned") ||
+                                lower.contains("got") ||
+                                lower.contains("received")
+                )
+                        "income"
+                else null
+
+        val noteRegex = Regex("(for|on)\\s+(.+)")
+        val noteMatch = noteRegex.find(lower)
+        var note: String? = noteMatch?.groupValues?.get(2)?.trim()
+        if (note != null && category != null && note.contains(category, ignoreCase = true)) {
+            note = note.replace(category, "", ignoreCase = true).trim().takeIf { it.isNotBlank() }
+        }
+
+        return FinanceEntity(amount, currency, category, period, transactionType, period, note)
+    }
+
+    data class IntentDef(
+            val name: String,
+            val exactPhrases: List<String>,
+            val keywords: List<String>,
+            val synonyms: List<String> = emptyList()
+    )
+
+    private val intents =
+            listOf(
+                    IntentDef(
+                            "ADD_EXPENSE",
+                            listOf("added expense", "log expense", "expense"),
+                            listOf("add", "expense", "log"),
+                            listOf("spent", "bought", "paid", "purchased")
+                    ),
+                    IntentDef(
+                            "ADD_INCOME",
+                            listOf("salary credited", "added income", "log income", "income"),
+                            listOf("add", "income", "log"),
+                            listOf("received", "earned", "got")
+                    ),
+                    IntentDef(
+                            "CHECK_BALANCE",
+                            listOf(
+                                    "how much do i have",
+                                    "current balance",
+                                    "total money",
+                                    "what's left"
+                            ),
+                            listOf("balance", "wallet")
+                    ),
+                    IntentDef(
+                            "TODAY_SUMMARY",
+                            listOf(
+                                    "what did i spend today",
+                                    "today report",
+                                    "today's summary",
+                                    "today's expenses"
+                            ),
+                            listOf("today")
+                    ),
+                    IntentDef(
+                            "WEEKLY_REPORT",
+                            listOf(
+                                    "week report",
+                                    "week summary",
+                                    "weekly spending",
+                                    "this week",
+                                    "weekly report"
+                            ),
+                            listOf("weekly", "week")
+                    ),
+                    IntentDef(
+                            "MONTHLY_REPORT",
+                            listOf(
+                                    "month report",
+                                    "month summary",
+                                    "monthly spending",
+                                    "this month",
+                                    "monthly report",
+                                    "month report"
+                            ),
+                            listOf("monthly", "month", "month")
+                    ),
+                    IntentDef(
+                            "YEARLY_REPORT",
+                            listOf(
+                                    "year report",
+                                    "year summary",
+                                    "annual spending",
+                                    "this year",
+                                    "annual",
+                                    "yearly report"
+                            ),
+                            listOf("yearly", "year", "annual")
+                    ),
+                    IntentDef(
+                            "CATEGORY_BREAKDOWN",
+                            listOf(
+                                    "where did i spend",
+                                    "most spent",
+                                    "by category",
+                                    "show chart",
+                                    "chart on all data",
+                                    "full data chart",
+                                    "chart for full data",
+                                    "make chart"
+                            ),
+                            listOf("category", "breakdown", "categories", "chart", "graph", "pie")
+                    ),
+                    IntentDef(
+                            "TOP_EXPENSES",
+                            listOf(
+                                    "biggest expense",
+                                    "highest expense",
+                                    "top expenses",
+                                    "most expensive",
+                                    "largest transaction"
+                            ),
+                            listOf("top", "biggest", "highest")
+                    ),
+                    IntentDef(
+                            "INCOME_SUMMARY",
+                            listOf("how much earned", "total income", "income this month"),
+                            listOf("income", "earnings")
+                    ),
+                    IntentDef(
+                            "SAVINGS_RATE",
+                            listOf("saving rate", "how much saved", "net savings"),
+                            listOf("savings", "saved", "rate")
+                    ),
+                    IntentDef(
+                            "BUDGET_STATUS",
+                            listOf(
+                                    "budget status",
+                                    "am i over budget",
+                                    "budget left",
+                                    "remaining budget",
+                                    "limit"
+                            ),
+                            listOf("budget", "status", "limit", "remaining")
+                    ),
+                    IntentDef(
+                            "GOAL_PROGRESS",
+                            listOf("savings goal", "how close am i", "goal progress"),
+                            listOf("goal", "goals", "target", "progress")
+                    ),
+                    IntentDef(
+                            "COMPARE_PERIODS",
+                            listOf("more than last", "less than last", "compare", "versus"),
+                            listOf("compare", "vs", "versus", "difference", "change")
+                    ),
+                    IntentDef(
+                            "NO_SPEND_DAYS",
+                            listOf("no spend", "clean days", "zero expense days", "clean day"),
+                            listOf("streak", "zero")
+                    ),
+                    IntentDef(
+                            "AVERAGE_DAILY_SPEND",
+                            listOf("daily average", "per day", "average spending", "daily spend"),
+                            listOf("average", "daily", "per")
+                    ),
+                    IntentDef(
+                            "LARGEST_INCOME",
+                            listOf(
+                                    "biggest income",
+                                    "highest income",
+                                    "largest earning",
+                                    "most earned",
+                                    "top income"
+                            ),
+                            listOf("biggest", "highest")
+                    ),
+                    IntentDef(
+                            "TRANSACTION_SEARCH",
+                            listOf("look for", "show me", "transactions with", "where is", "find"),
+                            listOf("find", "search", "show")
+                    ),
+                    IntentDef(
+                            "DELETE_TRANSACTION",
+                            listOf("cancel transaction", "wrong entry", "delete last", "undo"),
+                            listOf("delete", "remove", "undo", "cancel")
+                    ),
+                    IntentDef(
+                            "RECURRING_STATUS",
+                            listOf("auto payments", "repeat payments", "recurring payments"),
+                            listOf("recurring", "subscriptions", "scheduled")
+                    ),
+                    IntentDef(
+                            "UPCOMING_BILLS",
+                            listOf(
+                                    "bills due",
+                                    "next payment",
+                                    "coming up",
+                                    "scheduled payment",
+                                    "next scheduled"
+                            ),
+                            listOf("upcoming", "due", "next")
+                    ),
+                    IntentDef(
+                            "SPENDING_TREND",
+                            listOf("going up", "going down", "spending trend", "trend"),
+                            listOf("trend", "trending", "increasing", "decreasing", "pattern")
+                    ),
+                    IntentDef(
+                            "FINANCIAL_HEALTH_SCORE",
+                            listOf("financial health", "how am i doing", "overall score"),
+                            listOf("health", "score", "overall", "performance")
+                    ),
+                    IntentDef(
+                            "MOTIVATIONAL_MESSAGE",
+                            listOf(
+                                    "how to save",
+                                    "help me save",
+                                    "motivate me",
+                                    "give me a saving tip"
+                            ),
+                            listOf("motivate", "encourage", "advice", "tip", "suggestion")
+                    ),
+                    IntentDef(
+                            "EXPENSE_FORECAST",
+                            listOf(
+                                    "next month",
+                                    "how much will i spend",
+                                    "predict next",
+                                    "forecast"
+                            ),
+                            listOf("forecast", "predict", "estimate")
+                    ),
+                    IntentDef(
+                            "CATEGORY_LIMIT_WARNING",
+                            listOf(
+                                    "close to limit",
+                                    "almost over",
+                                    "budget warning",
+                                    "overspending"
+                            ),
+                            listOf("warning", "alert", "close")
+                    ),
+                    IntentDef(
+                            "INCOME_VS_EXPENSE",
+                            listOf("income vs expense", "balance sheet", "more income or expense"),
+                            listOf("net", "profit", "loss")
+                    ),
+                    IntentDef(
+                            "HELP",
+                            listOf(
+                                    "what can you do",
+                                    "how to use",
+                                    "commands",
+                                    "features",
+                                    "guide",
+                                    "help",
+                                    "help me"
+                            ),
+                            listOf("help", "commands", "features", "guide")
+                    ),
+                    IntentDef(
+                            "GREETING",
+                            listOf("hey", "hi", "hello", "good morning", "good evening", "good afternoon", "greetings"),
+                            listOf("hi", "hello", "hey", "greetings")
+                    )
+            )
+
+    fun classifyIntent(input: String): String {
+        val originalText = input.lowercase()
+        val text = normalize(input)
+        val tokens = tokenize(text)
+
+        var topIntent = INTENT_UNKNOWN
+        var maxScore = 0
+
+        for (intent in intents) {
+            var score = 0
+
+            for (phrase in intent.exactPhrases) {
+                if (originalText.contains(phrase) || text.contains(phrase)) score += 10
+            }
+
+            for (kw in intent.keywords) {
+                if (tokens.contains(stem(kw))) {
+                    score += 3
+                }
+            }
+
+            for (syn in intent.synonyms) {
+                if (originalText.contains(syn)) {
+                    score += 2
+                }
+            }
+
+            if (score > maxScore) {
+                maxScore = score
+                topIntent = intent.name
+            }
+        }
+
+        return if (maxScore >= 5) topIntent else INTENT_UNKNOWN
+    }
+}

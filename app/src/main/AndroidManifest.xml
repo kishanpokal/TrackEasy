@@ -82,6 +82,9 @@
             android:launchMode="singleTop"
             android:exported="false" />
 
+        <!-- ════════════════ AI Chat ════════════════ -->
+        <activity android:name=".ai.AiChatActivity" android:exported="false" />
+
         <!-- ════════════════ Expense ════════════════ -->
         <activity android:name=".expense.AddExpenseActivity" android:exported="false" />
         <activity android:name=".expense.EditExpenseActivity" android:exported="false" />

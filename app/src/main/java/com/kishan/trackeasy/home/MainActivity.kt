@@ -32,6 +32,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,6 +67,8 @@ import com.google.firebase.ktx.Firebase
 import com.kishan.trackeasy.notifications.AppNotification
 import com.kishan.trackeasy.notifications.NotificationDispatcher
 import com.kishan.trackeasy.ui.components.AppNavigationBar
+import com.kishan.trackeasy.ui.components.PremiumDialogContainer
+import com.kishan.trackeasy.ui.components.PlannerOptionCard
 import com.kishan.trackeasy.ui.components.BannerAd
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
@@ -775,14 +779,15 @@ fun HomeScreen(
         expense: Double,
         startingBalance: Double,
         currency: String,
-        transactions: List<Expense>,
-        salaryMap: Map<String, String>,
-        totalSalary: Double,
-        userData: UserData
+                                        transactions: List<Expense>,
+                                        salaryMap: Map<String, String>,
+                                        totalSalary: Double,
+                                        userData: UserData
 ) {
         val context = LocalContext.current
         var selectedItem by remember { mutableStateOf("Home") }
         var showPopup by remember { mutableStateOf(false) }
+        var showProDialog by remember { mutableStateOf(false) }
         // UI Layout Configuration based on Screen width (Responsive Design)
         BoxWithConstraints(
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -807,7 +812,8 @@ fun HomeScreen(
                                                                 MaterialTheme.colorScheme.surface,
                                                         titleContentColor =
                                                                 MaterialTheme.colorScheme.onSurface
-                                                )
+                                                ),
+                                        actions = { }
                                 )
                         },
                         bottomBar = {
@@ -863,20 +869,43 @@ fun HomeScreen(
                                                                 vertical = 8.dp
                                                         )
                                                 ) {
-                                                        Text(
-                                                                "Hi, $nickname",
-                                                                fontSize = 20.sp,
-                                                                fontWeight = FontWeight.Bold,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                        )
-                                                        Text(
-                                                                tagline,
-                                                                color = Color.Gray,
-                                                                fontSize = 14.sp,
-                                                                maxLines = 1,
-                                                                overflow = TextOverflow.Ellipsis
-                                                        )
+                                                        Row(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                verticalAlignment = Alignment.CenterVertically,
+                                                                horizontalArrangement = Arrangement.SpaceBetween
+                                                        ) {
+                                                                Column(modifier = Modifier.weight(1f)) {
+                                                                        Text(
+                                                                                "Hi, $nickname",
+                                                                                fontSize = 20.sp,
+                                                                                fontWeight = FontWeight.Bold,
+                                                                                maxLines = 1,
+                                                                                overflow = TextOverflow.Ellipsis
+                                                                        )
+                                                                        Text(
+                                                                                tagline,
+                                                                                color = Color.Gray,
+                                                                                fontSize = 14.sp,
+                                                                                maxLines = 1,
+                                                                                overflow = TextOverflow.Ellipsis
+                                                                        )
+                                                                }
+                                                                IconButton(
+                                                                        onClick = {
+                                                                                if (userData.userType == "pro") {
+                                                                                        context.startActivity(Intent(context, com.kishan.trackeasy.ai.AiChatActivity::class.java))
+                                                                                } else {
+                                                                                        showProDialog = true
+                                                                                }
+                                                                        },
+                                                                        modifier = Modifier.size(48.dp)
+                                                                ) {
+                                                                        com.kishan.trackeasy.ai.AiLogoAnimation(
+                                                                                modifier = Modifier.size(38.dp),
+                                                                                isThinking = false
+                                                                        )
+                                                                }
+                                                        }
                                                 }
                                         }
                                         item {
@@ -1526,6 +1555,32 @@ fun HomeScreen(
                                                         }
                                                 }
                                         }
+                                }
+                                
+                        }
+                }
+                
+                if (showProDialog) {
+                        androidx.compose.ui.window.Dialog(
+                                onDismissRequest = { showProDialog = false },
+                                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                        ) {
+                                PremiumDialogContainer(
+                                        title = "TrackEasy AI",
+                                        subtitle = "Pro Feature",
+                                        walletColor = walletColor,
+                                        isDarkTheme = false,
+                                        onDismiss = { showProDialog = false }
+                                ) {
+                                        PlannerOptionCard(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                icon = Icons.Default.Star,
+                                                title = "Upgrade to Pro",
+                                                description = "Get full access to your personal AI Financial Assistant.",
+                                                backgroundColor = walletColor,
+                                                isDarkTheme = false,
+                                                onClick = { showProDialog = false }
+                                        )
                                 }
                         }
                 }
