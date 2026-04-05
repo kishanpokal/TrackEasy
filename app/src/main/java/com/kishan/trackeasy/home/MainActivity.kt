@@ -893,14 +893,14 @@ fun HomeScreen(
                                                                 IconButton(
                                                                         onClick = {
                                                                                 if (userData.userType == "pro") {
-                                                                                        context.startActivity(Intent(context, com.kishan.trackeasy.ai.AiChatActivity::class.java))
+                                                                                        context.startActivity(Intent(context, com.kishan.trackeasy.ai.ui.AiChatActivity::class.java))
                                                                                 } else {
                                                                                         showProDialog = true
                                                                                 }
                                                                         },
                                                                         modifier = Modifier.size(48.dp)
                                                                 ) {
-                                                                        com.kishan.trackeasy.ai.AiLogoAnimation(
+                                                                        com.kishan.trackeasy.ai.ui.AiLogoAnimation(
                                                                                 modifier = Modifier.size(38.dp),
                                                                                 isThinking = false
                                                                         )

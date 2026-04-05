@@ -1,5 +1,13 @@
-package com.kishan.trackeasy.ai
+package com.kishan.trackeasy.ai.viewmodel
 
+import com.kishan.trackeasy.ai.ui.*
+import com.kishan.trackeasy.ai.viewmodel.*
+import com.kishan.trackeasy.ai.engine.*
+import com.kishan.trackeasy.ai.model.*
+import com.kishan.trackeasy.ai.system.*
+import com.kishan.trackeasy.ai.legacy.*
+import android.content.Context
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.delay
@@ -7,12 +15,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+
+// -- Model lifecycle state --
+sealed class ModelStatus {
+    object NotAvailable : ModelStatus()       // device unsupported or no consent
+    object Downloading  : ModelStatus()       // download in progress
+    object Loading      : ModelStatus()       // model initializing
+    object Ready        : ModelStatus()       // model ready to use
+    data class Error(val msg: String) : ModelStatus()
+}
 
 class AiChatViewModel(
     private val nlp: FinanceNlpEngine,
     private val dataEngine: FinanceDataEngine,
-    private val currency: String
+    private val currency: String,
+    private var llm: LlmInferenceEngine? = null   // optional - null = rule-based only
 ) : ViewModel() {
+
+    companion object {
+        private const val TAG = "AiChatVM"
+    }
+
+    private val orchestrator = FinanceResponseOrchestrator(dataEngine, currency)
 
     private val _messages = MutableStateFlow<List<AiMessage>>(emptyList())
     val messages: StateFlow<List<AiMessage>> = _messages.asStateFlow()
@@ -31,6 +56,10 @@ class AiChatViewModel(
     private val _suggestions = MutableStateFlow<List<String>>(initialSuggestions)
     val suggestions: StateFlow<List<String>> = _suggestions.asStateFlow()
 
+    // -- Model status --
+    private val _modelStatus = MutableStateFlow<ModelStatus>(ModelStatus.NotAvailable)
+    val modelStatus: StateFlow<ModelStatus> = _modelStatus.asStateFlow()
+
     private val conversationContext = ConversationContext()
 
     init {
@@ -39,6 +68,37 @@ class AiChatViewModel(
         )
     }
 
+    // -- Initialize the LLM after download --
+    fun initializeLlm(context: Context, modelFileName: String) {
+        Log.d(TAG, "initializeLlm() called with fileName=$modelFileName")
+        viewModelScope.launch {
+            _modelStatus.value = ModelStatus.Loading
+            val engine = LlmInferenceEngine(context)
+            val result = engine.initialize(modelFileName)
+            if (result.isSuccess) {
+                llm = engine
+                _modelStatus.value = ModelStatus.Ready
+                Log.d(TAG, "LLM initialized successfully - status=Ready")
+                _messages.value = _messages.value + AiMessage.TextMessage(
+                    "\uD83E\uDDE0 AI model loaded successfully! I can now provide smarter, personalized insights."
+                )
+            } else {
+                val errorMsg = result.exceptionOrNull()?.message ?: "Unknown error"
+                _modelStatus.value = ModelStatus.Error("Model failed to load: $errorMsg")
+                Log.e(TAG, "LLM init failed: $errorMsg")
+                _messages.value = _messages.value + AiMessage.ErrorMessage(
+                    "⚠\uFE0F AI model failed to load: $errorMsg\n\nFalling back to smart rule-based mode. All features still work!"
+                )
+            }
+        }
+    }
+
+    /** Called from Activity to update status externally (e.g. during download). */
+    fun setModelStatus(status: ModelStatus) {
+        _modelStatus.value = status
+    }
+
+    // -- sendMessage --
     fun sendMessage(input: String) {
         val userMsg = AiMessage.UserMessage(input)
         _messages.value = _messages.value + userMsg
@@ -63,71 +123,24 @@ class AiChatViewModel(
             conversationContext.lastPeriod = resolvedEntity.period ?: conversationContext.lastPeriod
             conversationContext.lastCategory = resolvedEntity.category ?: conversationContext.lastCategory
 
+            Log.d(TAG, "sendMessage: intent=$finalIntent, llm=${llm != null}, llmReady=${llm?.isReady()}")
+
             delay(800) // 800ms artificial thinking delay
 
-            val responseMessage = fetchDataAndBuildResponse(finalIntent, resolvedEntity)
+            orchestrator.generateResponse(input, finalIntent, resolvedEntity, conversationContext, llm).collect { responseMessage ->
+                _messages.value = _messages.value + responseMessage
+                if (responseMessage is AiMessage.ConfirmationCard) {
+                    _pendingConfirmation.value = responseMessage.request
+                }
+            }
             
-            _messages.value = _messages.value + responseMessage
             _isTyping.value = false
 
             updateSuggestions(finalIntent)
         }
     }
 
-    private suspend fun fetchDataAndBuildResponse(intent: String, entity: FinanceEntity): AiMessage {
-        val period = entity.period ?: "month"
-
-        return try {
-            val data: Any? = when (intent) {
-                "CHECK_BALANCE" -> dataEngine.getCurrentBalance().getOrDefault(0.0)
-                "TODAY_SUMMARY", "WEEKLY_REPORT", "MONTHLY_REPORT", "YEARLY_REPORT",
-                "LAST_MONTH_REPORT", "LAST_WEEK_REPORT" -> {
-                    val p = when(intent) {
-                        "TODAY_SUMMARY" -> "today"
-                        "WEEKLY_REPORT" -> "week"
-                        "LAST_WEEK_REPORT" -> "last week"
-                        "MONTHLY_REPORT" -> "month"
-                        "LAST_MONTH_REPORT" -> "last month"
-                        else -> "year"
-                    }
-                    val inc = dataEngine.getTotalIncome(p).getOrDefault(0.0)
-                    val exp = dataEngine.getTotalExpense(p).getOrDefault(0.0)
-                    mapOf("income" to inc, "expense" to exp, "resolvedPeriod" to p)
-                }
-                "CATEGORY_BREAKDOWN" -> dataEngine.getCategoryBreakdown("expense", entity.period ?: "all").getOrDefault(emptyMap())
-                "TOP_EXPENSES" -> dataEngine.getTopTransactions("expense", entity.period ?: "all", 5).getOrDefault(emptyList())
-                "INCOME_SUMMARY" -> dataEngine.getTotalIncome(period).getOrDefault(0.0)
-                "SAVINGS_RATE" -> dataEngine.getSavingsRate(period).getOrDefault(0.0)
-                "BUDGET_STATUS" -> dataEngine.getBudgetStatus().getOrDefault(emptyList())
-                "FINANCIAL_HEALTH_SCORE" -> dataEngine.getFinancialHealthScore().getOrDefault(HealthScore(0, "D", 0, 0, 0, listOf("Not enough data")))
-                "EXPENSE_FORECAST" -> dataEngine.forecastNextMonth().getOrDefault(ForecastResult(0.0, 0.0, emptyList()))
-                "SPENDING_TREND" -> dataEngine.getSpendingTrend(entity.category, entity.period ?: "all").getOrDefault(TrendResult(emptyList(), "stable", 0.0))
-                "COMPARE_PERIODS" -> {
-                    val p1 = entity.period ?: conversationContext.lastPeriod ?: "month"
-                    val p2 = when(p1) {
-                        "month", "this month" -> "last month"
-                        "week", "this week" -> "last week"
-                        "year", "this year" -> "last year"
-                        else -> "last month"
-                    }
-                    dataEngine.comparePeriods(p1, p2).getOrDefault(ComparisonResult(0.0,0.0,0.0,0.0,false))
-                }
-                "ADD_EXPENSE", "ADD_INCOME" -> {
-                    if (entity.amount != null) {
-                        val req = ConfirmationRequest(intent, entity.amount, entity.category ?: if (intent == "ADD_EXPENSE") "Other" else "Salary", entity.note, null)
-                        _pendingConfirmation.value = req
-                    }
-                    null
-                }
-                else -> null
-            }
-
-            AiResponseBuilder.buildResponse(intent, entity, data, currency, conversationContext)
-        } catch (e: Exception) {
-            AiMessage.ErrorMessage("Sorry, I encountered an error fetching your data.")
-        }
-    }
-
+    // -- updateSuggestions --
     private fun updateSuggestions(intent: String) {
         val newSuggestions = when (intent) {
             "MONTHLY_REPORT" -> listOf("Category breakdown", "Compare to last month", "Top expenses")
@@ -141,6 +154,7 @@ class AiChatViewModel(
         _suggestions.value = newSuggestions
     }
 
+    // -- confirmAction --
     fun confirmAction(request: ConfirmationRequest) {
         viewModelScope.launch {
             _pendingConfirmation.value = null
@@ -162,11 +176,13 @@ class AiChatViewModel(
         }
     }
 
+    // -- cancelAction --
     fun cancelAction() {
         _pendingConfirmation.value = null
         _messages.value = _messages.value + AiMessage.TextMessage("Action cancelled.")
     }
 
+    // -- clearChat --
     fun clearChat() {
         conversationContext.history.clear()
         conversationContext.lastIntent = null
@@ -175,5 +191,11 @@ class AiChatViewModel(
             AiMessage.PrivacyNotice("Your data stays on your device. This AI processes everything offline.")
         )
         _suggestions.value = initialSuggestions
+    }
+
+    // -- Cleanup LLM on ViewModel clear --
+    override fun onCleared() {
+        super.onCleared()
+        llm?.release()
     }
 }

@@ -1,0 +1,84 @@
+﻿package com.kishan.trackeasy.ai.system
+
+import com.kishan.trackeasy.ai.ui.*
+import com.kishan.trackeasy.ai.viewmodel.*
+import com.kishan.trackeasy.ai.engine.*
+import com.kishan.trackeasy.ai.model.*
+import com.kishan.trackeasy.ai.system.*
+import com.kishan.trackeasy.ai.legacy.*
+import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlin.math.round
+
+/**
+ * Enforces ALL privacy rules before any data reaches the LLM.
+ *
+ * Guarantees:
+ *   â€¢ ownerId, uid, note, receipt URLs are NEVER included
+ *   â€¢ Exact amounts â†’ rounded to nearest 50
+ *   â€¢ Exact dates â†’ relative labels ("today", "3 days ago", "2 weeks ago")
+ *   â€¢ Max 20 transactions passed to LLM context
+ *   â€¢ isSafePrompt() rejects UIDs, emails, phone-like numbers
+ */
+object AiPrivacyManager {
+
+    // â”€â”€ Anonymize a list of transactions â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    fun anonymizeTransactions(transactions: List<Transaction>): List<Map<String, Any>> {
+        val today = LocalDate.now()
+        return transactions.take(20).map { t ->
+            val epochDay = t.tsMillis / 86_400_000L
+            val txDate = try {
+                LocalDate.ofEpochDay(epochDay)
+            } catch (_: Exception) {
+                today
+            }
+            val daysDiff = ChronoUnit.DAYS.between(txDate, today)
+            val relativeDate = when {
+                daysDiff == 0L  -> "today"
+                daysDiff == 1L  -> "yesterday"
+                daysDiff <= 7L  -> "$daysDiff days ago"
+                daysDiff <= 30L -> "${daysDiff / 7} weeks ago"
+                else            -> "${daysDiff / 30} months ago"
+            }
+            mapOf(
+                "type"     to t.type,
+                "category" to t.category,
+                "amount"   to roundToNearest50(t.amount),
+                "date"     to relativeDate
+                // NOTE: ownerId, note, currency, id are intentionally EXCLUDED
+            )
+        }
+    }
+
+    // â”€â”€ Build safe summary string for LLM prompt â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    fun buildAnonymizedSummary(
+        totalExpense: Double,
+        totalIncome: Double,
+        topCategories: Map<String, Double>,
+        period: String
+    ): String {
+        val expenseRounded = roundToNearest50(totalExpense)
+        val incomeRounded  = roundToNearest50(totalIncome)
+        val topCats = topCategories.entries.take(3).joinToString(", ") {
+            "${it.key}: ~${roundToNearest50(it.value).toInt()}"
+        }
+        return "Period: $period. Total spend: ~${expenseRounded.toInt()}. " +
+            "Total income: ~${incomeRounded.toInt()}. Top categories: $topCats."
+    }
+
+    // â”€â”€ Validate prompt for sensitive patterns â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    fun isSafePrompt(prompt: String): Boolean {
+        val sensitivePatterns = listOf(
+            Regex("uid[:\\s]+[a-zA-Z0-9]{10,}"),       // Firebase UIDs
+            Regex("\\d{10,}"),                          // long number sequences (phone/account)
+            Regex("[a-z0-9._%+-]+@[a-z0-9.-]+"),       // email addresses
+        )
+        return sensitivePatterns.none { it.containsMatchIn(prompt) }
+    }
+
+    // â”€â”€ Round to nearest 50 â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    private fun roundToNearest50(amount: Double): Double {
+        return round(amount / 50.0) * 50.0
+    }
+}
+

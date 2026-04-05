@@ -1,5 +1,11 @@
-package com.kishan.trackeasy.ai
+﻿package com.kishan.trackeasy.ai.engine
 
+import com.kishan.trackeasy.ai.ui.*
+import com.kishan.trackeasy.ai.viewmodel.*
+import com.kishan.trackeasy.ai.engine.*
+import com.kishan.trackeasy.ai.model.*
+import com.kishan.trackeasy.ai.system.*
+import com.kishan.trackeasy.ai.legacy.*
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.tasks.await
@@ -149,7 +155,7 @@ class FinanceDataEngine(private val uid: String) {
                         id = doc.id,
                         amount = amount,
                         category = doc.getString("category") ?: "Other",
-                        currency = doc.getString("currency") ?: "₹",
+                        currency = doc.getString("currency") ?: "â‚¹",
                         date = doc.getString("date") ?: "",
                         note = doc.getString("note") ?: "",
                         type = "expense",
@@ -191,7 +197,7 @@ class FinanceDataEngine(private val uid: String) {
                         id = doc.id,
                         amount = amount,
                         category = doc.getString("category") ?: "Salary",
-                        currency = doc.getString("currency") ?: "₹",
+                        currency = doc.getString("currency") ?: "â‚¹",
                         date = doc.getString("date") ?: "",
                         note = doc.getString("note") ?: "",
                         type = "income",
@@ -504,3 +510,4 @@ class FinanceDataEngine(private val uid: String) {
         } catch (e: Exception) { Result.failure(e) }
     }
 }
+

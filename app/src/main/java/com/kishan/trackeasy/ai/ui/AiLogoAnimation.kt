@@ -1,5 +1,11 @@
-package com.kishan.trackeasy.ai
+﻿package com.kishan.trackeasy.ai.ui
 
+import com.kishan.trackeasy.ai.ui.*
+import com.kishan.trackeasy.ai.viewmodel.*
+import com.kishan.trackeasy.ai.engine.*
+import com.kishan.trackeasy.ai.model.*
+import com.kishan.trackeasy.ai.system.*
+import com.kishan.trackeasy.ai.legacy.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -18,7 +24,7 @@ import kotlin.math.*
 fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) {
     val infiniteTransition = rememberInfiniteTransition(label = "ai_advanced")
 
-    // ── Core pulse ──────────────────────────────────────────────────────────
+    // â”€â”€ Core pulse â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val pulse by
             infiniteTransition.animateFloat(
                     initialValue = if (isThinking) 0.85f else 0.95f,
@@ -35,7 +41,7 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     label = "pulse"
             )
 
-    // ── Ring rotations ───────────────────────────────────────────────────────
+    // â”€â”€ Ring rotations â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val rotation1 by
             infiniteTransition.animateFloat(
                     initialValue = 0f,
@@ -79,7 +85,7 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     label = "rot3"
             )
 
-    // ── Neural arc rotation ──────────────────────────────────────────────────
+    // â”€â”€ Neural arc rotation â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val neuralRotation by
             infiniteTransition.animateFloat(
                     initialValue = 0f,
@@ -95,7 +101,7 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     label = "neuralRot"
             )
 
-    // ── Energy wave progress ─────────────────────────────────────────────────
+    // â”€â”€ Energy wave progress â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val waveProgress by
             infiniteTransition.animateFloat(
                     initialValue = 0f,
@@ -111,7 +117,7 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     label = "wave"
             )
 
-    // ── Core glow breathe ────────────────────────────────────────────────────
+    // â”€â”€ Core glow breathe â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val coreAlpha by
             infiniteTransition.animateFloat(
                     initialValue = 0.5f,
@@ -128,7 +134,7 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     label = "coreAlpha"
             )
 
-    // ── Particle orbit phase ─────────────────────────────────────────────────
+    // â”€â”€ Particle orbit phase â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val particlePhase by
             infiniteTransition.animateFloat(
                     initialValue = 0f,
@@ -144,11 +150,11 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     label = "particlePhase"
             )
 
-    // ── Hex spin ─────────────────────────────────────────────────────────────
+    // â”€â”€ Hex spin â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val hexRotation by
             infiniteTransition.animateFloat(
                     initialValue = 0f,
-                    targetValue = 60f, // one face = 60°
+                    targetValue = 60f, // one face = 60Â°
                     animationSpec =
                             infiniteRepeatable(
                                     animation =
@@ -161,7 +167,7 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     label = "hexRot"
             )
 
-    // ── Colors ───────────────────────────────────────────────────────────────
+    // â”€â”€ Colors â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     val primary = MaterialTheme.colorScheme.primary
     val secondary = MaterialTheme.colorScheme.tertiary ?: MaterialTheme.colorScheme.secondary
     val accent = Color(0xFF00E5FF) // cyan spark
@@ -175,9 +181,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
             val minD = size.minDimension
             val base = (minD / 2f) * 0.55f * pulse // base orbit radius
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             // 1. EXPANDING ENERGY RINGS (ripple outward)
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             for (i in 0 until 3) {
                 val progress = (waveProgress + i / 3f) % 1f
                 val rRadius = base * (1.1f + progress * 1.0f)
@@ -190,9 +196,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                 )
             }
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             // 2. OUTER DASHED ORBIT (slow counter-rotation)
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             rotate(rotation3, center) {
                 drawCircle(
                         brush =
@@ -233,9 +239,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                 }
             }
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             // 3. MAIN SWEEP RING (primary rotation)
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             rotate(rotation1, center) {
                 drawCircle(
                         brush =
@@ -273,9 +279,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                 }
             }
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             // 4. SECONDARY RING (reverse rotation, thinner)
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             rotate(rotation2, center) {
                 drawCircle(
                         brush =
@@ -311,9 +317,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                 }
             }
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-            // 5. NEURAL NETWORK ARCS  (5 nodes → all-pairs arcs)
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
+            // 5. NEURAL NETWORK ARCS  (5 nodes â†’ all-pairs arcs)
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             val neuralR = base * 0.62f
             val nodeCount = 5
             val neuralNodes =
@@ -356,9 +362,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                 drawCircle(color = accent.copy(alpha = 0.4f), radius = minD * 0.038f, center = node)
             }
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             // 6. INNER HEXAGON (rotates gently)
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             val hexR = base * 0.40f
             val hexPath =
                     Path().apply {
@@ -389,9 +395,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     style = Stroke(width = minD * 0.018f)
             )
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             // 7. FLOATING MICRO-PARTICLES  (8 particles in loose orbit)
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             val particleCount = 8
             for (i in 0 until particleCount) {
                 val baseAngle = particlePhase + i * (2 * PI / particleCount).toFloat()
@@ -412,9 +418,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                 )
             }
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             // 8. CORE  (radial gradient + multi-layer glow)
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             val coreR = hexR * 0.55f
             // outer glow
             drawCircle(
@@ -463,9 +469,9 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
                     center = center
             )
 
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             // 9. THINKING indicator: rapid inner spark lines
-            // ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+            // â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”â”
             if (isThinking) {
                 val sparkCount = 6
                 for (i in 0 until sparkCount) {
@@ -510,3 +516,4 @@ fun AiLogoAnimation(modifier: Modifier = Modifier, isThinking: Boolean = false) 
         }
     }
 }
+

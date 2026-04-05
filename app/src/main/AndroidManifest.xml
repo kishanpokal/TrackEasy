@@ -10,6 +10,8 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <uses-feature
         android:name="android.hardware.camera"
@@ -83,7 +85,7 @@
             android:exported="false" />
 
         <!-- ════════════════ AI Chat ════════════════ -->
-        <activity android:name=".ai.AiChatActivity" android:exported="false" />
+        <activity android:name=".ai.ui.AiChatActivity" android:exported="false" />
 
         <!-- ════════════════ Expense ════════════════ -->
         <activity android:name=".expense.AddExpenseActivity" android:exported="false" />
@@ -141,6 +143,12 @@
         <receiver
             android:name=".receivers.AlarmReceiver"
             android:enabled="true"
+            android:exported="false" />
+
+        <!-- WorkManager Foreground Service for Android 14+ compat -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
             android:exported="false" />
 
     </application>

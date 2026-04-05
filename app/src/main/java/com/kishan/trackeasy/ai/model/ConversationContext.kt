@@ -1,11 +1,19 @@
-package com.kishan.trackeasy.ai
+﻿package com.kishan.trackeasy.ai.model
 
+import com.kishan.trackeasy.ai.ui.*
+import com.kishan.trackeasy.ai.viewmodel.*
+import com.kishan.trackeasy.ai.engine.*
+import com.kishan.trackeasy.ai.model.*
+import com.kishan.trackeasy.ai.system.*
+import com.kishan.trackeasy.ai.legacy.*
 class ConversationContext {
     val history: ArrayDeque<Turn> = ArrayDeque(12)
     var lastIntent: String? = null
     var lastEntity: FinanceEntity? = null
     var lastPeriod: String? = null
     var lastCategory: String? = null
+    var lastAmount: Double? = null
+    var conversationStreak: Int = 0
     var mood: String = "neutral"  // "positive"|"negative"|"neutral"
 
     data class Turn(val role: String, val text: String, val intent: String?)
@@ -44,3 +52,4 @@ class ConversationContext {
         }
     }
 }
+

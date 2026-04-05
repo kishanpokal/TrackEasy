@@ -1,5 +1,11 @@
-package com.kishan.trackeasy.ai
+package com.kishan.trackeasy.ai.engine
 
+import com.kishan.trackeasy.ai.ui.*
+import com.kishan.trackeasy.ai.viewmodel.*
+import com.kishan.trackeasy.ai.engine.*
+import com.kishan.trackeasy.ai.model.*
+import com.kishan.trackeasy.ai.system.*
+import com.kishan.trackeasy.ai.legacy.*
 import kotlin.math.min
 
 class FinanceNlpEngine {
@@ -7,6 +13,8 @@ class FinanceNlpEngine {
     companion object {
         const val INTENT_UNKNOWN = "INTENT_UNKNOWN"
     }
+
+    var conversationContextRef: ConversationContext? = null
 
     private val masterCategories =
             listOf(
@@ -72,7 +80,22 @@ class FinanceNlpEngine {
                         "sumarry" to "summary",
                         "overiew" to "overview",
                         "balnce" to "balance",
-                        "yealy" to "yearly"
+                        "yealy" to "yearly",
+                        "expence" to "expense",
+                        "inccome" to "income",
+                        "balace" to "balance",
+                        "speding" to "spending",
+                        "bdget" to "budget",
+                        "anual" to "annual",
+                        "forcast" to "forecast",
+                        "transation" to "transaction",
+                        "cateory" to "category",
+                        "reciept" to "receipt",
+                        "recuring" to "recurring",
+                        "predct" to "predict",
+                        "finacial" to "financial",
+                        "helth" to "health",
+                        "analsis" to "analytics"
                 )
         val synonyms =
                 mapOf(
@@ -158,7 +181,7 @@ class FinanceNlpEngine {
         var amount: Double? = null
         var currency: String? = null
 
-        val regex = Regex("([₹$€£])?\\s*(\\d+([.,]\\d{1,2})?)")
+        val regex = Regex("([₹\\$€£])?\\s*(\\d+([.,]\\d{1,2})?)")
         val match = regex.find(lower)
         if (match != null) {
             currency = match.groupValues[1].takeIf { it.isNotBlank() }
@@ -228,6 +251,29 @@ class FinanceNlpEngine {
         )
                 period = "all"
 
+        val relDayMap = mapOf(
+            "last friday" to "week", "last monday" to "week", "last tuesday" to "week",
+            "last wednesday" to "week", "last thursday" to "week", "last saturday" to "week",
+            "last sunday" to "week", "this monday" to "week", "end of month" to "month",
+            "start of month" to "month", "this quarter" to "month", "beginning of month" to "month"
+        )
+        if (period == null) {
+            relDayMap.forEach { (phrase, p) -> if (lower.contains(phrase)) period = p }
+        }
+
+        val lastNDays = Regex("last\\s+(\\d+)\\s+days?").find(lower)
+        if (period == null && lastNDays != null) {
+            period = "last_${lastNDays.groupValues[1]}_days"
+        }
+
+        if (amount == null) {
+            val compositeMap = mapOf(
+                "two and a half thousand" to 2500.0, "one and a half thousand" to 1500.0,
+                "quarter lakh" to 25000.0, "half lakh" to 50000.0, "one lakh" to 100000.0
+            )
+            compositeMap.forEach { (phrase, num) -> if (lower.contains(phrase)) amount = num }
+        }
+
         val transactionType: String? =
                 if (lower.contains("expense") ||
                                 lower.contains("spent") ||
@@ -243,11 +289,19 @@ class FinanceNlpEngine {
                         "income"
                 else null
 
-        val noteRegex = Regex("(for|on)\\s+(.+)")
-        val noteMatch = noteRegex.find(lower)
-        var note: String? = noteMatch?.groupValues?.get(2)?.trim()
-        if (note != null && category != null && note.contains(category, ignoreCase = true)) {
-            note = note.replace(category, "", ignoreCase = true).trim().takeIf { it.isNotBlank() }
+        val notePatterns = listOf("for ", "towards ", "because ", "at ")
+        var note: String? = null
+        for (pattern in notePatterns) {
+            val idx = lower.indexOf(pattern)
+            if (idx != -1) {
+                val candidate = lower.substring(idx + pattern.length).trim()
+                val periodWords = setOf("today","yesterday","week","month","year","now","last","this")
+                val firstWord = candidate.split(" ").firstOrNull() ?: ""
+                if (firstWord !in periodWords && candidate.length > 2) {
+                    note = candidate.split(Regex("\\s+(on|for|at|last|this|today|week|month)\\s+")).first().trim()
+                    break
+                }
+            }
         }
 
         return FinanceEntity(amount, currency, category, period, transactionType, period, note)
@@ -499,37 +553,71 @@ class FinanceNlpEngine {
 
     fun classifyIntent(input: String): String {
         val originalText = input.lowercase()
-        val text = normalize(input)
-        val tokens = tokenize(text)
+        val normalized = normalize(input)
+        val tokens = tokenize(normalized)
 
-        var topIntent = INTENT_UNKNOWN
-        var maxScore = 0
+        var bestIntent = INTENT_UNKNOWN
+        var bestScore = 0
 
         for (intent in intents) {
             var score = 0
 
+            // Tier 1: Exact phrase
             for (phrase in intent.exactPhrases) {
-                if (originalText.contains(phrase) || text.contains(phrase)) score += 10
+                if (originalText.contains(phrase) || normalized.contains(phrase)) score += 25
             }
 
+            // Tier 2: Position-aware keyword scoring
             for (kw in intent.keywords) {
-                if (tokens.contains(stem(kw))) {
-                    score += 3
-                }
+                val idx = tokens.indexOf(stem(kw))
+                if (idx != -1) score += if (idx < 3) 12 else 7
             }
 
+            // Tier 3: Synonym scoring
             for (syn in intent.synonyms) {
-                if (originalText.contains(syn)) {
-                    score += 2
-                }
+                if (originalText.contains(syn)) score += 8
             }
 
-            if (score > maxScore) {
-                maxScore = score
-                topIntent = intent.name
+            // Tier 4: Negative penalty for conflicting signals
+            if (intent.name == "ADD_EXPENSE") {
+                if (originalText.contains("income") || originalText.contains("earned") ||
+                    originalText.contains("received") || originalText.contains("salary")) score -= 20
+            }
+            if (intent.name == "ADD_INCOME") {
+                if (originalText.contains("spent") || originalText.contains("expense") ||
+                    originalText.contains("paid") || originalText.contains("bought")) score -= 20
+            }
+            if (intent.name == "WEEKLY_REPORT") {
+                if (originalText.contains("month") && !originalText.contains("week")) score -= 10
+            }
+            if (intent.name == "MONTHLY_REPORT") {
+                if (originalText.contains("week") && !originalText.contains("month")) score -= 10
+            }
+
+            // Tier 5: Context boost
+            if (intent.name == conversationContextRef?.lastIntent &&
+                tokens.any { it in listOf("week", "month", "year", "today", "yesterday") }) {
+                score += 5
+            }
+
+            if (score > bestScore) {
+                bestScore = score
+                bestIntent = intent.name
             }
         }
 
-        return if (maxScore >= 5) topIntent else INTENT_UNKNOWN
+        if (bestScore < 8 && conversationContextRef?.lastIntent != null) {
+            val lastIntent = conversationContextRef!!.lastIntent!!
+            val reportIntents = setOf("MONTHLY_REPORT", "WEEKLY_REPORT", "CATEGORY_BREAKDOWN",
+                "SPENDING_TREND", "BUDGET_STATUS", "TODAY_SUMMARY", "YEARLY_REPORT")
+            val hasContextualToken = tokens.any { t ->
+                t in listOf("week","month","year","today","yesterday","food","transport",
+                    "health","rent","gym","education","shopping","entertainment")
+            }
+            if (lastIntent in reportIntents && hasContextualToken) return lastIntent
+        }
+
+        return if (bestScore >= 8) bestIntent else INTENT_UNKNOWN
     }
 }
+
