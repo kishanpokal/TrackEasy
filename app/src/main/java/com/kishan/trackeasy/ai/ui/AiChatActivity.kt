@@ -56,7 +56,7 @@ class AiChatActivity : ComponentActivity() {
                 setContent {
                         var themeMode by remember { mutableStateOf("system") }
                         var settingsLoaded by remember { mutableStateOf(false) }
-                        var currency by remember { mutableStateOf("â‚¹") }
+                        var currency by remember { mutableStateOf("\u20B9") }
                         var isPro by remember { mutableStateOf(false) }
 
                         var showChat by remember { mutableStateOf(false) }
@@ -70,7 +70,7 @@ class AiChatActivity : ComponentActivity() {
                                         .get()
                                         .addOnSuccessListener { doc ->
                                                 themeMode = doc.getString("themeMode") ?: "system"
-                                                currency = doc.getString("currencySymbol") ?: "â‚¹"
+                                                currency = doc.getString("currencySymbol") ?: "\u20B9"
                                                 isPro =
                                                         (doc.getString("userType") ?: "normal")
                                                                 .equals("pro", ignoreCase = true)
@@ -241,25 +241,6 @@ fun AiChatScreen(
 
         val listState = rememberLazyListState()
         var showSettingsSheet by remember { mutableStateOf(false) }
-        val context = LocalContext.current
-
-        // Add unsupported message on first launch
-        LaunchedEffect(unsupportedReason) {
-                if (unsupportedReason != null && messages.size <= 1) {
-                        // Wait a tick so it appears after PrivacyNotice
-                        delay(100)
-                }
-        }
-
-        // Show model status badge
-        val statusLabel =
-                when (modelStatus) {
-                        is ModelStatus.Ready -> "\uD83E\uDDE0 AI" // Brain emoji
-                        is ModelStatus.Loading -> "⏳ Loading…" // Hourglass
-                        is ModelStatus.Downloading -> "\uD83D\uDCE5 Downloading…" // Inbox tray
-                        is ModelStatus.Error -> "⚠\uFE0F Error" // Warning
-                        is ModelStatus.NotAvailable -> "\uD83D\uDCA1 Basic" // Light bulb
-                }
 
         LaunchedEffect(messages.size, isTyping) {
                 if (messages.isNotEmpty()) {
@@ -267,7 +248,6 @@ fun AiChatScreen(
                 }
         }
 
-        // AI Settings bottom sheet
         if (showSettingsSheet) {
                 AiSettingsSheet(
                         uid = uid,
@@ -281,81 +261,90 @@ fun AiChatScreen(
         }
 
         Scaffold(
+                modifier = Modifier
+                        .fillMaxSize()
+                        .imePadding(),
                 topBar = {
-                        TopAppBar(
-                                title = {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Text("TrackEasy AI")
-                                                Spacer(Modifier.width(8.dp))
-                                                Surface(
-                                                        shape = RoundedCornerShape(8.dp),
-                                                        color =
-                                                                when (modelStatus) {
-                                                                        is ModelStatus.Ready ->
-                                                                                Color(0xFF4CAF50)
-                                                                                        .copy(
-                                                                                                alpha =
-                                                                                                        0.15f
+                        Surface(
+                                shadowElevation = 4.dp,
+                                color = MaterialTheme.colorScheme.surface
+                        ) {
+                                TopAppBar(
+                                        title = {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                        Box(
+                                                                modifier = Modifier
+                                                                        .size(36.dp)
+                                                                        .background(
+                                                                                Brush.linearGradient(
+                                                                                        listOf(
+                                                                                                Color(0xFF6C63FF),
+                                                                                                Color(0xFF4ECDC4)
                                                                                         )
-                                                                        is ModelStatus.Error ->
-                                                                                MaterialTheme
-                                                                                        .colorScheme
-                                                                                        .errorContainer
-                                                                        else ->
-                                                                                MaterialTheme
-                                                                                        .colorScheme
-                                                                                        .surfaceVariant
-                                                                },
-                                                        modifier = Modifier.height(22.dp)
-                                                ) {
-                                                        Text(
-                                                                statusLabel,
-                                                                fontSize = 10.sp,
-                                                                fontWeight = FontWeight.Medium,
-                                                                modifier =
-                                                                        Modifier.padding(
-                                                                                horizontal = 8.dp,
-                                                                                vertical = 2.dp
+                                                                                ),
+                                                                                CircleShape
                                                                         ),
-                                                                color =
-                                                                        when (modelStatus) {
-                                                                                is ModelStatus.Ready ->
-                                                                                        Color(
-                                                                                                0xFF4CAF50
-                                                                                        )
-                                                                                is ModelStatus.Error ->
-                                                                                        MaterialTheme
-                                                                                                .colorScheme
-                                                                                                .onErrorContainer
-                                                                                else ->
-                                                                                        MaterialTheme
-                                                                                                .colorScheme
-                                                                                                .onSurfaceVariant
-                                                                        }
+                                                                contentAlignment = Alignment.Center
+                                                        ) {
+                                                                Text("\uD83E\uDDE0", fontSize = 18.sp)
+                                                        }
+                                                        Spacer(Modifier.width(10.dp))
+                                                        Column {
+                                                                Text(
+                                                                        "TrackEasy AI",
+                                                                        style = MaterialTheme.typography.titleMedium,
+                                                                        fontWeight = FontWeight.Bold,
+                                                                        color = MaterialTheme.colorScheme.onSurface
+                                                                )
+                                                                val statusText = when (modelStatus) {
+                                                                        is ModelStatus.Ready -> "Smart Mode"
+                                                                        is ModelStatus.Loading -> "Loading model\u2026"
+                                                                        is ModelStatus.Downloading -> "Downloading\u2026"
+                                                                        is ModelStatus.Error -> "Basic Mode"
+                                                                        is ModelStatus.NotAvailable -> "Basic Mode"
+                                                                }
+                                                                val statusColor = when (modelStatus) {
+                                                                        is ModelStatus.Ready -> Color(0xFF4CAF50)
+                                                                        is ModelStatus.Loading -> Color(0xFFFF9800)
+                                                                        is ModelStatus.Downloading -> Color(0xFF2196F3)
+                                                                        else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                                                }
+                                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                                        Box(
+                                                                                modifier = Modifier
+                                                                                        .size(6.dp)
+                                                                                        .background(statusColor, CircleShape)
+                                                                        )
+                                                                        Spacer(Modifier.width(4.dp))
+                                                                        Text(
+                                                                                statusText,
+                                                                                style = MaterialTheme.typography.bodySmall,
+                                                                                fontSize = 11.sp,
+                                                                                color = statusColor
+                                                                        )
+                                                                }
+                                                        }
+                                                }
+                                        },
+                                        navigationIcon = {
+                                                IconButton(onClick = onBack) {
+                                                        Icon(Icons.Default.ArrowBack, contentDescription = "Back")
+                                                }
+                                        },
+                                        actions = {
+                                                IconButton(onClick = { showSettingsSheet = true }) {
+                                                        Icon(
+                                                                Icons.Default.Settings,
+                                                                contentDescription = "AI Settings",
+                                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
                                                         )
                                                 }
-                                        }
-                                },
-                                navigationIcon = {
-                                        IconButton(onClick = onBack) {
-                                                Icon(
-                                                        Icons.Default.ArrowBack,
-                                                        contentDescription = "Back"
-                                                )
-                                        }
-                                },
-                                actions = {
-                                        IconButton(onClick = { showSettingsSheet = true }) {
-                                                Icon(
-                                                        Icons.Default.Settings,
-                                                        contentDescription = "AI Settings"
-                                                )
-                                        }
-                                        IconButton(onClick = { viewModel.clearChat() }) {
-                                                Text("Clear", fontSize = 12.sp)
-                                        }
-                                }
-                        )
+                                        },
+                                        colors = TopAppBarDefaults.topAppBarColors(
+                                                containerColor = Color.Transparent
+                                        )
+                                )
+                        }
                 },
                 bottomBar = {
                         if (pending != null) {
@@ -371,34 +360,104 @@ fun AiChatScreen(
                         }
                 }
         ) { padding ->
-                LazyColumn(
-                        state = listState,
-                        modifier =
-                                Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp),
-                        contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                        items(messages) { msg -> MessageBubble(msg) }
-                        // Show unsupported notice after PrivacyNotice
-                        if (unsupportedReason != null) {
-                                item {
-                                        MessageBubble(
-                                                AiMessage.TextMessage(
-                                                        "â„¹ï¸ $unsupportedReason\n\nYou're using smart rule-based AI instead â€” all features still work!"
-                                                )
-                                        )
+                if (messages.isEmpty() && !isTyping) {
+                        EmptyAiChatState(modifier = Modifier.fillMaxSize().padding(padding))
+                } else {
+                        LazyColumn(
+                                state = listState,
+                                modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(padding)
+                                        .padding(horizontal = 16.dp),
+                                contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
+                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                                items(messages) { msg -> MessageBubble(msg) }
+                                if (isTyping) {
+                                        item { TypingBubble() }
                                 }
-                        }
-                        if (isTyping) {
-                                item { TypingBubble() }
                         }
                 }
         }
 }
 
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
-//  EXISTING COMPOSABLES â€” ALL PRESERVED EXACTLY
-// â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•â•
+@Composable
+fun EmptyAiChatState(modifier: Modifier = Modifier) {
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+                Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(32.dp)
+                ) {
+                        Box(
+                                modifier = Modifier
+                                        .size(80.dp)
+                                        .background(
+                                                Brush.linearGradient(
+                                                        listOf(
+                                                                Color(0xFF6C63FF).copy(alpha = 0.15f),
+                                                                Color(0xFF4ECDC4).copy(alpha = 0.15f)
+                                                        )
+                                                ),
+                                                CircleShape
+                                        ),
+                                contentAlignment = Alignment.Center
+                        ) {
+                                Text("\uD83E\uDDE0", fontSize = 36.sp)
+                        }
+                        Spacer(Modifier.height(20.dp))
+                        Text(
+                                "Hi! I'm your AI assistant",
+                                style = MaterialTheme.typography.headlineSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                                "Ask me about your finances, add transactions,\nor get insights about your spending.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center
+                        )
+                        Spacer(Modifier.height(24.dp))
+                        val examples = listOf(
+                                "\uD83D\uDCCA" to "Monthly report",
+                                "\uD83D\uDCB0" to "Add 500 for food",
+                                "\uD83C\uDFAF" to "Budget status",
+                                "\uD83E\uDDE0" to "Full AI report"
+                        )
+                        examples.forEach { (emoji, text) ->
+                                Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                                ) {
+                                        Row(
+                                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                                Text(emoji, fontSize = 18.sp)
+                                                Spacer(Modifier.width(12.dp))
+                                                Text(
+                                                        "\"$text\"",
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                        }
+                                }
+                        }
+                }
+        }
+}
+
+
+
+
+
+
+
+// ═══════════════════════════════════════════════════════════════════════════
+//  EXISTING COMPOSABLES
+// ═══════════════════════════════════════════════════════════════════════════
 
 @Composable
 fun MessageBubble(msg: AiMessage) {
@@ -456,6 +515,7 @@ fun MessageBubble(msg: AiMessage) {
                                 is AiMessage.ComparisonCard -> ComparisonCardUi(msg)
                                 is AiMessage.TrendChart -> TrendChartUi(msg)
                                 is AiMessage.ForecastCard -> ForecastCardUi(msg)
+                                is AiMessage.BudgetPlanCard -> BudgetPlanCardUi(msg)
                                 else -> Text("Unsupported message format", color = textColor)
                         }
                 }

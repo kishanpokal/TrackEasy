@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ai.model
+package com.kishan.trackeasy.ai.model
 
 import com.kishan.trackeasy.ai.ui.*
 import com.kishan.trackeasy.ai.viewmodel.*
@@ -21,6 +21,14 @@ sealed class AiMessage {
     data class ComparisonCard(val result: ComparisonResult, val currency: String) : AiMessage()
     data class ConfirmationCard(val request: ConfirmationRequest, val currency: String) : AiMessage()
     data class SuccessCard(val message: String, val amount: Double?, val currency: String?) : AiMessage()
+    data class BudgetPlanCard(
+        val salary: Double,
+        val needs: Double,
+        val wants: Double,
+        val savings: Double,
+        val breakdown: Map<String, Double>,
+        val currency: String
+    ) : AiMessage()
     data class ErrorMessage(val text: String) : AiMessage()
     data class PrivacyNotice(val text: String) : AiMessage()
     object TypingIndicator : AiMessage()

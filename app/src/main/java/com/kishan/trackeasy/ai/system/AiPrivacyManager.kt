@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ai.system
+package com.kishan.trackeasy.ai.system
 
 import com.kishan.trackeasy.ai.ui.*
 import com.kishan.trackeasy.ai.viewmodel.*
@@ -66,6 +66,34 @@ object AiPrivacyManager {
             "Total income: ~${incomeRounded.toInt()}. Top categories: $topCats."
     }
 
+    // â”€â”€ Rich anonymized summary for LLM-first mode â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    fun buildRichAnonymizedSummary(
+        totalExpense: Double,
+        totalIncome: Double,
+        topCategories: Map<String, Double>,
+        period: String,
+        budgetStatus: List<BudgetStatus> = emptyList(),
+        savingsRate: Double = 0.0,
+        transactionCount: Int = 0
+    ): String {
+        val expenseRounded = roundToNearest50(totalExpense)
+        val incomeRounded = roundToNearest50(totalIncome)
+        val savingsRounded = (Math.round(savingsRate / 5.0) * 5).toInt()
+        val topCats = topCategories.entries.take(3).joinToString(", ") {
+            val pct = if (totalExpense > 0) ((it.value / totalExpense) * 100).toInt() else 0
+            "${it.key} (~$pct%)"
+        }
+        val overBudgetCount = budgetStatus.count { it.isOver }
+        return buildString {
+            append("Period: $period. ")
+            append("Spending: ~${expenseRounded.toInt()}. Income: ~${incomeRounded.toInt()}. ")
+            append("Savings rate: ~$savingsRounded%. ")
+            append("Top categories: $topCats. ")
+            append("Transactions: ~$transactionCount. ")
+            if (overBudgetCount > 0) append("Over budget in $overBudgetCount categories. ")
+        }
+    }
+
     // â”€â”€ Validate prompt for sensitive patterns â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     fun isSafePrompt(prompt: String): Boolean {
         val sensitivePatterns = listOf(
@@ -77,8 +105,7 @@ object AiPrivacyManager {
     }
 
     // â”€â”€ Round to nearest 50 â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
-    private fun roundToNearest50(amount: Double): Double {
+    internal fun roundToNearest50(amount: Double): Double {
         return round(amount / 50.0) * 50.0
     }
 }
-

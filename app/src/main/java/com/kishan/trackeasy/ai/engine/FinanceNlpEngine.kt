@@ -105,11 +105,16 @@ class FinanceNlpEngine {
                         "purchased" to "expense",
                         "used" to "expense",
                         "gave" to "expense",
+                        "charged" to "expense",
+                        "debited" to "expense",
+                        "withdrew" to "expense",
                         "earned" to "income",
                         "received" to "income",
                         "got" to "income",
                         "credited" to "income",
                         "gained" to "income",
+                        "deposited" to "income",
+                        "transferred" to "income",
                         "show" to "query",
                         "display" to "query",
                         "tell" to "query",
@@ -238,9 +243,12 @@ class FinanceNlpEngine {
         var period: String? = null
         if (lower.contains("today") || lower.contains("now")) period = "today"
         else if (lower.contains("yesterday")) period = "yesterday"
-        else if (lower.contains("week")) period = "week"
-        else if (lower.contains("month")) period = "month"
-        else if (lower.contains("year") || lower.contains("annual")) period = "year"
+        else if (lower.contains("last week")) period = "last week"
+        else if (lower.contains("week")) period = "this week"
+        else if (lower.contains("last month")) period = "last month"
+        else if (lower.contains("this month") || lower.contains("month")) period = "this month"
+        else if (lower.contains("last year")) period = "last year"
+        else if (lower.contains("year") || lower.contains("annual")) period = "this year"
         else if (lower.contains("all") ||
                         lower.contains("total") ||
                         lower.contains("overall") ||
@@ -278,13 +286,19 @@ class FinanceNlpEngine {
                 if (lower.contains("expense") ||
                                 lower.contains("spent") ||
                                 lower.contains("paid") ||
-                                lower.contains("bought")
+                                lower.contains("bought") ||
+                                lower.contains("charged") ||
+                                lower.contains("debited") ||
+                                lower.contains("withdrew")
                 )
                         "expense"
                 else if (lower.contains("income") ||
                                 lower.contains("earned") ||
                                 lower.contains("got") ||
-                                lower.contains("received")
+                                lower.contains("received") ||
+                                lower.contains("deposited") ||
+                                lower.contains("credited") ||
+                                lower.contains("transferred")
                 )
                         "income"
                 else null
@@ -548,6 +562,29 @@ class FinanceNlpEngine {
                             "GREETING",
                             listOf("hey", "hi", "hello", "good morning", "good evening", "good afternoon", "greetings"),
                             listOf("hi", "hello", "hey", "greetings")
+                    ),
+                    IntentDef(
+                            "BUDGET_ADVISOR",
+                            listOf(
+                                    "how much should i spend", "suggest a budget", "suggest budget",
+                                    "create a budget", "create budget", "budget plan",
+                                    "budget advice", "budget recommendation", "recommend budget",
+                                    "how should i budget", "how to allocate", "how to distribute",
+                                    "50 30 20", "my salary is", "my income is", "i earn"
+                            ),
+                            listOf("allocate", "distribute", "advisor"),
+                            listOf("budget plan", "budget advice", "salary budget")
+                    ),
+                    IntentDef(
+                            "FULL_AI_REPORT",
+                            listOf(
+                                    "full report", "complete report", "full analysis",
+                                    "ai report", "detailed report", "generate report",
+                                    "monthly analysis", "full monthly", "deep analysis",
+                                    "comprehensive report", "analyze my month", "analyze this month"
+                            ),
+                            listOf("comprehensive", "detailed", "analyze"),
+                            listOf("full report", "complete analysis", "deep analysis")
                     )
             )
 

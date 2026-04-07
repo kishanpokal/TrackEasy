@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ai.engine
+package com.kishan.trackeasy.ai.engine
 
 import com.kishan.trackeasy.ai.ui.*
 import com.kishan.trackeasy.ai.viewmodel.*
@@ -507,6 +507,17 @@ class FinanceDataEngine(private val uid: String) {
         return try {
             db.collection("users").document(uid).collection(col).document(id).delete().await()
             Result.success(true)
+        } catch (e: Exception) { Result.failure(e) }
+    }
+
+    suspend fun getMonthlySalaryEstimate(): Result<Double> {
+        return try {
+            val today = LocalDate.now(ZoneId.systemDefault())
+            val start = today.minusMonths(3).withDayOfMonth(1)
+            val incomes = loadIncomes(start, today).getOrDefault(emptyList())
+            val total = incomes.sumOf { it.amount }
+            val months = 3.0
+            Result.success(total / months)
         } catch (e: Exception) { Result.failure(e) }
     }
 }

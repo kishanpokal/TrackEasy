@@ -63,9 +63,7 @@ class AiChatViewModel(
     private val conversationContext = ConversationContext()
 
     init {
-        _messages.value = listOf(
-            AiMessage.PrivacyNotice("Your data stays on your device. This AI processes everything offline.")
-        )
+        _messages.value = emptyList()
     }
 
     // -- Initialize the LLM after download --
@@ -79,16 +77,10 @@ class AiChatViewModel(
                 llm = engine
                 _modelStatus.value = ModelStatus.Ready
                 Log.d(TAG, "LLM initialized successfully - status=Ready")
-                _messages.value = _messages.value + AiMessage.TextMessage(
-                    "\uD83E\uDDE0 AI model loaded successfully! I can now provide smarter, personalized insights."
-                )
             } else {
                 val errorMsg = result.exceptionOrNull()?.message ?: "Unknown error"
                 _modelStatus.value = ModelStatus.Error("Model failed to load: $errorMsg")
                 Log.e(TAG, "LLM init failed: $errorMsg")
-                _messages.value = _messages.value + AiMessage.ErrorMessage(
-                    "⚠\uFE0F AI model failed to load: $errorMsg\n\nFalling back to smart rule-based mode. All features still work!"
-                )
             }
         }
     }
@@ -147,8 +139,13 @@ class AiChatViewModel(
             "LAST_MONTH_REPORT" -> listOf("Compare to this month", "Category breakdown", "Top expenses last month")
             "LAST_WEEK_REPORT" -> listOf("Compare to this week", "Top expenses last week", "Daily average")
             "ADD_EXPENSE" -> listOf("What did I spend today?", "Budget status", "Add another")
+            "ADD_INCOME" -> listOf("Monthly report", "Savings rate", "Add another")
             "BUDGET_STATUS" -> listOf("Show warnings", "Category breakdown", "Adjust budget")
             "FINANCIAL_HEALTH_SCORE" -> listOf("How to improve?", "Savings rate", "Spending trend")
+            "FULL_AI_REPORT" -> listOf("Compare to last month", "Predict next month", "Improve health score")
+            "BUDGET_ADVISOR" -> listOf("Show budget status", "Category breakdown", "Set a budget")
+            "COMPARE_PERIODS" -> listOf("Full AI report", "Category breakdown", "Spending trend")
+            "EXPENSE_FORECAST" -> listOf("Full AI report", "Budget advisor", "Spending trend")
             else -> initialSuggestions
         }
         _suggestions.value = newSuggestions
@@ -170,6 +167,10 @@ class AiChatViewModel(
             _isTyping.value = false
             if (success) {
                 _messages.value = _messages.value + AiMessage.SuccessCard("Transaction saved successfully", request.amount, currency)
+                // Offer follow-up suggestions
+                _suggestions.value = listOf(
+                    "Add another", "What did I spend today?", "Budget status"
+                )
             } else {
                 _messages.value = _messages.value + AiMessage.ErrorMessage("Failed to save transaction.")
             }

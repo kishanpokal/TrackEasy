@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ai.engine
+package com.kishan.trackeasy.ai.engine
 
 import com.kishan.trackeasy.ai.ui.*
 import com.kishan.trackeasy.ai.viewmodel.*
@@ -82,11 +82,11 @@ object AiResponseBuilder {
                 val extra = if (rate > 20) " That's an excellent savings margin!" else ""
                 val msg = "$base$extra"
                 val finalMsg = when {
-                    rate >= 30 -> "ðŸ† $msg Keep it up!"
-                    rate >= 20 -> "ðŸ˜Š $msg"
-                    rate >= 10 -> "ðŸ“Š $msg Aim for 20%+ for financial health."
-                    rate > 0  -> "âš ï¸ $msg Try to cut some expenses."
-                    else      -> "ðŸ”´ You spent more than you earned this $period. Review your budget."
+                    rate >= 30 -> "🏆 $msg Keep it up!"
+                    rate >= 20 -> "😊 $msg"
+                    rate >= 10 -> "📊 $msg Aim for 20%+ for financial health."
+                    rate > 0  -> "⚠️ $msg Try to cut some expenses."
+                    else      -> "🔴 You spent more than you earned this $period. Review your budget."
                 }
                 AiMessage.TextMessage(finalMsg)
             }
@@ -98,13 +98,44 @@ object AiResponseBuilder {
                     else AiMessage.BudgetStatusCard(budgets, currency)
                 } else AiMessage.TextMessage("Error loading budgets.")
             }
+            "BUDGET_ADVISOR" -> {
+                val salary = data as? Double ?: entity.amount ?: 0.0
+                if (salary <= 0) {
+                    AiMessage.TextMessage(
+                        "To give you a budget plan, tell me your monthly income.\n" +
+                        "Example: \"My salary is 50000, suggest a budget\""
+                    )
+                } else {
+                    val needs = salary * 0.50
+                    val wants = salary * 0.30
+                    val savings = salary * 0.20
+                    val breakdown = mapOf(
+                        "Rent/Housing" to needs * 0.40,
+                        "Food" to needs * 0.25,
+                        "Transport" to needs * 0.15,
+                        "Utilities" to needs * 0.10,
+                        "Health" to needs * 0.10,
+                        "Entertainment" to wants * 0.40,
+                        "Shopping" to wants * 0.35,
+                        "Personal" to wants * 0.25,
+                        "Savings/Investment" to savings
+                    )
+                    AiMessage.BudgetPlanCard(salary, needs, wants, savings, breakdown, currency)
+                }
+            }
             "FINANCIAL_HEALTH_SCORE" -> {
                 if (data is HealthScore) AiMessage.HealthScoreCard(data)
                 else AiMessage.ErrorMessage("Unable to calculate health score.")
             }
             "EXPENSE_FORECAST" -> {
-                if (data is ForecastResult) AiMessage.ForecastCard(data, currency)
-                else AiMessage.ErrorMessage("Unable to forecast expenses.")
+                val forecastData = data as? Map<*, *>
+                val forecast = forecastData?.get("forecast") as? ForecastResult
+                    ?: data as? ForecastResult
+                if (forecast != null) {
+                    AiMessage.ForecastCard(forecast, currency)
+                } else {
+                    AiMessage.ErrorMessage("Unable to forecast expenses.")
+                }
             }
             "SPENDING_TREND" -> {
                 if (data is TrendResult) {
@@ -113,52 +144,81 @@ object AiResponseBuilder {
                 } else AiMessage.ErrorMessage("Error fetching spending trend.")
             }
             "COMPARE_PERIODS" -> {
-                if (data is ComparisonResult) AiMessage.ComparisonCard(data, currency)
+                val mapData = data as? Map<*, *>
+                val comparison = mapData?.get("comparison") as? ComparisonResult
+                    ?: data as? ComparisonResult
+                if (comparison != null) AiMessage.ComparisonCard(comparison, currency)
                 else AiMessage.ErrorMessage("Error comparing periods.")
             }
             "ADD_EXPENSE" -> {
-                if (entity.amount != null) {
-                    val req = ConfirmationRequest("ADD_EXPENSE", entity.amount, entity.category ?: "Other", entity.note, null)
-                    AiMessage.ConfirmationCard(req, currency)
-                } else if (entity.category != null) {
-                    AiMessage.TextMessage("How much did you spend on ${entity.category}?")
-                } else {
-                    AiMessage.TextMessage("How much was the expense? (e.g. 'add 500 for food')")
+                when {
+                    entity.amount != null && entity.category != null -> {
+                        val req = ConfirmationRequest("ADD_EXPENSE", entity.amount, entity.category, entity.note, null)
+                        AiMessage.ConfirmationCard(req, currency)
+                    }
+                    entity.amount != null -> {
+                        val req = ConfirmationRequest("ADD_EXPENSE", entity.amount, "Other", entity.note, null)
+                        AiMessage.ConfirmationCard(req, currency)
+                    }
+                    entity.category != null -> {
+                        AiMessage.TextMessage("How much did you spend on ${entity.category}?")
+                    }
+                    else -> {
+                        AiMessage.TextMessage(
+                            "Sure! Tell me the amount and category.\n" +
+                            "Example: \"spent 500 on food\" or \"paid 1200 for electricity\""
+                        )
+                    }
                 }
             }
             "ADD_INCOME" -> {
-                if (entity.amount != null) {
-                    val req = ConfirmationRequest("ADD_INCOME", entity.amount, entity.category ?: "Salary", entity.note, null)
-                    AiMessage.ConfirmationCard(req, currency)
-                } else AiMessage.TextMessage("How much income did you receive?")
+                when {
+                    entity.amount != null && entity.category != null -> {
+                        val req = ConfirmationRequest("ADD_INCOME", entity.amount, entity.category, entity.note, null)
+                        AiMessage.ConfirmationCard(req, currency)
+                    }
+                    entity.amount != null -> {
+                        val req = ConfirmationRequest("ADD_INCOME", entity.amount, "Salary", entity.note, null)
+                        AiMessage.ConfirmationCard(req, currency)
+                    }
+                    else -> {
+                        AiMessage.TextMessage(
+                            "How much income did you receive?\n" +
+                            "Example: \"received 50000 salary\" or \"earned 15000 freelance\""
+                        )
+                    }
+                }
             }
             "GREETING" -> AiMessage.TextMessage(
-                "Hello! ðŸ‘‹ I'm your TrackEasy AI assistant. " +
+                "Hello! 👋 I'm your TrackEasy AI assistant. " +
                 "I can help you log expenses, track budgets, and analyze your financial health.\n\n" +
                 "How can I help you today?"
             )
             "HELP" -> AiMessage.TextMessage(
                 "Here are some things you can ask me:\n\n" +
-                "â€¢ \"Add 500 for food\"\n" +
-                "â€¢ \"What did I spend today?\"\n" +
-                "â€¢ \"Monthly report\"\n" +
-                "â€¢ \"Category breakdown\"\n" +
-                "â€¢ \"Show my top expenses\"\n" +
-                "â€¢ \"How are my budgets doing?\"\n" +
-                "â€¢ \"What's my financial health score?\"\n" +
-                "â€¢ \"Compare this month to last month\"\n" +
-                "â€¢ \"Spending trend\"\n" +
-                "â€¢ \"Motivate me\""
+                "• \"Add 500 for food\"\n" +
+                "• \"What did I spend today?\"\n" +
+                "• \"Monthly report\"\n" +
+                "• \"Category breakdown\"\n" +
+                "• \"Show my top expenses\"\n" +
+                "• \"How are my budgets doing?\"\n" +
+                "• \"What's my financial health score?\"\n" +
+                "• \"Compare this month to last month\"\n" +
+                "• \"Spending trend\"\n" +
+                "• \"Suggest a budget for my salary\"\n" +
+                "• \"Give me a full AI report\"\n" +
+                "• \"Predict next month expenses\"\n" +
+                "• \"Motivate me\""
             )
             "MOTIVATIONAL_MESSAGE" -> {
                 val tips = listOf(
-                    "ðŸ’ª Every rupee saved today is freedom tomorrow. Track your spending consistently â€” you're already ahead of 90% of people who don't!",
-                    "ðŸŒŸ Small wins add up! Even saving 5% of your income can grow into a life-changing amount over time.",
-                    "ðŸŽ¯ Set a no-spend day this week. Challenge yourself â€” you'll be surprised how little you actually need!",
-                    "ðŸ“Š Review your subscriptions monthly. Cancel ones you haven't used in 30 days â€” that's money back in your pocket.",
-                    "ðŸ† The 50/30/20 rule: 50% needs, 30% wants, 20% savings. Even aiming for it makes a difference!",
-                    "ðŸ’¡ Before buying anything, wait 24 hours. If you still want it tomorrow, it might be worth it.",
-                    "ðŸ”¥ You're already tracking your finances â€” that puts you ahead! Keep going, consistency beats perfection."
+                    "💪 Every rupee saved today is freedom tomorrow. Track your spending consistently — you're already ahead of 90% of people who don't!",
+                    "🌟 Small wins add up! Even saving 5% of your income can grow into a life-changing amount over time.",
+                    "🎯 Set a no-spend day this week. Challenge yourself — you'll be surprised how little you actually need!",
+                    "📊 Review your subscriptions monthly. Cancel ones you haven't used in 30 days — that's money back in your pocket.",
+                    "🏆 The 50/30/20 rule: 50% needs, 30% wants, 20% savings. Even aiming for it makes a difference!",
+                    "💡 Before buying anything, wait 24 hours. If you still want it tomorrow, it might be worth it.",
+                    "🔥 You're already tracking your finances — that puts you ahead! Keep going, consistency beats perfection."
                 )
                 AiMessage.TextMessage(tips.random())
             }
@@ -188,4 +248,3 @@ object AiResponseBuilder {
         }
     }
 }
-
