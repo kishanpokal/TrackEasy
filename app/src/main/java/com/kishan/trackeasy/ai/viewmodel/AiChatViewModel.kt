@@ -103,8 +103,11 @@ class AiChatViewModel(
 
             var rawIntent = nlp.classifyIntent(input)
             var rawEntity = nlp.extractEntities(input)
+            
+            val requiresAmountButMissing = rawIntent in listOf("ADD_EXPENSE", "ADD_INCOME") && rawEntity.amount == null
+            val isUnknownIntent = rawIntent == FinanceNlpEngine.INTENT_UNKNOWN
 
-            if (rawIntent == FinanceNlpEngine.INTENT_UNKNOWN && llm != null && llm!!.isReady()) {
+            if ((isUnknownIntent || requiresAmountButMissing) && llm != null && llm!!.isReady()) {
                 try {
                     val prompt = LlmInferenceEngine.buildEntityExtractionPrompt(input)
                     Log.d(TAG, "Trying LLM Entity Extraction Fallback...")
