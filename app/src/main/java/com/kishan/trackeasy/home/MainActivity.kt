@@ -85,7 +85,7 @@ import kotlinx.coroutines.launch
 
 /** Formats extremely large numbers into a compact, readable string (e.g., 1.5M, 10B) */
 fun formatAmount(amount: Double): String {
-        if (amount < 1_000_000) return String.format(Locale.getDefault(), "%,.2f", amount)
+        if (amount < 1_000_000) return com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(amount)
         val suffixes = arrayOf("", "K", "M", "B", "T", "Qa", "Qi")
         val suffixNum = floor(log10(amount) / 3).toInt().coerceAtMost(suffixes.size - 1)
         val shortValue = amount / 10.0.pow((suffixNum * 3).toDouble())

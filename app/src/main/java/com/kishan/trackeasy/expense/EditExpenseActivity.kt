@@ -307,7 +307,7 @@ private fun EditExpenseScreen(
         var amount by rememberSaveable {
                 mutableStateOf(
                         if (transaction.amount % 1.0 == 0.0) transaction.amount.toInt().toString()
-                        else "%.2f".format(transaction.amount)
+                        else com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(transaction.amount)
                 )
         }
         var selectedCategory by rememberSaveable { mutableStateOf(transaction.category) }
@@ -419,7 +419,7 @@ private fun EditExpenseScreen(
                                 if (cleanAmount > maxAllowable) {
                                         Toast.makeText(
                                                         context,
-                                                        "Insufficient wallet balance. Available: $currency${"%.2f".format(maxAllowable)}",
+                                                        "Insufficient wallet balance. Available: $currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(maxAllowable)}",
                                                         Toast.LENGTH_LONG
                                                 )
                                                 .show()

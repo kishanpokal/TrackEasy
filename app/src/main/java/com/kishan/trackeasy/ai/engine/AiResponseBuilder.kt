@@ -230,7 +230,7 @@ object AiResponseBuilder {
             }
             "AVERAGE_DAILY_SPEND" -> {
                 val avg = data as? Double ?: 0.0
-                val formatted = String.format(java.util.Locale.US, "%.2f", avg)
+                val formatted = com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(avg)
                 AiMessage.TextMessage("Your average daily spend for this ${humanPeriod(period)} is $currency$formatted. ðŸ“Š")
             }
             "LARGEST_INCOME" -> AiMessage.TextMessage("I can find your biggest earnings. Try: \"What's my largest income this month?\"")

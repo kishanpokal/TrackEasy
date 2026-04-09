@@ -664,7 +664,7 @@ private fun validateExpense(
                 withContext(Dispatchers.Main) {
                     Toast.makeText(
                                     context,
-                                    "Insufficient balance. Available: $currency${"%.2f".format(currentBalance)}",
+                                    "Insufficient balance. Available: $currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(currentBalance)}",
                                     Toast.LENGTH_LONG
                             )
                             .show()

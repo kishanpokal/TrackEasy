@@ -751,7 +751,7 @@ fun CategoryBreakdownCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        String.format(Locale.getDefault(), "%,.0f", totalSpend),
+                        com.kishan.trackeasy.utils.CurrencyUtils.formatAmountNoDecimals(totalSpend),
                         fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -786,7 +786,7 @@ fun CategoryBreakdownCard(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            "$currency${String.format(Locale.getDefault(), "%,.0f", amount)}",
+                            "$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmountNoDecimals(amount)}",
                             fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurface

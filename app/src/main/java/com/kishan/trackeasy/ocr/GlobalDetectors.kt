@@ -287,7 +287,7 @@ object GlobalDetectors {
         if (candidates.isEmpty()) return null
         val best = candidates.maxWithOrNull(compareBy<AmountCandidate> { it.score }.thenBy { it.value })
             ?: return null
-        return Pair(String.format(Locale.getDefault(), "%.2f", best.value), best.score)
+        return Pair(com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(best.value), best.score)
     }
 
     /** Normalize comma/dot ambiguity: 1.234,56 → 1234.56; 1,234.56 → 1234.56; 1,00,000.00 → 100000.00 */

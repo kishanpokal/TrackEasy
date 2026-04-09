@@ -666,7 +666,7 @@ fun BalanceCardUi(msg: AiMessage.BalanceCard) {
                         }
                         Spacer(Modifier.height(12.dp))
                         Text(
-                                "${msg.currency}${String.format("%.2f", msg.balance)}",
+                                "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(msg.balance)}",
                                 style = MaterialTheme.typography.headlineMedium,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = MaterialTheme.colorScheme.onSurface
@@ -713,7 +713,7 @@ fun SummaryCardUi(msg: AiMessage.SummaryCard) {
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                                "${msg.currency}${String.format("%.2f", msg.totalIncome)}",
+                                                "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(msg.totalIncome)}",
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 fontWeight = FontWeight.Bold,
                                                 color = Color(0xFF4CAF50)
@@ -726,7 +726,7 @@ fun SummaryCardUi(msg: AiMessage.SummaryCard) {
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                         Text(
-                                                "${msg.currency}${String.format("%.2f", msg.totalExpense)}",
+                                                "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(msg.totalExpense)}",
                                                 style = MaterialTheme.typography.bodyLarge,
                                                 fontWeight = FontWeight.Bold,
                                                 color = MaterialTheme.colorScheme.error
@@ -748,7 +748,7 @@ fun SummaryCardUi(msg: AiMessage.SummaryCard) {
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                        "${msg.currency}${String.format("%.2f", msg.savings)}",
+                                        "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(msg.savings)}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color =
@@ -800,7 +800,7 @@ fun ConfirmationCardUi(msg: AiMessage.ConfirmationCard) {
                                                 )
                                 )
                                 Text(
-                                        "${msg.currency}${String.format("%.2f", msg.request.amount ?: 0.0)}",
+                                        "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(msg.request.amount ?: 0.0)}",
                                         style = MaterialTheme.typography.bodyLarge,
                                         fontWeight = FontWeight.Bold,
                                         color = MaterialTheme.colorScheme.onPrimaryContainer
@@ -889,7 +889,7 @@ fun TopTransactionsCardUi(msg: AiMessage.TopTransactionsCard) {
                                                 color = MaterialTheme.colorScheme.onSurface
                                         )
                                         Text(
-                                                "${msg.currency}${String.format("%.2f", txn.amount)}",
+                                                "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(txn.amount)}",
                                                 style = MaterialTheme.typography.bodyMedium,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurface
@@ -945,9 +945,9 @@ fun BudgetStatusCardUi(msg: AiMessage.BudgetStatusCard) {
                                                 )
                                                 Text(
                                                         if (isOver)
-                                                                "Over by ${msg.currency}${String.format("%.2f", -remaining)}"
+                                                                "Over by ${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(-remaining)}"
                                                         else
-                                                                "${msg.currency}${String.format("%.2f", remaining)} left",
+                                                                "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(remaining)} left",
                                                         style = MaterialTheme.typography.bodySmall,
                                                         fontWeight = FontWeight.Bold,
                                                         color =
@@ -1102,7 +1102,7 @@ fun ComparisonCardUi(msg: AiMessage.ComparisonCard) {
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
-                                        "${msg.currency}${String.format("%.2f", msg.result.difference)}",
+                                        "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(msg.result.difference)}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.Bold,
                                         color = dirColor
@@ -1156,7 +1156,7 @@ fun ForecastCardUi(msg: AiMessage.ForecastCard) {
                                         color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
-                                        "${msg.currency}${String.format("%.2f", msg.result.projectedTotal)}",
+                                        "${msg.currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(msg.result.projectedTotal)}",
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.ExtraBold,
                                         color = MaterialTheme.colorScheme.primary

@@ -815,14 +815,14 @@ fun LineItemsSection(
                             Text(item.description, style = MaterialTheme.typography.bodySmall, maxLines = 2)
                             if (item.quantity != null) {
                                 Text(
-                                    "Qty: ${item.quantity.toInt()} × $currencySymbol${String.format("%.2f", item.unitPrice ?: 0.0)}",
+                                    "Qty: ${item.quantity.toInt()} × $currencySymbol${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(item.unitPrice ?: 0.0)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                         Text(
-                            "$currencySymbol${String.format("%.2f", item.totalPrice)}",
+                            "$currencySymbol${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(item.totalPrice)}",
                             style = MaterialTheme.typography.bodySmall,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.primary
@@ -871,7 +871,7 @@ fun TaxBreakdownSection(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "$currencySymbol${String.format("%.2f", tax.amount)}",
+                        "$currencySymbol${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(tax.amount)}",
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.tertiary
@@ -886,7 +886,7 @@ fun TaxBreakdownSection(
             ) {
                 Text("Total Tax", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "$currencySymbol${String.format("%.2f", taxes.sumOf { it.amount })}",
+                    "$currencySymbol${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(taxes.sumOf { it.amount })}",
                     style = MaterialTheme.typography.bodySmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.tertiary

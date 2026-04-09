@@ -278,9 +278,9 @@ class GoalReminderWorker(appContext: Context, params: WorkerParameters) :
 /* ---------------- UTILITY FUNCTIONS ---------------- */
 private fun formatCurrency2(amount: Double, currency: String): String {
         return if (amount % 1.0 < 0.001) {
-                String.format(Locale.getDefault(), "%s%,.0f", currency, amount)
+                "$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmountNoDecimals(amount)}"
         } else {
-                String.format(Locale.getDefault(), "%s%,.2f", currency, amount)
+                "$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(amount)}"
         }
 }
 
@@ -1103,7 +1103,7 @@ fun GoalScreen(
                                         DailyNotificationWorker.triggerImmediateChecks(context)
                                         Toast.makeText(
                                                         context,
-                                                        "$currency${String.format("%.2f", amount)} added!",
+                                                        "$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(amount)} added!",
                                                         Toast.LENGTH_SHORT
                                                 )
                                                 .show()

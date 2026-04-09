@@ -91,9 +91,9 @@ fun txnToDisplayDate(txn: Transaction): String {
 
 private fun formatTransactionAmount(amount: Double, currency: String): String {
     return if (amount % 1.0 < 0.001) {
-        String.format(Locale.getDefault(), "$currency%,.0f", amount)
+        "$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmountNoDecimals(amount)}"
     } else {
-        String.format(Locale.getDefault(), "$currency%,.2f", amount)
+        "$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(amount)}"
     }
 }
 

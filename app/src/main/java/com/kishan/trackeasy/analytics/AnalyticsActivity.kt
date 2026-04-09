@@ -96,9 +96,9 @@ fun safeParseDateFromDoc(raw: Any?): Long {
 /** Format currency with proper locale */
 fun formatCurrency(amount: Double, currency: String): String {
         return if (amount % 1.0 < 0.001) {
-                String.format(Locale.getDefault(), "%s%,.0f", currency, amount)
+                "$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmountNoDecimals(amount)}"
         } else {
-                String.format(Locale.getDefault(), "%s%,.2f", currency, amount)
+                "$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(amount)}"
         }
 }
 

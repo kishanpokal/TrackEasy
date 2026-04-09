@@ -216,7 +216,7 @@ private fun EditIncomeScreen(
     val sourceFocus = remember { FocusRequester() }
     val noteFocus = remember { FocusRequester() }
 
-    var amount by rememberSaveable { mutableStateOf(if (transaction.amount % 1.0 == 0.0) transaction.amount.toInt().toString() else "%.2f".format(transaction.amount)) }
+    var amount by rememberSaveable { mutableStateOf(if (transaction.amount % 1.0 == 0.0) transaction.amount.toInt().toString() else com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(transaction.amount)) }
     var selectedCategory by rememberSaveable { mutableStateOf(transaction.category) }
     var source by rememberSaveable { mutableStateOf(transaction.source.orEmpty()) }
     var note by rememberSaveable { mutableStateOf(transaction.note) }

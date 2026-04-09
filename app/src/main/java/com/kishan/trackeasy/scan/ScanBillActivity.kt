@@ -420,7 +420,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                 recognizedText = parsed.rawText
 
                 // Core fields
-                if (parsed.amount != null) amount = String.format("%.2f", parsed.amount)
+                if (parsed.amount != null) amount = com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(parsed.amount)
                 if (parsed.date != null) date = parsed.date
                 if (parsed.time != null) time = parsed.time
                 if (parsed.vendor != null) vendorName = parsed.vendor
@@ -489,7 +489,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                     if (cleanAmount > currentBalance) {
                         Toast.makeText(
                                         context,
-                                        "Insufficient balance. Available: $currencySymbol${"%.2f".format(currentBalance)}",
+                                        "Insufficient balance. Available: $currencySymbol${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(currentBalance)}",
                                         Toast.LENGTH_LONG
                                 )
                                 .show()

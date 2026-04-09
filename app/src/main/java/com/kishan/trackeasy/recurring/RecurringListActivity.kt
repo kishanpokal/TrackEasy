@@ -408,7 +408,7 @@ private fun RecurringCard(
                 }
 
                 Text(
-                    "$amountPrefix$currency${String.format(Locale.getDefault(), "%.2f", template.amount)}",
+                    "$amountPrefix$currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(template.amount)}",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (isPaused) amountColor.copy(alpha = 0.5f) else amountColor

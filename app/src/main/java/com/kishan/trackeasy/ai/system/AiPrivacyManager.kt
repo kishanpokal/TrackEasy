@@ -110,13 +110,13 @@ object AiPrivacyManager {
     ): String {
         // No rounding, exact values for standard on-device inference
         val cats = allCategories.entries.joinToString(", ") {
-            "${it.key}: ${currency}${String.format(java.util.Locale.US, "%.2f", it.value)}"
+            "${it.key}: ${currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(it.value)}"
         }
         val overBudgetCount = budgetStatus.count { it.isOver }
         return buildString {
             append("Period: $period. ")
-            append("Total Spending: ${currency}${String.format(java.util.Locale.US, "%.2f", totalExpense)}. ")
-            append("Total Income: ${currency}${String.format(java.util.Locale.US, "%.2f", totalIncome)}. ")
+            append("Total Spending: ${currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(totalExpense)}. ")
+            append("Total Income: ${currency}${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(totalIncome)}. ")
             append("Savings rate: ${String.format(java.util.Locale.US, "%.1f", savingsRate)}%. ")
             append("Category Breakdown: $cats. ")
             append("Transactions Logged: $transactionCount. ")

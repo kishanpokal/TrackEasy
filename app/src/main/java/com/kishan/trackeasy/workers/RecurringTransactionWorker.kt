@@ -144,7 +144,7 @@ class RecurringTransactionWorker(
             Log.w(TAG, "Low balance for expense '${template.title}': amount ${template.amount} > balance $currentBalance")
             
             val notifMessage = "We tried to log your recurring expense \"${template.title}\" " +
-                    "($currency${String.format(java.util.Locale.getDefault(), "%.2f", template.amount)}) " +
+                    "($currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(template.amount)}) " +
                     "but your wallet balance is too low ($currency$currentBalance). " +
                     "Please add funds to your wallet."
             
@@ -210,7 +210,7 @@ class RecurringTransactionWorker(
 
         // Fire notification
         val notifTitle = if (template.type == "income") "Income received" else "Expense logged"
-        val notifMessage = "$notifTitle: ${template.title} — $currency${String.format(java.util.Locale.getDefault(), "%.2f", template.amount)}"
+        val notifMessage = "$notifTitle: ${template.title} — $currency${com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(template.amount)}"
 
         NotificationDispatcher.dispatch(
             applicationContext,
