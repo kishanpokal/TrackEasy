@@ -78,25 +78,47 @@ class RecurringTransactionWorker(
                 }
 
                 val nowDateTime = LocalDateTime.now()
+                val today = nowDateTime.toLocalDate()
+
                 for (template in templates) {
                     try {
-                        val nextRunStr = template.nextRunDate
-                        if (nextRunStr != null) {
-                            val nextRunDate = try { LocalDate.parse(nextRunStr) } catch(_: Exception) { null }
-                            if (nextRunDate != null) {
-                                val time = try { java.time.LocalTime.parse(template.recurringTime) } catch(_: Exception) { java.time.LocalTime.MIDNIGHT }
-                                val nextExact = LocalDateTime.of(nextRunDate, time)
+                        // Start scanning from the day after it was last processed, 
+                        // or its start date if it has never been processed
+                        val lastProcessed = try {
+                            template.lastProcessedDate?.let { LocalDate.parse(it) }
+                        } catch(_: Exception) { null }
 
-                                // If this exact date/time has passed, it's overdue! Check if it's an occurrence and process.
-                                if (!nextExact.isAfter(nowDateTime)) {
-                                    Log.d(TAG, "Fallback detected overdue transaction: ${template.title}")
-                                    processTemplate(template, nextRunDate, nextRunDate.toString(), uid, userCurrency, db, repo)
+                        var cursor = lastProcessed?.plusDays(1) ?: try {
+                            LocalDate.parse(template.recurringStartDate)
+                        } catch(_: Exception) { today }
+
+                        var mutableTemplate = template
+
+                        // Catch up loop: process every missed occurrence up to today
+                        while (!cursor.isAfter(today)) {
+                            if (RecurrenceEngine.hasEnded(mutableTemplate, cursor)) break
+
+                            if (RecurrenceEngine.isOccurrenceDate(mutableTemplate, cursor)) {
+                                val time = try { java.time.LocalTime.parse(mutableTemplate.recurringTime) } catch(_: Exception) { java.time.LocalTime.MIDNIGHT }
+                                val exactDateTime = LocalDateTime.of(cursor, time)
+
+                                // If this exact date/time has passed, it's overdue!
+                                if (!exactDateTime.isAfter(nowDateTime)) {
+                                    Log.d(TAG, "Fallback detected overdue transaction for ${mutableTemplate.title} on $cursor")
+                                    val success = processTemplate(mutableTemplate, cursor, cursor.toString(), uid, userCurrency, db, repo)
+                                    if (success == true) {
+                                        // Update mutable template so occurrenceCount is accurate for the next caught-up day in the loop
+                                        mutableTemplate = mutableTemplate.copy(
+                                            occurrenceCount = mutableTemplate.occurrenceCount + 1,
+                                            lastProcessedDate = cursor.toString()
+                                        )
+                                    } else {
+                                        // If process fails or skips, break the catchup loop to retry later
+                                        break 
+                                    }
                                 }
                             }
-                        } else {
-                            // If nextRunDate missing, fallback to legacy daily check
-                            val today = LocalDate.now()
-                            processTemplate(template, today, today.toString(), uid, userCurrency, db, repo)
+                            cursor = cursor.plusDays(1)
                         }
                     } catch (e: Exception) {
                         Log.e(TAG, "Failed fallback processing for '${template.title}': ${e.message}", e)
@@ -194,7 +216,7 @@ class RecurringTransactionWorker(
         batch.set(txRef, transactionData)
 
         // Increment or decrement server balance
-        val amountValue = if (template.type == "income") template.amount.toLong() else -template.amount.toLong()
+        val amountValue: Double = if (template.type == "income") template.amount else -template.amount
         batch.set(walletRef, mapOf("balance" to FieldValue.increment(amountValue)), SetOptions.merge())
 
         batch.commit().await()
