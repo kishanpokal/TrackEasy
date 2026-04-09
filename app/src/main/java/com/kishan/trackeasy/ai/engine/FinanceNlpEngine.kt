@@ -240,18 +240,7 @@ class FinanceNlpEngine {
             }
         }
 
-        if (amount == null) {
-            val wordMap = mapOf(
-                "fifty" to 50.0, "hundred" to 100.0, "five hundred" to 500.0,
-                "thousand" to 1000.0, "two thousand" to 2000.0
-            )
-            for ((w, num) in wordMap) {
-                if (lower.contains(w)) {
-                    amount = num
-                    break
-                }
-            }
-        }
+
 
         var category: String? = null
         val words = lower.split(Regex("\\s+"))
