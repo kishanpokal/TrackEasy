@@ -8,6 +8,9 @@ import com.kishan.trackeasy.ai.system.*
 import com.kishan.trackeasy.ai.legacy.*
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.AggregateField
+import com.google.firebase.firestore.AggregateSource
+import com.google.firebase.firestore.DocumentSnapshot
 import kotlinx.coroutines.tasks.await
 import java.time.DayOfWeek
 import java.time.LocalDate
@@ -95,28 +98,49 @@ class FinanceDataEngine(private val uid: String) {
 
     fun dateRangeFor(period: String): Pair<LocalDate, LocalDate> {
         val today = LocalDate.now(ZoneId.systemDefault())
-        return when (period.lowercase()) {
-            "today" -> Pair(today, today)
-            "yesterday" -> Pair(today.minusDays(1), today.minusDays(1))
-            "week", "this week" -> Pair(today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)))
-            "last week", "previous week", "past week" -> {
+        return when (period.trim().lowercase()) {
+            "today"                          -> Pair(today, today)
+            "yesterday"                      -> Pair(today.minusDays(1), today.minusDays(1))
+            "this week", "week"              -> Pair(
+                today.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                today.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+            )
+            "last week", "previous week",
+            "past week"                      -> {
                 val lw = today.minusWeeks(1)
-                Pair(lw.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)), lw.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY)))
+                Pair(
+                    lw.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)),
+                    lw.with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+                )
             }
-            "30 days", "last 30 days" -> Pair(today.minusDays(30), today)
-            "month" -> Pair(today.minusDays(30), today)
-            "this month" -> Pair(today.withDayOfMonth(1), today.with(TemporalAdjusters.lastDayOfMonth()))
-            "last month", "previous month", "past month" -> {
+            "this month", "month",
+            "current month"                  -> Pair(
+                today.withDayOfMonth(1),
+                today.with(TemporalAdjusters.lastDayOfMonth())
+            )
+            "last month", "previous month",
+            "past month"                     -> {
                 val lm = today.minusMonths(1)
                 Pair(lm.withDayOfMonth(1), lm.with(TemporalAdjusters.lastDayOfMonth()))
             }
-            "year", "this year" -> Pair(today.withDayOfYear(1), today.with(TemporalAdjusters.lastDayOfYear()))
-            "last year", "previous year", "past year" -> {
+            "last 30 days", "30 days",
+            "past 30 days"                   -> Pair(today.minusDays(30), today)
+            "this year", "year",
+            "current year"                   -> Pair(
+                today.withDayOfYear(1),
+                today.with(TemporalAdjusters.lastDayOfYear())
+            )
+            "last year", "previous year",
+            "past year"                      -> {
                 val ly = today.minusYears(1)
                 Pair(ly.withDayOfYear(1), ly.with(TemporalAdjusters.lastDayOfYear()))
             }
-            "all" -> Pair(LocalDate.of(1970, 1, 1), today.plusDays(10))
-            else -> Pair(today.withDayOfMonth(1), today.with(TemporalAdjusters.lastDayOfMonth())) // Default to month
+            "all", "all time",
+            "ever"                           -> Pair(LocalDate.of(1970, 1, 1), today.plusDays(1))
+            else                             -> Pair(
+                today.withDayOfMonth(1),
+                today.with(TemporalAdjusters.lastDayOfMonth())
+            )
         }
     }
 
@@ -128,41 +152,107 @@ class FinanceDataEngine(private val uid: String) {
         return date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli() - 1 // End of current day
     }
 
-    suspend fun loadExpenses(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
+    private fun parseExpenseDoc(doc: DocumentSnapshot): Transaction? {
+        return try {
+            val tsLong = safeParseDateFromDoc(doc.get("createdAt") ?: doc.get("date"))
+            val amountRaw = doc.get("amount")
+            val amount = when (amountRaw) {
+                is Number -> amountRaw.toDouble()
+                is String -> amountRaw.replace(",", "").toDoubleOrNull() ?: 0.0
+                else -> 0.0
+            }
+            Transaction(
+                id = doc.id,
+                amount = amount,
+                category = doc.getString("category") ?: "Other",
+                currency = doc.getString("currency") ?: "₹",
+                date = doc.getString("date") ?: "",
+                note = doc.getString("note") ?: "",
+                type = "expense",
+                createdAt = Timestamp(tsLong / 1000, 0),
+                tsMillis = tsLong
+            )
+        } catch (e: Exception) { null }
+    }
+
+    private fun parseIncomeDoc(doc: DocumentSnapshot): Transaction? {
+        return try {
+            val tsLong = safeParseDateFromDoc(doc.get("createdAt") ?: doc.get("date"))
+            val amountRaw = doc.get("amount")
+            val amount = when (amountRaw) {
+                is Number -> amountRaw.toDouble()
+                is String -> amountRaw.replace(",", "").toDoubleOrNull() ?: 0.0
+                else -> 0.0
+            }
+            Transaction(
+                id = doc.id,
+                amount = amount,
+                category = doc.getString("category") ?: "Salary",
+                currency = doc.getString("currency") ?: "₹",
+                date = doc.getString("date") ?: "",
+                note = doc.getString("note") ?: "",
+                type = "income",
+                createdAt = Timestamp(tsLong / 1000, 0),
+                tsMillis = tsLong
+            )
+        } catch (e: Exception) { null }
+    }
+
+    private suspend fun loadExpensesFallback(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
         return try {
             val startMillis = getStartOfDayMillis(from)
             val endMillis = getEndOfDayMillis(to)
 
-            val snap = db.collection("users").document(uid).collection("expenses")
-                .get().await()
+            val snap = db.collection("users").document(uid).collection("expenses").get().await()
 
             val txns = snap.documents.mapNotNull { doc ->
-                try {
-                    val createdAtRaw = doc.get("createdAt") ?: doc.get("date")
-                    val tsLong = safeParseDateFromDoc(createdAtRaw)
-                    
-                    if (from.year > 1970) {
-                        if (tsLong < startMillis || tsLong > endMillis) return@mapNotNull null
-                    }
+                val txn = parseExpenseDoc(doc) ?: return@mapNotNull null
+                if (from.year > 1970 && (txn.tsMillis < startMillis || txn.tsMillis > endMillis)) {
+                    null
+                } else {
+                    txn
+                }
+            }
+            Result.success(txns)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 
-                    val amountRaw = doc.get("amount")
-                    val amount = when (amountRaw) {
-                        is Number -> amountRaw.toDouble()
-                        is String -> amountRaw.replace(",", "").toDoubleOrNull() ?: 0.0
-                        else -> 0.0
-                    }
-                    Transaction(
-                        id = doc.id,
-                        amount = amount,
-                        category = doc.getString("category") ?: "Other",
-                        currency = doc.getString("currency") ?: "â‚¹",
-                        date = doc.getString("date") ?: "",
-                        note = doc.getString("note") ?: "",
-                        type = "expense",
-                        createdAt = Timestamp(tsLong / 1000, 0),
-                        tsMillis = tsLong
-                    )
-                } catch (e: Exception) { null }
+    suspend fun loadExpenses(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
+        return try {
+            if (from.year <= 1970) return loadExpensesFallback(from, to)
+
+            val startTs = Timestamp(getStartOfDayMillis(from) / 1000, 0)
+            val endTs   = Timestamp(getEndOfDayMillis(to)   / 1000, 0)
+
+            val snap = db.collection("users").document(uid).collection("expenses")
+                .whereGreaterThanOrEqualTo("createdAt", startTs)
+                .whereLessThanOrEqualTo("createdAt", endTs)
+                .get().await()
+
+            val txns = snap.documents.mapNotNull { doc -> parseExpenseDoc(doc) }
+            Result.success(txns)
+        } catch (e: Exception) {
+            // Fallback to full scan if index not yet created
+            loadExpensesFallback(from, to)
+        }
+    }
+
+    private suspend fun loadIncomesFallback(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
+        return try {
+            val startMillis = getStartOfDayMillis(from)
+            val endMillis = getEndOfDayMillis(to)
+
+            val snap = db.collection("users").document(uid).collection("incomes").get().await()
+
+            val txns = snap.documents.mapNotNull { doc ->
+                val txn = parseIncomeDoc(doc) ?: return@mapNotNull null
+                if (from.year > 1970 && (txn.tsMillis < startMillis || txn.tsMillis > endMillis)) {
+                    null
+                } else {
+                    txn
+                }
             }
             Result.success(txns)
         } catch (e: Exception) {
@@ -172,43 +262,21 @@ class FinanceDataEngine(private val uid: String) {
 
     suspend fun loadIncomes(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
         return try {
-            val startMillis = getStartOfDayMillis(from)
-            val endMillis = getEndOfDayMillis(to)
+            if (from.year <= 1970) return loadIncomesFallback(from, to)
+
+            val startTs = Timestamp(getStartOfDayMillis(from) / 1000, 0)
+            val endTs   = Timestamp(getEndOfDayMillis(to)   / 1000, 0)
 
             val snap = db.collection("users").document(uid).collection("incomes")
+                .whereGreaterThanOrEqualTo("createdAt", startTs)
+                .whereLessThanOrEqualTo("createdAt", endTs)
                 .get().await()
 
-            val txns = snap.documents.mapNotNull { doc ->
-                try {
-                    val createdAtRaw = doc.get("createdAt") ?: doc.get("date")
-                    val tsLong = safeParseDateFromDoc(createdAtRaw)
-                    
-                    if (from.year > 1970) {
-                        if (tsLong < startMillis || tsLong > endMillis) return@mapNotNull null
-                    }
-
-                    val amountRaw = doc.get("amount")
-                    val amount = when (amountRaw) {
-                        is Number -> amountRaw.toDouble()
-                        is String -> amountRaw.replace(",", "").toDoubleOrNull() ?: 0.0
-                        else -> 0.0
-                    }
-                    Transaction(
-                        id = doc.id,
-                        amount = amount,
-                        category = doc.getString("category") ?: "Salary",
-                        currency = doc.getString("currency") ?: "â‚¹",
-                        date = doc.getString("date") ?: "",
-                        note = doc.getString("note") ?: "",
-                        type = "income",
-                        createdAt = Timestamp(tsLong / 1000, 0),
-                        tsMillis = tsLong
-                    )
-                } catch (e: Exception) { null }
-            }
+            val txns = snap.documents.mapNotNull { doc -> parseIncomeDoc(doc) }
             Result.success(txns)
         } catch (e: Exception) {
-            Result.failure(e)
+            // Fallback to full scan if index not yet created
+            loadIncomesFallback(from, to)
         }
     }
 
@@ -269,13 +337,53 @@ class FinanceDataEngine(private val uid: String) {
     }
 
     suspend fun getTotalExpense(period: String): Result<Double> {
-        val (start, end) = dateRangeFor(period)
-        return loadExpenses(start, end).map { list -> list.sumOf { it.amount } }
+        return try {
+            val (start, end) = dateRangeFor(period)
+            if (start.year <= 1970) {
+                val snap = db.collection("users").document(uid).collection("expenses")
+                    .aggregate(AggregateField.sum("amount"))
+                    .get(AggregateSource.SERVER).await()
+                Result.success((snap.get(AggregateField.sum("amount")) as? Number)?.toDouble() ?: 0.0)
+            } else {
+                val startTs = Timestamp(getStartOfDayMillis(start) / 1000, 0)
+                val endTs = Timestamp(getEndOfDayMillis(end) / 1000, 0)
+                val snap = db.collection("users").document(uid).collection("expenses")
+                    .whereGreaterThanOrEqualTo("createdAt", startTs)
+                    .whereLessThanOrEqualTo("createdAt", endTs)
+                    .aggregate(AggregateField.sum("amount"))
+                    .get(AggregateSource.SERVER).await()
+                Result.success((snap.get(AggregateField.sum("amount")) as? Number)?.toDouble() ?: 0.0)
+            }
+        } catch(e: Exception) {
+            // fallback if aggregation fails or indexes missing
+            val (start, end) = dateRangeFor(period)
+            loadExpenses(start, end).map { list -> list.sumOf { it.amount } }
+        }
     }
 
     suspend fun getTotalIncome(period: String): Result<Double> {
-        val (start, end) = dateRangeFor(period)
-        return loadIncomes(start, end).map { list -> list.sumOf { it.amount } }
+        return try {
+            val (start, end) = dateRangeFor(period)
+            if (start.year <= 1970) {
+                val snap = db.collection("users").document(uid).collection("incomes")
+                    .aggregate(AggregateField.sum("amount"))
+                    .get(AggregateSource.SERVER).await()
+                Result.success((snap.get(AggregateField.sum("amount")) as? Number)?.toDouble() ?: 0.0)
+            } else {
+                val startTs = Timestamp(getStartOfDayMillis(start) / 1000, 0)
+                val endTs = Timestamp(getEndOfDayMillis(end) / 1000, 0)
+                val snap = db.collection("users").document(uid).collection("incomes")
+                    .whereGreaterThanOrEqualTo("createdAt", startTs)
+                    .whereLessThanOrEqualTo("createdAt", endTs)
+                    .aggregate(AggregateField.sum("amount"))
+                    .get(AggregateSource.SERVER).await()
+                Result.success((snap.get(AggregateField.sum("amount")) as? Number)?.toDouble() ?: 0.0)
+            }
+        } catch(e: Exception) {
+            // fallback if aggregation fails or indexes missing
+            val (start, end) = dateRangeFor(period)
+            loadIncomes(start, end).map { list -> list.sumOf { it.amount } }
+        }
     }
 
     suspend fun getSavings(period: String): Result<Double> {
@@ -401,15 +509,41 @@ class FinanceDataEngine(private val uid: String) {
 
         val points = mutableListOf<Pair<LocalDate, Double>>()
         var curr = start
+        var dayIndex = 0
+        var sumX = 0.0
+        var sumY = 0.0
+        var sumXY = 0.0
+        var sumX2 = 0.0
+        val n = 91
+
         while (curr <= today) {
-            points.add(Pair(curr, map[curr] ?: 0.0))
+            val y = map[curr] ?: 0.0
+            points.add(Pair(curr, y))
+            
+            sumX += dayIndex
+            sumY += y
+            sumXY += dayIndex * y
+            sumX2 += dayIndex * dayIndex
+            
             curr = curr.plusDays(1)
+            dayIndex++
         }
 
-        val avgDaily = points.map { it.second }.average()
-        val conf = if (points.size >= 7) 0.8 else 0.3
+        // Linear Regression: y = mx + b
+        val denominator = (n * sumX2 - sumX * sumX)
+        val m = if (denominator == 0.0) 0.0 else (n * sumXY - sumX * sumY) / denominator
+        val b = if (n == 0) 0.0 else (sumY - m * sumX) / n
+
+        // Forecast next 30 days
+        var projectedTotal = 0.0
+        for (i in 0 until 30) {
+            val projY = m * (n + i) + b
+            projectedTotal += maxOf(0.0, projY) // avoid negative spending
+        }
+
+        val conf = if (points.size >= 7 && m > -100 && m < 100) 0.7 else 0.4
         
-        return Result.success(ForecastResult(avgDaily * 30, conf, points))
+        return Result.success(ForecastResult(projectedTotal, conf, points))
     }
 
     suspend fun comparePeriods(p1: String, p2: String): Result<ComparisonResult> {

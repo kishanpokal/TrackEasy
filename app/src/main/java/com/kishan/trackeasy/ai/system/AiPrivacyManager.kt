@@ -55,15 +55,16 @@ object AiPrivacyManager {
         totalExpense: Double,
         totalIncome: Double,
         topCategories: Map<String, Double>,
-        period: String
+        period: String,
+        currency: String
     ): String {
         val expenseRounded = roundToNearest50(totalExpense)
         val incomeRounded  = roundToNearest50(totalIncome)
         val topCats = topCategories.entries.take(3).joinToString(", ") {
-            "${it.key}: ~${roundToNearest50(it.value).toInt()}"
+            "${it.key}: ~${currency}${roundToNearest50(it.value).toInt()}"
         }
-        return "Period: $period. Total spend: ~${expenseRounded.toInt()}. " +
-            "Total income: ~${incomeRounded.toInt()}. Top categories: $topCats."
+        return "Period: $period. Currency: $currency. Total spend: ~${currency}${expenseRounded.toInt()}. " +
+            "Total income: ~${currency}${incomeRounded.toInt()}. Top categories: $topCats."
     }
 
     // â”€â”€ Rich anonymized summary for LLM-first mode â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
@@ -74,7 +75,8 @@ object AiPrivacyManager {
         period: String,
         budgetStatus: List<BudgetStatus> = emptyList(),
         savingsRate: Double = 0.0,
-        transactionCount: Int = 0
+        transactionCount: Int = 0,
+        currency: String = "₹"
     ): String {
         val expenseRounded = roundToNearest50(totalExpense)
         val incomeRounded = roundToNearest50(totalIncome)
@@ -86,7 +88,8 @@ object AiPrivacyManager {
         val overBudgetCount = budgetStatus.count { it.isOver }
         return buildString {
             append("Period: $period. ")
-            append("Spending: ~${expenseRounded.toInt()}. Income: ~${incomeRounded.toInt()}. ")
+            append("Spending: ~${currency}${expenseRounded.toInt()}. Income: ~${currency}${incomeRounded.toInt()}. ")
+            append("Always respond using the currency symbol: $currency. ")
             append("Savings rate: ~$savingsRounded%. ")
             append("Top categories: $topCats. ")
             append("Transactions: ~$transactionCount. ")
@@ -94,12 +97,39 @@ object AiPrivacyManager {
         }
     }
 
+    // â”€â”€ On-Device Exact Summary (for local Gemma) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+    fun buildOnDeviceSummary(
+        totalExpense: Double,
+        totalIncome: Double,
+        allCategories: Map<String, Double>,
+        period: String,
+        budgetStatus: List<BudgetStatus> = emptyList(),
+        savingsRate: Double = 0.0,
+        transactionCount: Int = 0,
+        currency: String = "₹"
+    ): String {
+        // No rounding, exact values for standard on-device inference
+        val cats = allCategories.entries.joinToString(", ") {
+            "${it.key}: ${currency}${String.format(java.util.Locale.US, "%.2f", it.value)}"
+        }
+        val overBudgetCount = budgetStatus.count { it.isOver }
+        return buildString {
+            append("Period: $period. ")
+            append("Total Spending: ${currency}${String.format(java.util.Locale.US, "%.2f", totalExpense)}. ")
+            append("Total Income: ${currency}${String.format(java.util.Locale.US, "%.2f", totalIncome)}. ")
+            append("Savings rate: ${String.format(java.util.Locale.US, "%.1f", savingsRate)}%. ")
+            append("Category Breakdown: $cats. ")
+            append("Transactions Logged: $transactionCount. ")
+            if (overBudgetCount > 0) append("User is over budget in $overBudgetCount categories. ")
+        }
+    }
+
     // â”€â”€ Validate prompt for sensitive patterns â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     fun isSafePrompt(prompt: String): Boolean {
         val sensitivePatterns = listOf(
             Regex("uid[:\\s]+[a-zA-Z0-9]{10,}"),       // Firebase UIDs
-            Regex("\\d{10,}"),                          // long number sequences (phone/account)
-            Regex("[a-z0-9._%+-]+@[a-z0-9.-]+"),       // email addresses
+            Regex("\\b\\d{10}\\b"),                     // explicit 10-digit phone number limit
+            Regex("[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"), // email addresses
         )
         return sensitivePatterns.none { it.containsMatchIn(prompt) }
     }

@@ -141,7 +141,7 @@ object ModelTierSystem {
     }
 
     fun saveChosenTier(context: Context, uid: String, tier: ModelTier) {
-        context.getSharedPreferences("ai_prefs", Context.MODE_PRIVATE)
+        context.getSharedPreferences("ai_model_prefs", Context.MODE_PRIVATE)
                 .edit()
                 .putString("chosen_tier_$uid", tier.name)
                 .apply()
@@ -149,7 +149,7 @@ object ModelTierSystem {
 
     fun getChosenTier(context: Context, uid: String): ModelTier? {
         val saved =
-                context.getSharedPreferences("ai_prefs", Context.MODE_PRIVATE)
+                context.getSharedPreferences("ai_model_prefs", Context.MODE_PRIVATE)
                         .getString("chosen_tier_$uid", null)
         return saved?.let { runCatching { ModelTier.valueOf(it) }.getOrNull() }
     }

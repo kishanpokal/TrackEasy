@@ -183,6 +183,37 @@ class FinanceNlpEngine {
 
     fun extractEntities(input: String): FinanceEntity {
         val lower = input.lowercase()
+        
+        var period: String? = null
+        if (lower.contains("mtd") || lower.contains("this month") || lower.contains("month")) period = "this month"
+        else if (lower.contains("ytd") || lower.contains("year to date") || lower.contains("this year") || lower.contains("annual")) period = "this year"
+        else if (lower.contains("so far this month")) period = "this month"
+        else if (lower.contains("today") || lower.contains("now")) period = "today"
+        else if (lower.contains("yesterday")) period = "yesterday"
+        else if (lower.contains("last week")) period = "last week"
+        else if (lower.contains("week") || lower.contains("this week")) period = "this week"
+        else if (lower.contains("last month")) period = "last month"
+        else if (lower.contains("last year")) period = "last year"
+        else if (lower.contains("all") || lower.contains("total") || lower.contains("overall") || lower.contains("complete") || lower.contains("entire") || lower.contains("full") || lower.contains("everything")) period = "all"
+        else {
+            val relDayMap = mapOf(
+                "last friday" to "this week", "last monday" to "this week", "last tuesday" to "this week",
+                "last wednesday" to "this week", "last thursday" to "this week", "last saturday" to "this week",
+                "last sunday" to "this week", "this monday" to "this week", "end of month" to "this month",
+                "start of month" to "this month", "this quarter" to "this month", "beginning of month" to "this month"
+            )
+            relDayMap.forEach { (phrase, p) -> if (lower.contains(phrase)) period = p }
+        }
+
+        val lastNDays = Regex("last\\s+(\\d+)\\s+days?").find(lower)
+        if (period == null && lastNDays != null) {
+            period = "last_${lastNDays.groupValues[1]}_days"
+        }
+        
+        if (period == null && (lower.contains("30 days") || lower.contains("last 30 days"))) {
+            period = "last 30 days"
+        }
+
         var amount: Double? = null
         var currency: String? = null
 
@@ -200,25 +231,20 @@ class FinanceNlpEngine {
                 val num = shortMatch.groupValues[1].toDoubleOrNull()
                 val suffix = shortMatch.groupValues[3]
                 if (num != null) {
-                    amount =
-                            when (suffix) {
-                                "k" -> num * 1000
-                                "l", "lac" -> num * 100000
-                                else -> num
-                            }
+                    amount = when (suffix) {
+                        "k" -> num * 1000
+                        "l", "lac" -> num * 100000
+                        else -> num
+                    }
                 }
             }
         }
 
         if (amount == null) {
-            val wordMap =
-                    mapOf(
-                            "fifty" to 50.0,
-                            "hundred" to 100.0,
-                            "five hundred" to 500.0,
-                            "thousand" to 1000.0,
-                            "two thousand" to 2000.0
-                    )
+            val wordMap = mapOf(
+                "fifty" to 50.0, "hundred" to 100.0, "five hundred" to 500.0,
+                "thousand" to 1000.0, "two thousand" to 2000.0
+            )
             for ((w, num) in wordMap) {
                 if (lower.contains(w)) {
                     amount = num
@@ -232,46 +258,9 @@ class FinanceNlpEngine {
         for (w in words) {
             val matched = masterCategories.find { editDistance(it, w) <= 2 && w.length >= 3 }
             if (matched != null) {
-                category =
-                        matched.replaceFirstChar {
-                            if (it.isLowerCase()) it.titlecase() else it.toString()
-                        }
+                category = matched.replaceFirstChar { if (it.isLowerCase()) it.titlecase() else it.toString() }
                 break
             }
-        }
-
-        var period: String? = null
-        if (lower.contains("today") || lower.contains("now")) period = "today"
-        else if (lower.contains("yesterday")) period = "yesterday"
-        else if (lower.contains("last week")) period = "last week"
-        else if (lower.contains("week")) period = "this week"
-        else if (lower.contains("last month")) period = "last month"
-        else if (lower.contains("this month") || lower.contains("month")) period = "this month"
-        else if (lower.contains("last year")) period = "last year"
-        else if (lower.contains("year") || lower.contains("annual")) period = "this year"
-        else if (lower.contains("all") ||
-                        lower.contains("total") ||
-                        lower.contains("overall") ||
-                        lower.contains("complete") ||
-                        lower.contains("entire") ||
-                        lower.contains("full") ||
-                        lower.contains("everything")
-        )
-                period = "all"
-
-        val relDayMap = mapOf(
-            "last friday" to "week", "last monday" to "week", "last tuesday" to "week",
-            "last wednesday" to "week", "last thursday" to "week", "last saturday" to "week",
-            "last sunday" to "week", "this monday" to "week", "end of month" to "month",
-            "start of month" to "month", "this quarter" to "month", "beginning of month" to "month"
-        )
-        if (period == null) {
-            relDayMap.forEach { (phrase, p) -> if (lower.contains(phrase)) period = p }
-        }
-
-        val lastNDays = Regex("last\\s+(\\d+)\\s+days?").find(lower)
-        if (period == null && lastNDays != null) {
-            period = "last_${lastNDays.groupValues[1]}_days"
         }
 
         if (amount == null) {
@@ -330,6 +319,12 @@ class FinanceNlpEngine {
 
     private val intents =
             listOf(
+                    IntentDef(
+                            "FULL_AI_REPORT",
+                            listOf("full ai report", "detailed report", "comprehensive report", "give me a full ai report"),
+                            listOf("full", "ai", "comprehensive"),
+                            listOf("report", "analysis", "summary")
+                    ),
                     IntentDef(
                             "ADD_EXPENSE",
                             listOf("added expense", "log expense", "expense"),

@@ -101,8 +101,43 @@ class AiChatViewModel(
             val mood = conversationContext.detectMood(input)
             conversationContext.mood = mood
 
-            val rawIntent = nlp.classifyIntent(input)
-            val rawEntity = nlp.extractEntities(input)
+            var rawIntent = nlp.classifyIntent(input)
+            var rawEntity = nlp.extractEntities(input)
+
+            if (rawIntent == FinanceNlpEngine.INTENT_UNKNOWN && llm != null && llm!!.isReady()) {
+                try {
+                    val prompt = LlmInferenceEngine.buildEntityExtractionPrompt(input)
+                    Log.d(TAG, "Trying LLM Entity Extraction Fallback...")
+                    val llmExtraction = withTimeout(10_000) { llm!!.generateResponse(prompt).getOrNull() }
+                    
+                    if (!llmExtraction.isNullOrBlank()) {
+                        val cleanJson = llmExtraction.substringAfter("{").substringBeforeLast("}")
+                        val completeJson = "{$cleanJson}"
+                        val jsonObject = org.json.JSONObject(completeJson)
+                        
+                        if (jsonObject.has("intent") && jsonObject.getString("intent") != FinanceNlpEngine.INTENT_UNKNOWN) {
+                            rawIntent = jsonObject.getString("intent")
+                            
+                            val amount = if (jsonObject.has("amount") && !jsonObject.isNull("amount")) jsonObject.getDouble("amount") else rawEntity.amount
+                            val category = if (jsonObject.has("category") && !jsonObject.isNull("category")) jsonObject.getString("category").takeIf { it.isNotBlank() } else rawEntity.category
+                            val period = if (jsonObject.has("period") && !jsonObject.isNull("period")) jsonObject.getString("period").takeIf { it.isNotBlank() } else rawEntity.period
+                            
+                            rawEntity = FinanceEntity(
+                                amount = amount,
+                                currency = rawEntity.currency,
+                                category = category,
+                                period = period,
+                                transactionType = rawEntity.transactionType,
+                                rawDate = rawEntity.rawDate,
+                                note = rawEntity.note
+                            )
+                            Log.d(TAG, "LLM fallback successful: intent=$rawIntent, entity=$rawEntity")
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w(TAG, "LLM extraction parse failed: ${e.message}")
+                }
+            }
 
             val resolvedEntity = conversationContext.resolveFollowUp(rawEntity, rawIntent)
             val finalIntent = if (rawIntent == FinanceNlpEngine.INTENT_UNKNOWN && conversationContext.lastIntent != null) {

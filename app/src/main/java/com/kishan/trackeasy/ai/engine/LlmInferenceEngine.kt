@@ -35,58 +35,95 @@ class LlmInferenceEngine(private val context: Context) {
                 userQuery: String,
                 additionalContext: String = ""
         ): String {
-            return """You are TrackEasy AI, a smart personal finance assistant built into a mobile app.
-You have access to the user's anonymized financial data shown below.
-ALWAYS be concise (2-4 sentences). NEVER repeat numbers from the data — interpret them.
-Be encouraging and actionable. Use simple language.
+            return """<start_of_turn>user
+You are TrackEasy AI, a concise, expert personal finance assistant.
+CRITICAL RULES:
+1. MAX 3 SENTENCES.
+2. DO NOT hallucinate numbers. ONLY use the data provided.
+3. NEVER repeat the exact numbers from the data. Instead, explain what they mean or provide insight.
+4. Be direct and actionable. No generic filler.
 
-Financial Data: $anonymizedSummary
+[DATA]
+$anonymizedSummary
 ${if (additionalContext.isNotEmpty()) "Extra Context: $additionalContext" else ""}
-User said: "$userQuery"
-Intent: $intent
+[/DATA]
 
-Respond with helpful, personalized financial advice based on the data above:"""
+Based on this data, answer the user's query.
+User Query: "$userQuery"
+<end_of_turn>
+<start_of_turn>model
+"""
         }
 
         fun buildBudgetAdvisorPrompt(anonymizedSummary: String): String {
-            return """You are TrackEasy AI. The user wants a personalized budget plan.
+            return """<start_of_turn>user
+You are TrackEasy AI. The user wants a personalized budget plan.
+[DATA]
 $anonymizedSummary
+[/DATA]
 
 Suggest a practical monthly budget using the 50/30/20 rule.
 Customize the category suggestions based on their actual spending habits.
-Keep it to 3-4 sentences. Be specific and actionable."""
+Keep it to 3-4 sentences. Be specific and actionable.<end_of_turn>
+<start_of_turn>model
+"""
         }
 
         fun buildFullReportPrompt(anonymizedSummary: String): String {
-            return """You are TrackEasy AI analyzing a user's complete month.
+            return """<start_of_turn>user
+You are TrackEasy AI analyzing a user's complete month.
+[DATA]
 $anonymizedSummary
+[/DATA]
 
 Write a 4-sentence monthly review:
 - Sentence 1: Overall assessment (healthy/needs attention)
 - Sentence 2: The one category that stands out most
 - Sentence 3: How their savings rate compares to the 20% goal
 - Sentence 4: One concrete recommendation for next month
-Be personal and encouraging. Do not mention exact numbers."""
+Be personal and encouraging. Do not mention exact numbers.<end_of_turn>
+<start_of_turn>model
+"""
         }
 
         fun buildComparisonPrompt(anonymizedSummary: String): String {
-            return """You are TrackEasy AI comparing two time periods.
+            return """<start_of_turn>user
+You are TrackEasy AI comparing two time periods.
+[DATA]
 $anonymizedSummary
+[/DATA]
 
 In 2-3 sentences, explain what drove the difference and whether the trend is positive or concerning.
-Give one recommendation based on this comparison."""
+Give one recommendation based on this comparison.<end_of_turn>
+<start_of_turn>model
+"""
         }
 
         fun buildPredictionPrompt(anonymizedSummary: String): String {
-            return """You are TrackEasy AI predicting next month's expenses.
+            return """<start_of_turn>user
+You are TrackEasy AI predicting next month's expenses.
+[DATA]
 $anonymizedSummary
+[/DATA]
 
-In 2-3 sentences: explain the prediction, name the biggest variable, and suggest how to come in under budget next month."""
+In 2-3 sentences: explain the prediction, name the biggest variable, and suggest how to come in under budget next month.<end_of_turn>
+<start_of_turn>model
+"""
+        }
+
+        fun buildEntityExtractionPrompt(userQuery: String): String {
+            return """<start_of_turn>user
+You are an intent parser. Extract the amount, category, and date from the following text and output ONLY valid JSON in this format: 
+{"intent": "ADD_EXPENSE", "amount": 0, "category": "Food", "period": "this month"}
+Valid intents are ADD_EXPENSE, ADD_INCOME, CHECK_BALANCE, TODAY_SUMMARY, WEEKLY_REPORT, MONTHLY_REPORT, CATEGORY_BREAKDOWN, TOP_EXPENSES, COMPARE_PERIODS. If you cannot parse, output {"intent": "INTENT_UNKNOWN"}.
+Text: '$userQuery'<end_of_turn>
+<start_of_turn>model
+"""
         }
     }
 
     private var llmInference: LlmInference? = null
-    private var llmSession: LlmInferenceSession? = null
+    private var defaultSessionOptions: LlmInferenceSession.LlmInferenceSessionOptions? = null
     private var isReady = false
 
     // -- Initialize once after model download --
@@ -118,14 +155,11 @@ In 2-3 sentences: explain the prediction, name the biggest variable, and suggest
                 llmInference = engine
 
                 // Session-level options (sampling parameters)
-                val sessionOptions =
+                defaultSessionOptions =
                         LlmInferenceSession.LlmInferenceSessionOptions.builder()
                                 .setTopK(40)
                                 .setTemperature(0.2f)
                                 .build()
-
-                Log.d(TAG, "Creating LlmInferenceSession...")
-                llmSession = LlmInferenceSession.createFromOptions(engine, sessionOptions)
 
                 isReady = true
                 Log.d(TAG, "Model loaded successfully! isReady=true")
@@ -142,19 +176,25 @@ In 2-3 sentences: explain the prediction, name the biggest variable, and suggest
 
     // -- Generate response with 15-second timeout --
     suspend fun generateResponse(prompt: String): Result<String> {
-        val session = llmSession
-        if (!isReady || session == null) {
+        val engine = llmInference
+        val options = defaultSessionOptions
+        if (!isReady || engine == null || options == null) {
             Log.w(TAG, "generateResponse called but model not ready (isReady=$isReady)")
             return Result.failure(Exception("Model not ready"))
         }
         return try {
             withTimeout(15_000) {
                 withContext(Dispatchers.Default) {
-                    Log.d(TAG, "Generating response for prompt (${prompt.length} chars)...")
-                    session.addQueryChunk(prompt)
-                    val response = session.generateResponse()
-                    Log.d(TAG, "LLM response (${response.length} chars): ${response.take(100)}...")
-                    Result.success(response.trim())
+                    val session = LlmInferenceSession.createFromOptions(engine, options)
+                    try {
+                        Log.d(TAG, "Generating response for prompt (${prompt.length} chars)...")
+                        session.addQueryChunk(prompt)
+                        val response = session.generateResponse()
+                        Log.d(TAG, "LLM response (${response.length} chars): ${response.take(100)}...")
+                        Result.success(response.trim())
+                    } finally {
+                        session.close()
+                    }
                 }
             }
         } catch (e: Exception) {
@@ -165,9 +205,6 @@ In 2-3 sentences: explain the prediction, name the biggest variable, and suggest
 
     // -- Release model resources --
     fun release() {
-        try {
-            llmSession = null
-        } catch (_: Exception) {}
         try {
             llmInference?.close()
         } catch (_: Exception) {}

@@ -222,8 +222,17 @@ object AiResponseBuilder {
                 )
                 AiMessage.TextMessage(tips.random())
             }
-            "NO_SPEND_DAYS" -> AiMessage.TextMessage("I can check your no-spend day streak! Try asking: \"How many no-spend days this month?\"")
-            "AVERAGE_DAILY_SPEND" -> AiMessage.TextMessage("I can calculate your daily average. Try asking: \"What's my daily average this month?\"")
+            "NO_SPEND_DAYS" -> {
+                val days = data as? Int ?: 0
+                val msg = if (days > 0) "You had $days no-spend days this ${humanPeriod(period)}. Great job keeping your wallet closed! ðŸŽ‰" 
+                          else "You didn't have any no-spend days this ${humanPeriod(period)}. Every day had some expense."
+                AiMessage.TextMessage(msg)
+            }
+            "AVERAGE_DAILY_SPEND" -> {
+                val avg = data as? Double ?: 0.0
+                val formatted = String.format(java.util.Locale.US, "%.2f", avg)
+                AiMessage.TextMessage("Your average daily spend for this ${humanPeriod(period)} is $currency$formatted. ðŸ“Š")
+            }
             "LARGEST_INCOME" -> AiMessage.TextMessage("I can find your biggest earnings. Try: \"What's my largest income this month?\"")
             "RECURRING_STATUS" -> AiMessage.TextMessage("I can check your recurring payments. This feature reads from your scheduled transactions.")
             "UPCOMING_BILLS" -> AiMessage.TextMessage("I can check for upcoming bills from your recurring transactions.")

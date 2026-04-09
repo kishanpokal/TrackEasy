@@ -25,7 +25,15 @@ class FinanceResponseOrchestrator(
         "ADD_INCOME",
         "DELETE_TRANSACTION",
         "GREETING",
-        "HELP"
+        "HELP",
+        "MOTIVATIONAL_MESSAGE",
+        "LARGEST_INCOME",
+        "RECURRING_STATUS",
+        "UPCOMING_BILLS",
+        "CATEGORY_LIMIT_WARNING",
+        "GOAL_PROGRESS",
+        "TRANSACTION_SEARCH",
+        "CHECK_BALANCE"
     )
 
     fun generateResponse(
@@ -55,17 +63,20 @@ class FinanceResponseOrchestrator(
                     val exp = dataEngine.getTotalExpense(p).getOrDefault(0.0)
                     mapOf("income" to inc, "expense" to exp, "resolvedPeriod" to p)
                 }
-                "CATEGORY_BREAKDOWN" -> dataEngine.getCategoryBreakdown("expense", entity.period ?: "all").getOrDefault(emptyMap())
-                "TOP_EXPENSES" -> dataEngine.getTopTransactions("expense", entity.period ?: "all", 5).getOrDefault(emptyList())
+                "CATEGORY_BREAKDOWN" -> dataEngine.getCategoryBreakdown("expense", period).getOrDefault(emptyMap())
+                "TOP_EXPENSES" -> dataEngine.getTopTransactions("expense", period, 5).getOrDefault(emptyList())
                 "INCOME_SUMMARY" -> dataEngine.getTotalIncome(period).getOrDefault(0.0)
                 "SAVINGS_RATE" -> dataEngine.getSavingsRate(period).getOrDefault(0.0)
                 "BUDGET_STATUS" -> dataEngine.getBudgetStatus().getOrDefault(emptyList())
                 "FINANCIAL_HEALTH_SCORE" -> dataEngine.getFinancialHealthScore().getOrDefault(HealthScore(0, "D", 0, 0, 0, listOf("Not enough data")))
-                "SPENDING_TREND" -> dataEngine.getSpendingTrend(entity.category, entity.period ?: "all").getOrDefault(TrendResult(emptyList(), "stable", 0.0))
+                "SPENDING_TREND" -> dataEngine.getSpendingTrend(entity.category, period).getOrDefault(TrendResult(emptyList(), "stable", 0.0))
+                "AVERAGE_DAILY_SPEND" -> dataEngine.getAverageDailySpend(period).getOrDefault(0.0)
+                "NO_SPEND_DAYS" -> dataEngine.getNoSpendDays(period).getOrDefault(0)
 
                 "BUDGET_ADVISOR" -> {
-                    // Use mentioned amount if present, else fetch actual monthly income
-                    entity.amount ?: dataEngine.getMonthlySalaryEstimate().getOrDefault(0.0)
+                    val salary = entity.amount ?: dataEngine.getMonthlySalaryEstimate().getOrDefault(0.0)
+                    val actualCats = dataEngine.getCategoryBreakdown("expense", "this month").getOrDefault(emptyMap())
+                    mapOf("salary" to salary, "actualCategories" to actualCats)
                 }
 
                 "EXPENSE_FORECAST" -> {
@@ -106,7 +117,7 @@ class FinanceResponseOrchestrator(
                 }
 
                 "FULL_AI_REPORT" -> {
-                    val p = "this month"
+                    val p = entity.period ?: context.lastPeriod ?: "this month"
                     val inc = dataEngine.getTotalIncome(p).getOrDefault(0.0)
                     val exp = dataEngine.getTotalExpense(p).getOrDefault(0.0)
                     val cats = dataEngine.getCategoryBreakdown("expense", p).getOrDefault(emptyMap())
@@ -175,15 +186,8 @@ class FinanceResponseOrchestrator(
                 }
 
                 // Fetch rich context for LLM
-                val expTotal = dataEngine.getTotalExpense("this month").getOrDefault(0.0)
-                val incTotal = dataEngine.getTotalIncome("this month").getOrDefault(0.0)
-                val cats = dataEngine.getCategoryBreakdown("expense", "this month").getOrDefault(emptyMap())
-                val budgets = dataEngine.getBudgetStatus().getOrDefault(emptyList())
-                val savingsRate = if (incTotal > 0) ((incTotal - expTotal) / incTotal * 100) else 0.0
-
-                val summary = AiPrivacyManager.buildRichAnonymizedSummary(
-                    expTotal, incTotal, cats, "this month", budgets, savingsRate
-                )
+                val resolvedPeriod = entity.period ?: context.lastPeriod ?: "this month"
+                val summary = buildFullOnDeviceContext(resolvedPeriod)
 
                 // Use intent-specific prompt if available
                 val prompt = when (intent) {
@@ -197,14 +201,15 @@ class FinanceResponseOrchestrator(
                     val llmResponse = kotlinx.coroutines.withTimeout(15_000) {
                         llm.generateResponse(prompt).getOrNull()
                     }
-                    Log.d(TAG, "LLM response: ${llmResponse?.take(100)}")
-                    if (!llmResponse.isNullOrBlank()) {
+                    val cleanResp = cleanLlmOutput(llmResponse ?: "")
+                    Log.d(TAG, "LLM response: ${cleanResp.take(100)}")
+                    if (cleanResp.isNotBlank()) {
                         if (intent == FinanceNlpEngine.INTENT_UNKNOWN) {
                             // For unknown intents: fully replace with LLM response
-                            emit(AiMessage.TextMessage(llmResponse))
+                            emit(AiMessage.TextMessage(cleanResp))
                         } else {
                             // For known intents: LLM insight follows the rule-based card
-                            emit(AiMessage.TextMessage("\uD83E\uDDE0 AI Insight: $llmResponse"))
+                            emit(AiMessage.TextMessage(cleanResp))
                         }
                         return@flow
                     }
@@ -229,6 +234,8 @@ class FinanceResponseOrchestrator(
         llm: LlmInferenceEngine?,
         userQuery: String
     ) {
+        val period = data["resolvedPeriod"] as? String ?: "This Month"
+        val humanPeriod = period.replaceFirstChar { it.uppercase() }
         val inc = data["income"] as? Double ?: 0.0
         val exp = data["expense"] as? Double ?: 0.0
         val cats = data["categories"] as? Map<String, Double> ?: emptyMap()
@@ -239,11 +246,11 @@ class FinanceResponseOrchestrator(
         val rate = data["savingsRate"] as? Double ?: 0.0
 
         // 1. Summary card
-        emit(AiMessage.SummaryCard("This Month", exp, inc, inc - exp, currencySymbol))
+        emit(AiMessage.SummaryCard(humanPeriod, exp, inc, inc - exp, currencySymbol))
 
         // 2. Category chart
         if (cats.isNotEmpty()) {
-            emit(AiMessage.CategoryChart(cats, currencySymbol, "This Month"))
+            emit(AiMessage.CategoryChart(cats, currencySymbol, humanPeriod))
         }
 
         // 3. Top expenses
@@ -269,16 +276,15 @@ class FinanceResponseOrchestrator(
         // 7. LLM narrative (if available)
         if (llm != null && llm.isReady()) {
             try {
-                val summary = AiPrivacyManager.buildRichAnonymizedSummary(
-                    exp, inc, cats, "this month", budgets, rate, topExp.size
-                )
+                val summary = buildFullOnDeviceContext(period)
                 val prompt = LlmInferenceEngine.buildFullReportPrompt(summary)
                 if (AiPrivacyManager.isSafePrompt(prompt)) {
                     val llmResponse = kotlinx.coroutines.withTimeout(20_000) {
                         llm.generateResponse(prompt).getOrNull()
                     }
-                    if (!llmResponse.isNullOrBlank()) {
-                        emit(AiMessage.TextMessage("\uD83E\uDDE0 AI Summary: $llmResponse"))
+                    val cleanResp = cleanLlmOutput(llmResponse ?: "")
+                    if (cleanResp.isNotBlank()) {
+                        emit(AiMessage.TextMessage(cleanResp))
                     }
                 }
             } catch (e: Exception) {
@@ -327,7 +333,7 @@ class FinanceResponseOrchestrator(
                         llm.generateResponse(prompt).getOrNull()
                     }
                     if (!llmResponse.isNullOrBlank()) {
-                        emit(AiMessage.TextMessage("\uD83E\uDDE0 AI Insight: $llmResponse"))
+                        emit(AiMessage.TextMessage(llmResponse))
                     }
                 }
             } catch (e: Exception) {
@@ -370,12 +376,41 @@ class FinanceResponseOrchestrator(
                         llm.generateResponse(prompt).getOrNull()
                     }
                     if (!llmResponse.isNullOrBlank()) {
-                        emit(AiMessage.TextMessage("\uD83E\uDDE0 AI Prediction: $llmResponse"))
+                        emit(AiMessage.TextMessage(llmResponse))
                     }
                 }
             } catch (e: Exception) {
                 Log.w(TAG, "LLM forecast narrative failed (silent): ${e.message}")
             }
         }
+    }
+
+    // ── Helper Methods ──────────────────────────────────────────────
+
+    private suspend fun buildFullOnDeviceContext(period: String): String {
+        val inc = dataEngine.getTotalIncome(period).getOrDefault(0.0)
+        val exp = dataEngine.getTotalExpense(period).getOrDefault(0.0)
+        val cats = dataEngine.getCategoryBreakdown("expense", period).getOrDefault(emptyMap())
+        val budgets = dataEngine.getBudgetStatus().getOrDefault(emptyList())
+        val rate = if (inc > 0) ((inc - exp) / inc * 100) else 0.0
+        val countRes = dataEngine.getTopTransactions("expense", period, 50).getOrDefault(emptyList())
+        
+        return AiPrivacyManager.buildOnDeviceSummary(
+            totalExpense = exp,
+            totalIncome = inc,
+            allCategories = cats,
+            period = period,
+            budgetStatus = budgets,
+            savingsRate = rate,
+            transactionCount = countRes.size,
+            currency = currencySymbol
+        )
+    }
+
+    private fun cleanLlmOutput(output: String): String {
+        return output.replace(Regex("<start_of_turn>.*?(?=\\n|$)", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("<end_of_turn>", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("(?i)model\\s*", RegexOption.IGNORE_CASE), "")
+            .trim()
     }
 }

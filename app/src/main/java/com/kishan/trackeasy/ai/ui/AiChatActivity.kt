@@ -182,11 +182,17 @@ class AiChatActivity : ComponentActivity() {
                                                                         "AiChatInit",
                                                                         "isPro=true but chosenTier=null, showing ModelSelectionScreen"
                                                                 )
+                                                                hasInitialized = true
                                                         }
                                                 }
                                         }
 
-                                        if (isPro && !showChat) {
+                                        if (!hasInitialized) {
+                                                Box(
+                                                        modifier = Modifier.fillMaxSize(),
+                                                        contentAlignment = Alignment.Center
+                                                ) { CircularProgressIndicator() }
+                                        } else if (isPro && !showChat) {
                                                 ModelSelectionScreen(
                                                         uid = uid,
                                                         onSetupComplete = { spec ->
