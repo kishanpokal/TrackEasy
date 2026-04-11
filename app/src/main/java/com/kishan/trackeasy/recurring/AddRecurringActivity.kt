@@ -4,6 +4,7 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
@@ -56,66 +57,26 @@ import java.util.*
 class AddRecurringActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.setDecorFitsSystemWindows(window, false)
+        enableEdgeToEdge()
 
         val editId = intent.getStringExtra("RECURRING_ID")
 
         setContent {
-            var settingsLoaded by remember { mutableStateOf(false) }
-            var themeString by remember { mutableStateOf("light") }
-            var walletColor by remember { mutableStateOf("#FF9800") }
-            var userType by remember { mutableStateOf("normal") }
-            var currency by remember { mutableStateOf("₹") }
+            val settings by com.kishan.trackeasy.data.GlobalSettingsRepository.settings.collectAsState()
 
-            LaunchedEffect(Unit) {
-                val uid = FirebaseAuth.getInstance().currentUser?.uid
-                if (uid != null) {
-                    FirebaseFirestore.getInstance()
-                        .collection("users").document(uid)
-                        .addSnapshotListener { snap, e ->
-                            if (e != null) { settingsLoaded = true; return@addSnapshotListener }
-                            if (snap != null && snap.exists()) {
-                                themeString = snap.getString("theme") ?: "light"
-                                walletColor = snap.getString("walletColor") ?: "#FF9800"
-                                userType = snap.getString("userType") ?: "normal"
-                                currency = snap.getString("currency") ?: "₹"
-                            }
-                            settingsLoaded = true
-                        }
-                } else {
-                    settingsLoaded = true
-                }
-            }
-
-            val themeMode = when (themeString.lowercase()) {
+            val themeMode = when (settings.themeString.lowercase()) {
                 "dark" -> ThemeMode.DARK
                 "amoled" -> ThemeMode.AMOLED
                 else -> ThemeMode.LIGHT
             }
 
             TrackEasyTheme(themeMode = themeMode) {
-                SideEffect {
-                    @Suppress("DEPRECATION")
-                    try {
-                        val window = this@AddRecurringActivity.window
-                        val navColor = if (themeMode == ThemeMode.DARK || themeMode == ThemeMode.AMOLED)
-                            Color(0xFF000000) else Color(0xFFFFFFFF)
-                        window.navigationBarColor = android.graphics.Color.argb(
-                            255, (navColor.red * 255).toInt(),
-                            (navColor.green * 255).toInt(), (navColor.blue * 255).toInt()
-                        )
-                        WindowInsetsControllerCompat(window, window.decorView)
-                            .isAppearanceLightNavigationBars =
-                            (navColor.red + navColor.green + navColor.blue) / 3f > 0.7f
-                    } catch (_: Exception) {}
-                }
-
-                if (!settingsLoaded) {
+                if (!settings.isLoaded) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
                         contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(color = Color(0xFFFF9800))
                     }
-                } else if (!userType.equals("pro", ignoreCase = true)) {
+                } else if (!settings.userType.equals("pro", ignoreCase = true)) {
                     RecurringProUpsellScreen(
                         title = if (editId != null) "Edit Recurring" else "Add Recurring",
                         onBack = { finish() }
@@ -129,7 +90,7 @@ class AddRecurringActivity : ComponentActivity() {
 
                     // Category ViewModel for custom categories
                     val catRepo = remember { CategoryRepository() }
-                    val catFactory = remember { CategoryViewModelFactory(catRepo, uid, userType) }
+                    val catFactory = remember { CategoryViewModelFactory(catRepo, uid, settings.userType) }
                     val catViewModel: CategoryViewModel =
                         ViewModelProvider(this@AddRecurringActivity, catFactory)[CategoryViewModel::class.java]
 
@@ -140,16 +101,16 @@ class AddRecurringActivity : ComponentActivity() {
                     }
 
                     val accent = try {
-                        Color(android.graphics.Color.parseColor(walletColor))
+                        Color(android.graphics.Color.parseColor(settings.walletColor))
                     } catch (_: Exception) { Color(0xFFFF9800) }
 
                     AddRecurringForm(
                         viewModel = viewModel,
                         catViewModel = catViewModel,
                         accent = accent,
-                        currency = currency,
+                        currency = settings.currency,
                         isEditMode = editId != null,
-                        isPro = userType.equals("pro", ignoreCase = true),
+                        isPro = settings.userType.equals("pro", ignoreCase = true),
                         onBack = { finish() },
                         onSaved = { finish() }
                     )
@@ -868,7 +829,9 @@ private fun IntervalField(interval: String, frequency: String, accent: Color, is
                 value = interval,
                 onValueChange = { newValue ->
                     val filtered = newValue.filter { c -> c.isDigit() }.take(3)
-                    onChange(filtered)
+                    // Enforce minimum of 1 — empty or "0" reverts to "1"
+                    val safe = if (filtered.isEmpty() || filtered == "0") "1" else filtered
+                    onChange(safe)
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 singleLine = true,

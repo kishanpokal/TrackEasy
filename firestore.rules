@@ -64,7 +64,8 @@ service cloud.firestore {
         'recurrOnboard_category', 'recurrOnboard_startDate',
         'recurrOnboard_timeOfDay', 'recurrOnboard_timezone',
         'recurrOnboard_rule', 'recurrOnboard_status',
-        'recurrOnboard_createdAt'
+        'recurrOnboard_createdAt', 'recurringId',
+        'userId', 'lastProcessedDate', 'occurrenceCount', 'nextRunDate', 'pausedAt'
       ];
       return request.resource.data.keys().hasOnly(allowed);
     }

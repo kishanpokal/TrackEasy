@@ -44,6 +44,9 @@ class TrackEasyApplication : Application(), Configuration.Provider {
 
         // 1️⃣ Initialize notification channels immediately
         NotificationDispatcher.initialize(this)
+        
+        // 1.5️⃣ Initialize global settings repository (avoids duplicate Firestore calls in UI)
+        com.kishan.trackeasy.data.GlobalSettingsRepository.startListening()
 
         // 2️⃣ Schedule EXACT alarms (8PM reminder, midnight orchestrator, 3 motivational)
         ExactAlarmScheduler.scheduleAllDailyAlarms(this)
@@ -53,8 +56,18 @@ class TrackEasyApplication : Application(), Configuration.Provider {
         DailyReminderOrchestratorWorker.schedule(this) // Orchestrator (daily)
         SafetyNotificationWorker.schedule(this) // Safety fallback (6h)
 
-        // 3.5️⃣ Schedule recurring transactions daily worker
-        RecurringWorkerScheduler.schedule(this)
+        // 3.5️⃣ Schedule recurring transactions daily fallback + immediate catch-up
+        val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
+        RecurringWorkerScheduler.schedule(this, currentUid)
+
+        // 3.6️⃣ Lazy Loading: On every app launch, run an immediate catch-up worker
+        //        to process any missed recurring transactions (phone was off, Doze, etc.)
+        if (currentUid != null) {
+            RecurringWorkerScheduler.scheduleCatchUp(this, currentUid)
+            Log.d("TrackEasyApp", "Recurring catch-up worker triggered (uid=$currentUid)")
+        } else {
+            Log.w("TrackEasyApp", "No authenticated user — skipping recurring catch-up")
+        }
 
         // 4️⃣ Track user activity & check orchestrator health
         MainScope().launch {
