@@ -28,16 +28,14 @@
 
 ## 📸 Screenshots
 
-*(Replace the placeholder links below with actual URLs of your screenshots once uploaded to a hosting service or repository folder.)*
-
 <div align="center">
-  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=Dashboard" alt="Dashboard Screen"/>
-  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=Analytics" alt="Analytics Chart"/>
-  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=Home+Widgets" alt="Home Screen Widgets"/>
+  <img src="docs/img/trackeasy_dashboard_1775891440132.png" alt="Dashboard Screen" width="250"/>
+  <img src="docs/img/trackeasy_analytics_1775891457570.png" alt="Analytics Chart" width="250"/>
+  <img src="docs/img/trackeasy_widgets_1775891473669.png" alt="Home Screen Widgets" width="250"/>
 </div>
 <div align="center">
-  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=AI+Assistant" alt="AI Chat Interface"/>
-  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=OCR+Scanning" alt="ML Kit Receipt Scan"/>
+  <img src="docs/img/trackeasy_ai_1775891488852.png" alt="AI Chat Interface" width="250"/>
+  <img src="docs/img/trackeasy_ocr_1775891504068.png" alt="ML Kit Receipt Scan" width="250"/>
 </div>
 
 ## 🛠️ Tech Stack & Architecture
