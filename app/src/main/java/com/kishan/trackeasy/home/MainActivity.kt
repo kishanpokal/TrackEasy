@@ -679,6 +679,11 @@ class MainActivity : ComponentActivity() {
                         permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
         }
+        
+        override fun onResume() {
+                super.onResume()
+                com.kishan.trackeasy.widget.WidgetScheduler.scheduleOneTimeUpdate(this)
+        }
 
         override fun onNewIntent(intent: Intent) {
                 super.onNewIntent(intent)

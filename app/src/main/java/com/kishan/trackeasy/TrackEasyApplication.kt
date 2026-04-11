@@ -60,6 +60,9 @@ class TrackEasyApplication : Application(), Configuration.Provider {
         val currentUid = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser?.uid
         RecurringWorkerScheduler.schedule(this, currentUid)
 
+        // Web widgets worker
+        com.kishan.trackeasy.widget.WidgetScheduler.schedule(this)
+
         // 3.6️⃣ Lazy Loading: On every app launch, run an immediate catch-up worker
         //        to process any missed recurring transactions (phone was off, Doze, etc.)
         if (currentUid != null) {

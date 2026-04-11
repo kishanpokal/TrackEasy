@@ -31,4 +31,9 @@
     <string name="channel_budget_alerts" translatable="false">budget_alerts</string>
     <string name="channel_budget_alerts_name">Budget Alerts</string>
     <string name="channel_budget_alerts_description">Alerts for budget thresholds</string>
+    
+    <!-- Widgets -->
+    <string name="balance_widget_desc">Shows your wallet balance and today\'s spending</string>
+    <string name="budget_widget_desc">Tracks your budget categories with progress bars</string>
+    <string name="quick_actions_widget_desc">Quick shortcuts to add expenses and income</string>
 </resources>

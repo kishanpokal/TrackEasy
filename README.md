@@ -1,63 +1,93 @@
-# TrackEasy
+<div align="center">
+  <img src="https://via.placeholder.com/150/FF9800/FFFFFF?text=TrackEasy" alt="TrackEasy Logo" width="150"/>
+  <h1>TrackEasy</h1>
+  <p><b>A modern, AI-powered personal finance & budget tracking app for Android.</b></p>
+</div>
 
-TrackEasy is a modern, feature-rich Android application designed to help users track their expenses, manage budgets, and achieve their financial goals effortlessly. Built with Kotlin and Jetpack Compose, the app provides a beautiful, intuitive user interface backed by robust cloud synchronization and machine learning capabilities.
+<p align="center">
+  <a href="#-key-features">Features</a> •
+  <a href="#-screenshots">Screenshots</a> •
+  <a href="#%EF%B8%8F-tech-stack--architecture">Tech Stack</a> •
+  <a href="#-getting-started">Getting Started</a>
+</p>
+
+---
+
+**TrackEasy** is a state-of-the-art Android application built to take the friction out of personal finance. From ML-powered receipt scanning to highly customizable home screen widgets and rich data visualizations, TrackEasy provides an unparalleled user experience designed entirely with Kotlin and Jetpack Compose.
 
 ## 🚀 Key Features
 
-*   **Expense & Income Tracking:** Easily log daily transactions, categorize them, and keep your wallet balance up to date.
-*   **Smart Receipt Scanning (OCR):** Utilizing Google ML Kit, simply scan your bills or receipts to automatically extract text and log expenses.
-*   **Comprehensive Analytics:** Visual representations of your spending habits and financial health using interactive charts (Vico Charts).
-*   **Budgets & Financial Goals:** Set monthly budgets and track your progress toward specific financial goals.
-*   **Recurring Transactions:** Automate your recurring incomes or expenses to save time.
-*   **Smart Notifications & Reminders:** Get daily reminders, motivational notifications, and alerts when you reach your financial milestones.
-*   **Secure Authentication:** Powered by Firebase Authentication, ensuring your financial data is secure and linked to your account.
-*   **Cloud Sync:** All your data is securely stored and synced across devices using Firebase Firestore and Realtime Database.
-*   **Dark/Light Mode:** Fully supports system themes with a polished Material 3 design.
+* 📱 **Production-Grade Home Screen Widgets**: Pro-level, responsive widgets (Balance, Budgets, Quick Actions) with a Samsung-style configuration panel for themes, transparency, and live previews.
+* 🤖 **Smart AI Assistant**: A robust natural language query engine that can understand and categorize transactions, powered by advanced text-to-intent mappings.
+* 🧾 **ML Kit Receipt Scanning (OCR)**: Snap a photo of a bill and automatically extract the total amount and category.
+* 📊 **Comprehensive Analytics**: Beautiful interactive charts (powered by Vico) visualizing spending habits over time.
+* 🔄 **Recurring Transactions & Background Work**: Set-and-forget automation for monthly salaries/subscriptions, handled reliably via Android WorkManager.
+* 💰 **Budgets & Goals Engine**: Track limits seamlessly with dynamic visual progress indicators. 
+* ☁️ **Cloud Sync & Firebase Auth**: Robust, real-time sync across devices using Firebase Firestore, backed by secure Authentication.
+* 🎨 **Material 3 Design**: Supports seamless dynamic theming, deep Dark Mode integration, and AMOLED-specific optimization.
+
+## 📸 Screenshots
+
+*(Replace the placeholder links below with actual URLs of your screenshots once uploaded to a hosting service or repository folder.)*
+
+<div align="center">
+  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=Dashboard" alt="Dashboard Screen"/>
+  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=Analytics" alt="Analytics Chart"/>
+  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=Home+Widgets" alt="Home Screen Widgets"/>
+</div>
+<div align="center">
+  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=AI+Assistant" alt="AI Chat Interface"/>
+  <img src="https://via.placeholder.com/250x500/1C1B1F/FFFFFF?text=OCR+Scanning" alt="ML Kit Receipt Scan"/>
+</div>
 
 ## 🛠️ Tech Stack & Architecture
 
-This project follows modern Android development practices, using **MVVM (Model-View-ViewModel)** architecture to ensure separation of concerns and maintainability.
+TrackEasy implements modern Android architecture standards, separating concerns effectively with **MVVM (Model-View-ViewModel)**.
 
-*   **Language:** Kotlin
-*   **UI Framework:** Jetpack Compose (Material 3)
-*   **Architecture:** MVVM (Model-View-ViewModel)
-*   **Asynchronous Programming:** Kotlin Coroutines & Flow
-*   **Backend & Cloud:** Firebase (Auth, Firestore, Storage, Analytics)
-*   **Machine Learning:** Google ML Kit Text Recognition (for OCR)
-*   **Background Processing:** WorkManager & AlarmManager (for notifications and daily resets)
-*   **Charts & Graphs:** Vico Charts
-*   **Image Loading:** Coil
-*   **Local Storage:** DataStore Preferences
+* **Language**: Kotlin 1.9+
+* **UI**: Jetpack Compose (Material 3), Glance API (for Widgets)
+* **Architecture**: MVVM + Clean Architecture principles
+* **Coroutines & Flow**: Used extensively for reactive, non-blocking UI state management.
+* **Backend**: Firebase (Authentication, Firestore, Realtime Database, Storage, In-App Messaging)
+* **Machine Learning**: Google ML Kit (Text Recognition)
+* **Background Tasks**: WorkManager (Periodic & One-Time requests)
+* **Data Persistence**: DataStore Preferences
+* **Charting**: Vico Compose
 
 ## 📁 Project Structure
 
-*   `ui/` - Contains Jetpack Compose UI elements, custom dialogs, and reusable components.
-*   `viewmodel/` - Manages UI state and business logic interacting with the data layer.
-*   `models/` - Data classes representing domain models (Transactions, Goals, Users).
-*   `data/` - Repositories and data sources for Firebase and local storage.
-*   `ocr/` - Logic for processing images and extracting text using ML Kit.
-*   `notifications/` & `receivers/` - Handles local notifications, alarms, and boot receivers.
-*   `workers/` - Background tasks, such as daily resets.
-*   `utils/` - Helper classes, constants, and extensions.
+* `widget/` - Complete implementation of the responsive, customizable Glance App Widgets and configuration panel.
+* `ui/` - Jetpack Compose screens, navigation setup, and reusable components.
+* `viewmodel/` - ViewModels managing state flows and interacting with the data access layer.
+* `models/` - Domain objects bridging the UI and database.
+* `data/` - Repositories responsible for Firestore operations and local caching mechanisms.
+* `ocr/` - Image processing logic and ML Kit implementations.
+* `workers/` - Background Sync, recurring transactions, and update tasks.
 
 ## ⚙️ Getting Started
 
 ### Prerequisites
-*   Android Studio (Latest version recommended)
-*   Android SDK 26 (Android 8.0) or higher
+* **Android Studio**: Ladybug / Latest Version recommended.
+* **Android SDK**: API 26 (Min SDK) up to API 36 (Target SDK).
 
-### Installation
+### Installation & Setup
 
-1.  **Clone the repository:**
-    ```bash
-    git clone https://github.com/yourusername/TrackEasy.git
-    ```
-2.  **Open in Android Studio:**
-    Select `File -> Open` and navigate to the cloned directory.
-3.  **Setup Firebase:**
-    *   Create a project in the [Firebase Console](https://console.firebase.google.com/).
-    *   Add an Android app with the package name `com.kishan.trackeasy`.
-    *   Download the `google-services.json` file and place it in the `app/` directory.
-    *   Enable **Authentication**, **Firestore Database**, and **Storage**.
-4.  **Build and Run:**
-    Sync the project with Gradle files and run the app on an emulator or physical device.
+1. **Clone the repository:**
+   ```bash
+   git clone https://github.com/yourusername/TrackEasy.git
+   ```
+2. **Open in Android Studio:** Choose `File -> Open` and select the project.
+3. **Configure Firebase:**
+   * Create a Firebase project at the [Firebase Console](https://console.firebase.google.com/).
+   * Register the Android app with package name `com.kishan.trackeasy`.
+   * Download the `google-services.json` file to the `app/` directory.
+   * Enable **Authentication** (Email/Google), **Firestore**, and **Storage**.
+4. **Build the Project:** Sync Gradle dependencies and press Run ▶️.
+
+## 🤝 Contributing
+
+Contributions, issues, and feature requests are welcome! Feel free to check the [issues page](https://github.com/yourusername/TrackEasy/issues).
+
+## 📄 License
+
+This project is open-source and available under the terms of the MIT License.

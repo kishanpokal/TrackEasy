@@ -113,6 +113,10 @@ dependencies {
     /* ---------------- Coroutines ---------------- */
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.7.3")
+
+    /* ---------------- Glance Widgets ---------------- */
+    implementation("androidx.glance:glance-appwidget:1.1.0")
+    implementation("androidx.glance:glance-material3:1.1.0")
 //    implementation(libs.firebase.functions.ktx)
 
     /* ---------------- Testing ---------------- */
