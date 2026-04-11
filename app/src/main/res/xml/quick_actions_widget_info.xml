@@ -10,7 +10,7 @@
     android:targetCellHeight="1"
     android:resizeMode="horizontal|vertical"
     android:configure="com.kishan.trackeasy.widget.WidgetConfigActivity"
-    android:widgetFeatures="reconfigurable"
+    android:widgetFeatures="reconfigurable|configuration_optional"
     android:updatePeriodMillis="0"
     android:description="@string/quick_actions_widget_desc"
     android:previewLayout="@layout/widget_preview_quick"

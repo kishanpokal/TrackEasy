@@ -5,7 +5,9 @@ import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.updateAll
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.google.gson.Gson
 class WidgetUpdateWorker(
     private val context: Context,
     params: WorkerParameters
@@ -20,20 +22,30 @@ class WidgetUpdateWorker(
 
             if (snapshot != null) {
                 prefs.cacheSnapshot(snapshot)
-            }
+                val snapshotJson = Gson().toJson(snapshot)
+                val manager = GlanceAppWidgetManager(context)
 
-            // Update all 3 widget types
-            BalanceWidget().apply {
-                GlanceAppWidgetManager(context).getGlanceIds(BalanceWidget::class.java)
-                    .forEach { id -> update(context, id) }
-            }
-            BudgetWidget().apply {
-                GlanceAppWidgetManager(context).getGlanceIds(BudgetWidget::class.java)
-                    .forEach { id -> update(context, id) }
-            }
-            QuickActionsWidget().apply {
-                GlanceAppWidgetManager(context).getGlanceIds(QuickActionsWidget::class.java)
-                    .forEach { id -> update(context, id) }
+                // Update Balance
+                manager.getGlanceIds(BalanceWidget::class.java).forEach { id ->
+                    updateAppWidgetState(context, id) { state ->
+                        state[stringPreferencesKey("snapshot")] = snapshotJson
+                    }
+                    BalanceWidget().update(context, id)
+                }
+                // Update Budget
+                manager.getGlanceIds(BudgetWidget::class.java).forEach { id ->
+                    updateAppWidgetState(context, id) { state ->
+                        state[stringPreferencesKey("snapshot")] = snapshotJson
+                    }
+                    BudgetWidget().update(context, id)
+                }
+                // Update QuickActions
+                manager.getGlanceIds(QuickActionsWidget::class.java).forEach { id ->
+                    updateAppWidgetState(context, id) { state ->
+                        state[stringPreferencesKey("snapshot")] = snapshotJson
+                    }
+                    QuickActionsWidget().update(context, id)
+                }
             }
 
             Result.success()

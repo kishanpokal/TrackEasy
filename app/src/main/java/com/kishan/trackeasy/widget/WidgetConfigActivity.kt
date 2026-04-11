@@ -64,7 +64,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.glance.appwidget.GlanceAppWidgetManager
+import androidx.glance.appwidget.state.updateAppWidgetState
+import androidx.glance.appwidget.updateAll
+import com.google.gson.Gson
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
 import kotlinx.coroutines.MainScope
@@ -136,9 +140,10 @@ class WidgetConfigActivity : ComponentActivity() {
     }
 
     private fun applyAndFinish(config: WidgetInstanceConfig, widgetType: WidgetType) {
+        val appCtx = applicationContext
         val scope = MainScope()
         scope.launch {
-            val prefs = WidgetPreferences(this@WidgetConfigActivity)
+            val prefs = WidgetPreferences(appCtx)
             prefs.saveInstanceConfig(appWidgetId, config)
 
             val classKey = when (widgetType) {
@@ -148,27 +153,33 @@ class WidgetConfigActivity : ComponentActivity() {
             }
             prefs.setWidgetTheme(classKey, config.theme)
 
-            // Direct instant update — no network dependency
+            // Direct instant update — pass via updateAppWidgetState
             try {
-                val manager = GlanceAppWidgetManager(this@WidgetConfigActivity)
-                when (widgetType) {
-                    WidgetType.BALANCE -> {
-                        val w = BalanceWidget()
-                        manager.getGlanceIds(BalanceWidget::class.java).forEach { w.update(this@WidgetConfigActivity, it) }
-                    }
-                    WidgetType.BUDGET -> {
-                        val w = BudgetWidget()
-                        manager.getGlanceIds(BudgetWidget::class.java).forEach { w.update(this@WidgetConfigActivity, it) }
-                    }
-                    WidgetType.QUICK_ACTIONS -> {
-                        val w = QuickActionsWidget()
-                        manager.getGlanceIds(QuickActionsWidget::class.java).forEach { w.update(this@WidgetConfigActivity, it) }
+                val manager = GlanceAppWidgetManager(appCtx)
+                val glanceId = manager.getGlanceIdBy(appWidgetId)
+                
+                val configJson = Gson().toJson(config)
+                val snap = try { prefs.getCachedSnapshot() } catch (e: Exception) { null }
+                val snapJson = if (snap != null) Gson().toJson(snap) else null
+
+                updateAppWidgetState(appCtx, glanceId) { state ->
+                    state[stringPreferencesKey("config")] = configJson
+                    if (snapJson != null) {
+                        state[stringPreferencesKey("snapshot")] = snapJson
                     }
                 }
-            } catch (_: Exception) { }
+
+                when (widgetType) {
+                    WidgetType.BALANCE -> BalanceWidget().update(appCtx, glanceId)
+                    WidgetType.BUDGET -> BudgetWidget().update(appCtx, glanceId)
+                    WidgetType.QUICK_ACTIONS -> QuickActionsWidget().update(appCtx, glanceId)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
 
             // Also kick off a background data refresh
-            try { WidgetScheduler.scheduleOneTimeUpdate(this@WidgetConfigActivity) } catch (_: Exception) { }
+            try { WidgetScheduler.scheduleOneTimeUpdate(appCtx) } catch (_: Exception) { }
 
             val resultValue = Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             setResult(RESULT_OK, resultValue)

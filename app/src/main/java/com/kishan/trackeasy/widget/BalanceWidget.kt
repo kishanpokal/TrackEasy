@@ -18,6 +18,10 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
+import androidx.glance.currentState
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.google.gson.Gson
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -56,27 +60,46 @@ class BalanceWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val prefs = WidgetPreferences(context)
-        val snapshot = prefs.getCachedSnapshot()
-
-        // Read per-instance config
         val manager = androidx.glance.appwidget.GlanceAppWidgetManager(context)
         val appWidgetId = try { manager.getAppWidgetId(id) } catch (_: Exception) { -1 }
-        val config = if (appWidgetId != -1) prefs.getInstanceConfig(appWidgetId) else WidgetInstanceConfig()
-
-        val isSystemDark = (context.resources.configuration.uiMode and
-                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
-                android.content.res.Configuration.UI_MODE_NIGHT_YES
-        val baseColors = WidgetTheme.resolve(config.theme, isSystemDark)
-        val withAccent = WidgetTheme.withAccent(baseColors, snapshot?.walletColorHex ?: "#FF9800")
-        // Apply per-instance transparency
-        val colors = if (!config.backgroundEnabled) {
-            withAccent.copy(background = Color.Transparent, isTransparent = true)
-        } else if (config.backgroundAlpha < 1f) {
-            withAccent.copy(background = withAccent.background.copy(alpha = config.backgroundAlpha))
-        } else withAccent
 
         provideContent {
             val ctx = LocalContext.current
+            val prefsState = currentState<Preferences>()
+
+            // Read config from widget state, fallback to DataStore
+            val configJson = prefsState[stringPreferencesKey("config")]
+            val config = if (configJson != null) {
+                try { Gson().fromJson(configJson, WidgetInstanceConfig::class.java) } 
+                catch (_: Exception) { WidgetInstanceConfig() }
+            } else {
+                // Fallback: first-time placement, read from shared DataStore
+                kotlinx.coroutines.runBlocking {
+                    if (appWidgetId != -1) prefs.getInstanceConfig(appWidgetId) else WidgetInstanceConfig()
+                }
+            }
+
+            // Read snapshot from widget state, fallback to cached DataStore
+            val snapshotJson = prefsState[stringPreferencesKey("snapshot")]
+            val snapshot = if (snapshotJson != null) {
+                try { Gson().fromJson(snapshotJson, WidgetDataRepository.WidgetSnapshot::class.java) }
+                catch (_: Exception) { null }
+            } else {
+                kotlinx.coroutines.runBlocking { prefs.getCachedSnapshot() }
+            }
+
+            val isSystemDark = (ctx.resources.configuration.uiMode and
+                    android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                    android.content.res.Configuration.UI_MODE_NIGHT_YES
+            val baseColors = WidgetTheme.resolve(config.theme, isSystemDark)
+            val withAccent = WidgetTheme.withAccent(baseColors, snapshot?.walletColorHex ?: "#FF9800")
+            // Apply per-instance transparency
+            val colors = if (!config.backgroundEnabled) {
+                withAccent.copy(background = Color.Transparent, isTransparent = true)
+            } else if (config.backgroundAlpha < 1f) {
+                withAccent.copy(background = withAccent.background.copy(alpha = config.backgroundAlpha))
+            } else withAccent
+
             BalanceContent(
                 snapshot = snapshot,
                 colors = colors,
