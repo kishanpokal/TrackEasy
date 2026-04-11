@@ -1,11 +1,13 @@
 package com.kishan.trackeasy.ai.ui
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -44,6 +46,7 @@ import com.kishan.trackeasy.ai.model.*
 import com.kishan.trackeasy.ai.system.*
 import com.kishan.trackeasy.ai.ui.*
 import com.kishan.trackeasy.ai.viewmodel.*
+import com.kishan.trackeasy.analytics.AnalyticsActivity
 import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
 import kotlinx.coroutines.delay
@@ -1349,14 +1352,15 @@ fun CategoryChartUi(msg: AiMessage.CategoryChart) {
 @Composable
 fun TrendChartUi(msg: AiMessage.TrendChart) {
         val result = msg.result
-        val activePoints = result.points.filter { it.second > 0.0 }.sortedBy { it.first }
+        val allPoints = result.points.sortedBy { it.first }
+        val hasAnySpending = allPoints.any { it.second > 0.0 }
 
-        if (activePoints.isEmpty()) {
+        if (allPoints.isEmpty() || !hasAnySpending) {
                 Text("No spending data to show for this period.", fontSize = 14.sp)
                 return
         }
 
-        val maxAmount = activePoints.maxOfOrNull { it.second }?.toFloat() ?: 1f
+        val maxAmount = allPoints.maxOfOrNull { it.second }?.toFloat() ?: 1f
         val baseColor = MaterialTheme.colorScheme.primary
         val surfaceColor = MaterialTheme.colorScheme.surface
         val lineStroke = 6f
@@ -1370,7 +1374,14 @@ fun TrendChartUi(msg: AiMessage.TrendChart) {
                 )
         LaunchedEffect(Unit) { animProgress = 1f }
 
-        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        val context = LocalContext.current
+        Column(modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .clickable {
+                context.startActivity(Intent(context, AnalyticsActivity::class.java))
+            }
+        ) {
                 Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(bottom = 16.dp)
@@ -1408,10 +1419,10 @@ fun TrendChartUi(msg: AiMessage.TrendChart) {
                                 val directionText =
                                         when (result.direction) {
                                                 "up" ->
-                                                        "ðŸ“ˆ Spending is UP ${result.percentChange.toInt()}% compared to earlier in this period"
+                                                        "📈 Spending is UP ${result.percentChange.toInt()}% compared to earlier in this period"
                                                 "down" ->
-                                                        "ðŸ“‰ Spending is DOWN ${result.percentChange.toInt()}% â€” great progress!"
-                                                else -> "âž¡ï¸ Spending is stable this period"
+                                                        "📉 Spending is DOWN ${result.percentChange.toInt()}% — great progress!"
+                                                else -> "➡️ Spending is stable this period"
                                         }
 
                                 Text(
@@ -1427,11 +1438,11 @@ fun TrendChartUi(msg: AiMessage.TrendChart) {
                         androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
                                 val width = size.width
                                 val height = size.height
-                                if (activePoints.size < 2) {
-                                        if (activePoints.isNotEmpty()) {
+                                if (allPoints.size < 2) {
+                                        if (allPoints.isNotEmpty()) {
                                                 val y =
                                                         height -
-                                                                ((activePoints[0].second.toFloat() /
+                                                                ((allPoints[0].second.toFloat() /
                                                                                 maxAmount) * height)
                                                                         .coerceIn(0f, height)
                                                 drawCircle(
@@ -1456,12 +1467,12 @@ fun TrendChartUi(msg: AiMessage.TrendChart) {
                                         return@Canvas
                                 }
 
-                                val stepX = width / (activePoints.size - 1)
+                                val stepX = width / (allPoints.size - 1)
 
                                 val fillPath = Path()
                                 val linePath = Path()
 
-                                activePoints.forEachIndexed { index, pair ->
+                                allPoints.forEachIndexed { index, pair ->
                                         val x = index * stepX
                                         val y =
                                                 height -
@@ -1476,7 +1487,7 @@ fun TrendChartUi(msg: AiMessage.TrendChart) {
                                                 val prevX = (index - 1) * stepX
                                                 val prevY =
                                                         height -
-                                                                ((activePoints[index - 1].second
+                                                                ((allPoints[index - 1].second
                                                                                 .toFloat() /
                                                                                 maxAmount) * height)
                                                                         .coerceIn(0f, height)
@@ -1543,7 +1554,7 @@ fun TrendChartUi(msg: AiMessage.TrendChart) {
                                 )
 
                                 if (animatedProgress == 1f) {
-                                        activePoints.forEachIndexed { index, pair ->
+                                        allPoints.forEachIndexed { index, pair ->
                                                 val x = index * stepX
                                                 val y =
                                                         height -

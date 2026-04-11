@@ -6,7 +6,6 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <!-- Header -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -28,7 +27,6 @@
             android:textStyle="bold" />
     </LinearLayout>
 
-    <!-- Balance -->
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
@@ -45,36 +43,30 @@
         android:textSize="16sp"
         android:textStyle="bold" />
 
-    <ImageView
+    <View
         android:layout_width="match_parent"
-        android:layout_height="12dp" />
+        android:layout_height="0dp"
+        android:layout_weight="1" />
 
-    <!-- Expense button -->
     <TextView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="28dp"
         android:background="@drawable/widget_btn_red"
         android:gravity="center"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
         android:text="− Expense"
         android:textColor="#FFFFFF"
         android:textSize="12sp"
         android:textStyle="bold" />
 
-    <!-- Spacer -->
-    <ImageView
+    <View
         android:layout_width="match_parent"
         android:layout_height="4dp" />
 
-    <!-- Income button -->
     <TextView
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="28dp"
         android:background="@drawable/widget_btn_green"
         android:gravity="center"
-        android:paddingTop="8dp"
-        android:paddingBottom="8dp"
         android:text="+ Income"
         android:textColor="#FFFFFF"
         android:textSize="12sp"

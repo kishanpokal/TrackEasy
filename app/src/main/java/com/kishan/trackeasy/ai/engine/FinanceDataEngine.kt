@@ -156,7 +156,7 @@ class FinanceDataEngine(private val uid: String) {
 
     private fun parseExpenseDoc(doc: DocumentSnapshot): Transaction? {
         return try {
-            val tsLong = safeParseDateFromDoc(doc.get("createdAt") ?: doc.get("date"))
+            val tsLong = safeParseDateFromDoc(doc.get("date") ?: doc.get("createdAt"))
             val amountRaw = doc.get("amount")
             val amount = when (amountRaw) {
                 is Number -> amountRaw.toDouble()
@@ -179,7 +179,7 @@ class FinanceDataEngine(private val uid: String) {
 
     private fun parseIncomeDoc(doc: DocumentSnapshot): Transaction? {
         return try {
-            val tsLong = safeParseDateFromDoc(doc.get("createdAt") ?: doc.get("date"))
+            val tsLong = safeParseDateFromDoc(doc.get("date") ?: doc.get("createdAt"))
             val amountRaw = doc.get("amount")
             val amount = when (amountRaw) {
                 is Number -> amountRaw.toDouble()
@@ -200,7 +200,7 @@ class FinanceDataEngine(private val uid: String) {
         } catch (e: Exception) { null }
     }
 
-    private suspend fun loadExpensesFallback(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
+    suspend fun loadExpenses(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
         return try {
             val startMillis = getStartOfDayMillis(from)
             val endMillis = getEndOfDayMillis(to)
@@ -223,28 +223,7 @@ class FinanceDataEngine(private val uid: String) {
         }
     }
 
-    suspend fun loadExpenses(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
-        return try {
-            if (from.year <= 1970) return loadExpensesFallback(from, to)
-
-            val startTs = Timestamp(getStartOfDayMillis(from) / 1000, 0)
-            val endTs   = Timestamp(getEndOfDayMillis(to)   / 1000, 0)
-
-            val snap = db.collection("users").document(uid).collection("expenses")
-                .whereGreaterThanOrEqualTo("createdAt", startTs)
-                .whereLessThanOrEqualTo("createdAt", endTs)
-                .limit(2000)
-                .get().await()
-
-            val txns = withContext(Dispatchers.Default) { snap.documents.mapNotNull { doc -> parseExpenseDoc(doc) } }
-            Result.success(txns)
-        } catch (e: Exception) {
-            // Fallback to full scan if index not yet created
-            loadExpensesFallback(from, to)
-        }
-    }
-
-    private suspend fun loadIncomesFallback(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
+    suspend fun loadIncomes(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
         return try {
             val startMillis = getStartOfDayMillis(from)
             val endMillis = getEndOfDayMillis(to)
@@ -264,27 +243,6 @@ class FinanceDataEngine(private val uid: String) {
             Result.success(txns)
         } catch (e: Exception) {
             Result.failure(e)
-        }
-    }
-
-    suspend fun loadIncomes(from: LocalDate, to: LocalDate): Result<List<Transaction>> {
-        return try {
-            if (from.year <= 1970) return loadIncomesFallback(from, to)
-
-            val startTs = Timestamp(getStartOfDayMillis(from) / 1000, 0)
-            val endTs   = Timestamp(getEndOfDayMillis(to)   / 1000, 0)
-
-            val snap = db.collection("users").document(uid).collection("incomes")
-                .whereGreaterThanOrEqualTo("createdAt", startTs)
-                .whereLessThanOrEqualTo("createdAt", endTs)
-                .limit(2000)
-                .get().await()
-
-            val txns = withContext(Dispatchers.Default) { snap.documents.mapNotNull { doc -> parseIncomeDoc(doc) } }
-            Result.success(txns)
-        } catch (e: Exception) {
-            // Fallback to full scan if index not yet created
-            loadIncomesFallback(from, to)
         }
     }
 
@@ -345,53 +303,13 @@ class FinanceDataEngine(private val uid: String) {
     }
 
     suspend fun getTotalExpense(period: String): Result<Double> {
-        return try {
-            val (start, end) = dateRangeFor(period)
-            if (start.year <= 1970) {
-                val snap = db.collection("users").document(uid).collection("expenses")
-                    .aggregate(AggregateField.sum("amount"))
-                    .get(AggregateSource.SERVER).await()
-                Result.success((snap.get(AggregateField.sum("amount")) as? Number)?.toDouble() ?: 0.0)
-            } else {
-                val startTs = Timestamp(getStartOfDayMillis(start) / 1000, 0)
-                val endTs = Timestamp(getEndOfDayMillis(end) / 1000, 0)
-                val snap = db.collection("users").document(uid).collection("expenses")
-                    .whereGreaterThanOrEqualTo("createdAt", startTs)
-                    .whereLessThanOrEqualTo("createdAt", endTs)
-                    .aggregate(AggregateField.sum("amount"))
-                    .get(AggregateSource.SERVER).await()
-                Result.success((snap.get(AggregateField.sum("amount")) as? Number)?.toDouble() ?: 0.0)
-            }
-        } catch(e: Exception) {
-            // fallback if aggregation fails or indexes missing
-            val (start, end) = dateRangeFor(period)
-            loadExpenses(start, end).map { list -> list.sumOf { it.amount } }
-        }
+        val (start, end) = dateRangeFor(period)
+        return loadExpenses(start, end).map { list -> list.sumOf { it.amount } }
     }
 
     suspend fun getTotalIncome(period: String): Result<Double> {
-        return try {
-            val (start, end) = dateRangeFor(period)
-            if (start.year <= 1970) {
-                val snap = db.collection("users").document(uid).collection("incomes")
-                    .aggregate(AggregateField.sum("amount"))
-                    .get(AggregateSource.SERVER).await()
-                Result.success((snap.get(AggregateField.sum("amount")) as? Number)?.toDouble() ?: 0.0)
-            } else {
-                val startTs = Timestamp(getStartOfDayMillis(start) / 1000, 0)
-                val endTs = Timestamp(getEndOfDayMillis(end) / 1000, 0)
-                val snap = db.collection("users").document(uid).collection("incomes")
-                    .whereGreaterThanOrEqualTo("createdAt", startTs)
-                    .whereLessThanOrEqualTo("createdAt", endTs)
-                    .aggregate(AggregateField.sum("amount"))
-                    .get(AggregateSource.SERVER).await()
-                Result.success((snap.get(AggregateField.sum("amount")) as? Number)?.toDouble() ?: 0.0)
-            }
-        } catch(e: Exception) {
-            // fallback if aggregation fails or indexes missing
-            val (start, end) = dateRangeFor(period)
-            loadIncomes(start, end).map { list -> list.sumOf { it.amount } }
-        }
+        val (start, end) = dateRangeFor(period)
+        return loadIncomes(start, end).map { list -> list.sumOf { it.amount } }
     }
 
     suspend fun getSavings(period: String): Result<Double> {
@@ -589,20 +507,26 @@ class FinanceDataEngine(private val uid: String) {
 
     suspend fun getSpendingTrend(category: String?, period: String): Result<TrendResult> {
         val (start, end) = dateRangeFor(period)
-        val exp = loadExpenses(start, end).getOrDefault(emptyList())
+        val today = LocalDate.now(ZoneId.systemDefault())
+        // Clamp end to today so we don't generate future zero-days
+        val effectiveEnd = if (end.isAfter(today)) today else end
+        val exp = loadExpenses(start, effectiveEnd).getOrDefault(emptyList())
         val filtered = if (category != null) exp.filter { it.category.equals(category, true) } else exp
         
+        val zone = ZoneId.systemDefault()
         val byDay = filtered.groupBy {
-            LocalDate.ofEpochDay(it.tsMillis / 86_400_000L)
+            java.time.Instant.ofEpochMilli(it.tsMillis).atZone(zone).toLocalDate()
         }.mapValues { it.value.sumOf { t -> t.amount } }
         
         val points = mutableListOf<Pair<LocalDate, Double>>()
         var curr = start
-        while (curr <= end) {
+        while (curr <= effectiveEnd) {
             points.add(Pair(curr, byDay[curr] ?: 0.0))
             curr = curr.plusDays(1)
         }
 
+        // Only compute direction from days that have passed
+        val nonZeroPoints = points.filter { it.second > 0.0 }
         val firstHalf = points.take(points.size / 2).map { it.second }.average()
         val secondHalf = points.takeLast(points.size / 2).map { it.second }.average()
         val direction = if (secondHalf > firstHalf) "up" else if (secondHalf < firstHalf) "down" else "stable"

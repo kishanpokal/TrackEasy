@@ -123,7 +123,7 @@ object ReceiptOcrProcessor {
 
             ParsedReceipt(
                 vendor = vendor,
-                amount = amountResult?.first?.toDoubleOrNull(),
+                amount = amountResult?.first?.replace(",", "")?.toDoubleOrNull(),
                 currency = currency,
                 date = date,
                 time = time,
@@ -155,24 +155,24 @@ object ReceiptOcrProcessor {
 
             val image = InputImage.fromBitmap(processed, 0)
 
-            // Step 1: Always run Latin recognizer (fastest, most common)
-            val latinRecognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-            val latinElements = runRecognizer(latinRecognizer, image, "latin")
+            // Step 1: Default to Devanagari recognizer as primary (supports English + Hindi + Rupee symbol natively)
+            val primaryRecognizer = TextRecognition.getClient(DevanagariTextRecognizerOptions.Builder().build())
+            val primaryElements = runRecognizer(primaryRecognizer, image, "devanagari")
 
             // Step 2: Analyze script distribution
-            val dominantScript = detectDominantScript(latinElements, processed)
+            val dominantScript = detectDominantScript(primaryElements, processed)
 
-            val finalElements = if (dominantScript != "latin" && latinElements.size > 2) {
-                // Step 3: Run specialized recognizer for non-Latin
+            val finalElements = if (dominantScript != "latin" && dominantScript != "devanagari" && primaryElements.size > 2) {
+                // Step 3: Run specialized recognizer for non-Latin/non-Devanagari
                 val specializedRecognizer = getRecognizerForScript(dominantScript)
                 if (specializedRecognizer != null) {
                     val specializedElements = runRecognizer(specializedRecognizer, image, dominantScript)
-                    mergeResults(latinElements, specializedElements)
+                    mergeResults(primaryElements, specializedElements)
                 } else {
-                    latinElements
+                    primaryElements
                 }
             } else {
-                latinElements
+                primaryElements
             }
 
             // Cleanup

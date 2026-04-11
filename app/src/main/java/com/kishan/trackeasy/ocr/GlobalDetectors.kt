@@ -214,17 +214,18 @@ object GlobalDetectors {
 
                 // Fix: ML Kit often misreads ₹ symbol as digit "7"
                 // e.g. "₹ 2,520.00" → "72,520.00" → value 72520
-                // If amount starts with "7", element has no actual ₹/Rs, and has total keyword,
+                // If amount starts with "7", element has no actual ₹/Rs, and has total keyword or a space after 7,
                 // also add corrected candidate without the leading "7"
                 val hasRupeeSymbol = el.text.contains("₹") || el.text.lowercase().let {
                     it.contains("rs.") || it.contains("rs ") || it.startsWith("rs")
                 }
-                if (raw.startsWith("7") && raw.length > 2 && !hasRupeeSymbol && hasTotalKeyword) {
+                val startsWith7Space = el.text.trimStart().matches(Regex("^7\\s+\\d.*"))
+                if (raw.startsWith("7") && raw.length > 2 && !hasRupeeSymbol && (hasTotalKeyword || startsWith7Space)) {
                     val correctedRaw = raw.substring(1).trimStart('0').ifEmpty { "0" }
                     val correctedValue = correctedRaw.toDoubleOrNull()
                     if (correctedValue != null && correctedValue >= 1.0) {
                         // Give corrected amount a bonus since it's the likely real value
-                        candidates.add(AmountCandidate(correctedValue, score + 300.0, "₹-corrected: $correctedRaw"))
+                        candidates.add(AmountCandidate(correctedValue, score + 400.0, "₹-corrected: $correctedRaw"))
                     }
                 }
             }
@@ -252,8 +253,9 @@ object GlobalDetectors {
                     if (v != null && v > 0) {
                         candidates.add(AmountCandidate(v, adjacencyScore, adj))
                         // ₹→7 correction for adjacent value
+                        val hasSpaceAfter7Adj = adj.trimStart().matches(Regex("^7\\s+\\d.*"))
                         if (adjRaw.startsWith("7") && adjRaw.length > 2 &&
-                            !adj.contains("₹") && !adj.lowercase().contains("rs")) {
+                            !adj.contains("₹") && !adj.lowercase().contains("rs") && hasSpaceAfter7Adj) {
                             val cv = adjRaw.substring(1).trimStart('0').ifEmpty { "0" }.toDoubleOrNull()
                             if (cv != null && cv >= 1.0) {
                                 candidates.add(AmountCandidate(cv, adjacencyScore + 300.0, "₹-adj-fix: $adj"))
@@ -274,7 +276,8 @@ object GlobalDetectors {
                     val hasRupee = el.text.contains("₹") || el.text.lowercase().let {
                         it.contains("rs.") || it.contains("rs ") || it.startsWith("rs")
                     }
-                    if (raw.startsWith("7") && raw.length > 2 && !hasRupee) {
+                    val hasSpaceAfter7Inline = el.text.trimStart().matches(Regex("^7\\s+\\d.*"))
+                    if (raw.startsWith("7") && raw.length > 2 && !hasRupee && hasSpaceAfter7Inline) {
                         val cv = raw.substring(1).trimStart('0').ifEmpty { "0" }.toDoubleOrNull()
                         if (cv != null && cv >= 1.0) {
                             candidates.add(AmountCandidate(cv, adjacencyScore + 800.0, "₹-inline-fix: ${el.text}"))
@@ -292,20 +295,21 @@ object GlobalDetectors {
 
     /** Normalize comma/dot ambiguity: 1.234,56 → 1234.56; 1,234.56 → 1234.56; 1,00,000.00 → 100000.00 */
     private fun normalizeAmount(raw: String): String {
-        val dotCount = raw.count { it == '.' }
-        val commaCount = raw.count { it == ',' }
+        val asciiRaw = raw.map { if (it.isDigit()) Character.getNumericValue(it).toString() else it.toString() }.joinToString("")
+        val dotCount = asciiRaw.count { it == '.' }
+        val commaCount = asciiRaw.count { it == ',' }
         return when {
-            dotCount == 1 && commaCount == 0 -> raw // 1234.56
+            dotCount == 1 && commaCount == 0 -> asciiRaw // 1234.56
             commaCount == 1 && dotCount == 0 -> {
                 // Could be 1,234 (thousands) or 1,50 (decimal)
-                val afterComma = raw.substringAfter(",")
-                if (afterComma.length <= 2) raw.replace(",", ".") else raw.replace(",", "")
+                val afterComma = asciiRaw.substringAfter(",")
+                if (afterComma.length <= 2) asciiRaw.replace(",", ".") else asciiRaw.replace(",", "")
             }
-            commaCount >= 1 && dotCount == 1 -> raw.replace(",", "") // 1,234.56 or 1,00,000.00
-            dotCount >= 1 && commaCount == 1 -> raw.replace(".", "").replace(",", ".") // 1.234,56
-            commaCount > 1 -> raw.replace(",", "") // 1,00,000
-            dotCount > 1 -> raw.replace(".", "") // edge case
-            else -> raw
+            commaCount >= 1 && dotCount == 1 -> asciiRaw.replace(",", "") // 1,234.56 or 1,00,000.00
+            dotCount >= 1 && commaCount == 1 -> asciiRaw.replace(".", "").replace(",", ".") // 1.234,56
+            commaCount > 1 -> asciiRaw.replace(",", "") // 1,00,000
+            dotCount > 1 -> asciiRaw.replace(".", "") // edge case
+            else -> asciiRaw
         }
     }
 

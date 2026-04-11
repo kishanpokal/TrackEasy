@@ -454,7 +454,8 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
 
     // 4. Saving logic
     val saveExpense = {
-        if (amount.isBlank() || amount.toDoubleOrNull() == null) {
+        val cleanAmountStr = amount.replace(",", "")
+        if (cleanAmountStr.isBlank() || cleanAmountStr.toDoubleOrNull() == null) {
             Toast.makeText(context, "Please enter a valid amount", Toast.LENGTH_SHORT).show()
         } else if (uid != null) {
             isSaving = true
@@ -462,7 +463,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                 try {
                     val firestoreDb = FirebaseFirestore.getInstance()
 
-                    val cleanAmount = amount.toDoubleOrNull() ?: 0.0
+                    val cleanAmount = cleanAmountStr.toDoubleOrNull() ?: 0.0
 
                     // Pre-flight check: wallet balance
                     val expenseQuery =
@@ -517,7 +518,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                     val expenseData =
                             hashMapOf(
                                     "ownerId" to uid,
-                                    "amount" to amount.toDouble(),
+                                    "amount" to cleanAmountStr.toDouble(),
                                     "category" to category,
                                     "date" to date,
                                     "time" to time,
@@ -528,7 +529,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                                     "note" to "Scanned Receipt - $vendorName",
                                     "createdAt" to com.google.firebase.Timestamp.now(),
                                     "isExpense" to true,
-                                    "currency" to (detectedCurrency?.code ?: currencySymbol),
+                                    "currency" to currencySymbol,
                                     "source" to "ocr_scan",
                                     "status" to "confirmed"
                             )
@@ -568,7 +569,7 @@ fun ScanBillScreen(onBackClick: () -> Unit) {
                     val ocrScanData =
                             hashMapOf(
                                     "timestamp" to com.google.firebase.Timestamp.now(),
-                                    "amount" to (amount.toDoubleOrNull() ?: 0.0),
+                                    "amount" to cleanAmount,
                                     "vendor" to vendorName
                             )
 

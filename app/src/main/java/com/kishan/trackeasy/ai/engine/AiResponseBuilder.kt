@@ -10,11 +10,11 @@ object AiResponseBuilder {
     private fun smartText(vararg options: String): String = options.random()
 
     val proTips = listOf(
-        "ðŸ’¡ Pro Tip: Review your subscriptions monthly to save money.",
-        "ðŸ’¡ Insight: Track every expenseâ€”small daily leaks sink big ships.",
-        "ðŸ’¡ Pro Tip: Try a 'no-spend day' once a week to reset habits.",
-        "ðŸ’¡ Pro Tip: Set a monthly budget for 'Food' to easily curb spending.",
-        "ðŸ’¡ Insight: Consistently saving 20% of your income ensures great financial health."
+        "💡 Pro Tip: Review your subscriptions monthly to save money.",
+        "💡 Insight: Track every expense—small daily leaks sink big ships.",
+        "💡 Pro Tip: Try a 'no-spend day' once a week to reset habits.",
+        "💡 Pro Tip: Set a monthly budget for 'Food' to easily curb spending.",
+        "💡 Insight: Consistently saving 20% of your income ensures great financial health."
     )
 
     private fun humanPeriod(period: String): String = when(period.lowercase()) {
@@ -224,14 +224,14 @@ object AiResponseBuilder {
             }
             "NO_SPEND_DAYS" -> {
                 val days = data as? Int ?: 0
-                val msg = if (days > 0) "You had $days no-spend days this ${humanPeriod(period)}. Great job keeping your wallet closed! ðŸŽ‰" 
+                val msg = if (days > 0) "You had $days no-spend days this ${humanPeriod(period)}. Great job keeping your wallet closed! 🎉" 
                           else "You didn't have any no-spend days this ${humanPeriod(period)}. Every day had some expense."
                 AiMessage.TextMessage(msg)
             }
             "AVERAGE_DAILY_SPEND" -> {
                 val avg = data as? Double ?: 0.0
                 val formatted = com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(avg)
-                AiMessage.TextMessage("Your average daily spend for this ${humanPeriod(period)} is $currency$formatted. ðŸ“Š")
+                AiMessage.TextMessage("Your average daily spend for this ${humanPeriod(period)} is $currency$formatted. 📊")
             }
             "LARGEST_INCOME" -> AiMessage.TextMessage("I can find your biggest earnings. Try: \"What's my largest income this month?\"")
             "RECURRING_STATUS" -> AiMessage.TextMessage("I can check your recurring payments. This feature reads from your scheduled transactions.")
