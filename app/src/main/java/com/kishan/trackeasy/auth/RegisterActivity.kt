@@ -493,6 +493,13 @@ private fun SuccessContent(email: String, onRegisterSuccess: () -> Unit) {
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
+                        text = "Please check your junk or spam folder if you don't see it.",
+                        fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.6f),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
                         text = "Verification link sent to",
                         fontSize = 14.sp,
                         color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.8f)

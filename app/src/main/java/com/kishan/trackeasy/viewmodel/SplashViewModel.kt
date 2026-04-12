@@ -71,32 +71,35 @@ class SplashViewModel(
                 log("Saved theme = $savedTheme")
                 applyTheme(savedTheme)
 
-                // New: Early internet check
-                if (!hasInternet()) {
-                    log("No internet connection -> show NoInternet state")
-                    setState(SplashState.NoInternet)
-                    return@launch
-                }
-
-                // 2) Auth quick checks (local)
+                // 2) Auth & Local DataStore checks
                 val user = auth.currentUser
                 log("Auth.currentUser = ${user?.uid ?: "null"} (emailVerified=${user?.isEmailVerified})")
-                if (user == null || user.isEmailVerified == false) {
-                    log("User null or email not verified -> navigate to Login")
-                    setState(SplashState.NavigateLogin)
-                    return@launch
-                }
-
-                // 3) Local DataStore fast path (offline-safe)
+                
                 val localOnboardingDone = try { dataStore.onboardingDone.first() } catch (e: Exception) {
                     log("Failed reading DataStore onboardingDone: ${e.message}")
                     false
                 }
                 log("Local onboardingDone = $localOnboardingDone")
 
-                if (localOnboardingDone) {
-                    log("Local says onboarding done -> navigate Home")
+                // 3) Fast-path: Offline safe entry
+                if (user != null && user.isEmailVerified == true && localOnboardingDone) {
+                    log("Local says authenticated and onboarding done -> navigate Home")
                     setState(SplashState.NavigateHome)
+                    return@launch
+                }
+
+                // 4) If not authenticated or verified, we need Login
+                if (user == null || user.isEmailVerified == false) {
+                    log("User null or email not verified -> navigate to Login")
+                    setState(SplashState.NavigateLogin)
+                    return@launch
+                }
+                
+                // 5) At this point, user is logged in, but local onboarding is false. 
+                // We must check Firestore. This requires internet.
+                if (!hasInternet()) {
+                    log("No internet connection for remote fallback -> show NoInternet state")
+                    setState(SplashState.NoInternet)
                     return@launch
                 }
 

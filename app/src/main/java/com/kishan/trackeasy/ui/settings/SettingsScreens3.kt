@@ -207,9 +207,9 @@ fun EmailSheetContent(currentEmail: String, onDismiss: () -> Unit) {
                 Spacer(Modifier.width(12.dp))
                 Text(
                         if (isGoogleUser)
-                                "A verification email will be sent to your new address. You will be logged out and need to sign in again."
+                                "A verification email will be sent to your new address (check spam/junk). You will be logged out and need to sign in again."
                         else
-                                "You will be logged out after verification is sent. Check your new email and login with the new address.",
+                                "You will be logged out after verification is sent. Check your new email and spam folder, then login with the new address.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         lineHeight = 18.sp
@@ -289,7 +289,7 @@ fun EmailSheetContent(currentEmail: String, onDismiss: () -> Unit) {
 
                                 Toast.makeText(
                                                 context,
-                                                "Verification sent to $trimmedEmail. Check your email and login with new address.",
+                                                "Verification sent to $trimmedEmail. Check your inbox and spam folder, then login with new address.",
                                                 Toast.LENGTH_LONG
                                         )
                                         .show()

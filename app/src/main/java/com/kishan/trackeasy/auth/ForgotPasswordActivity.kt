@@ -287,24 +287,26 @@ fun ForgotPasswordScreen(
                                                     Log.d("ForgotPass", "User entered email (cleaned): $cleaned")
 
                                                     try {
-                                                        val methods = auth.fetchSignInMethodsForEmail(cleaned).await().signInMethods
-                                                        if (!methods.isNullOrEmpty()) {
+                                                        val emailDoc = db.collection("emails").document(cleaned).get().await()
+                                                        var exists = emailDoc.exists()
+                                                        if (!exists) {
+                                                            val usersSnap = db.collection("users").whereEqualTo("email", cleaned).limit(1).get().await()
+                                                            exists = !usersSnap.isEmpty
+                                                        }
+                                                        if (!exists) {
+                                                            val usersSnap2 = db.collection("users").whereEqualTo("email_lower", cleaned).limit(1).get().await()
+                                                            exists = !usersSnap2.isEmpty
+                                                        }
+                                                        
+                                                        if (exists) {
                                                             foundEmail = cleaned
-                                                            Log.d("ForgotPass", "Email exists in Auth: $foundEmail")
+                                                            Log.d("ForgotPass", "Email exists in db: $foundEmail")
                                                         } else {
-                                                            Log.d("ForgotPass", "Email NOT registered in Auth: $cleaned")
-                                                            try {
-                                                                auth.sendPasswordResetEmail(cleaned).await()
-                                                                foundEmail = cleaned
-                                                                Log.d("ForgotPass", "Fallback sendPasswordResetEmail succeeded for $cleaned")
-                                                                Toast.makeText(context, "Reset link sent to $cleaned", Toast.LENGTH_LONG).show()
-                                                            } catch (sendEx: Exception) {
-                                                                Log.w("ForgotPass", "Fallback sendPasswordResetEmail failed for $cleaned", sendEx)
-                                                                Toast.makeText(context, "No account found with that email", Toast.LENGTH_LONG).show()
-                                                            }
+                                                            Log.d("ForgotPass", "Email NOT registered in db: $cleaned")
+                                                            Toast.makeText(context, "No account found with that email", Toast.LENGTH_LONG).show()
                                                         }
                                                     } catch (e: Exception) {
-                                                        Log.w("ForgotPass", "fetchSignInMethodsForEmail failed for $cleaned", e)
+                                                        Log.w("ForgotPass", "Email lookup failed for $cleaned", e)
                                                         Toast.makeText(context, "Invalid email or lookup failed", Toast.LENGTH_SHORT).show()
                                                     }
                                                 } else {
@@ -371,22 +373,8 @@ fun ForgotPasswordScreen(
                                                                 Toast.makeText(context, "This username has no public email mapping. Try logging in with email.", Toast.LENGTH_LONG).show()
                                                             } else {
                                                                 val candidate = emailFromUsernameDoc.trim().lowercase()
-                                                                val methods = try { auth.fetchSignInMethodsForEmail(candidate).await().signInMethods } catch (e: Exception) { null }
-                                                                if (!methods.isNullOrEmpty()) {
-                                                                    foundEmail = candidate
-                                                                    Log.d("ForgotPass", "Username->email exists and registered in Auth: $foundEmail")
-                                                                } else {
-                                                                    Log.w("ForgotPass", "fetchSignInMethodsForEmail returned empty for $candidate")
-                                                                    try {
-                                                                        auth.sendPasswordResetEmail(candidate).await()
-                                                                        Log.d("ForgotPass", "Fallback sendPasswordResetEmail succeeded for $candidate")
-                                                                        foundEmail = candidate
-                                                                        Toast.makeText(context, "Reset link sent to $candidate", Toast.LENGTH_LONG).show()
-                                                                    } catch (sendEx: Exception) {
-                                                                        Log.w("ForgotPass", "Fallback sendPasswordResetEmail failed for $candidate: ${sendEx.message}")
-                                                                        Toast.makeText(context, "Account found but email not registered (data mismatch).", Toast.LENGTH_LONG).show()
-                                                                    }
-                                                                }
+                                                                foundEmail = candidate
+                                                                Log.d("ForgotPass", "Username->email found: $foundEmail")
                                                             }
                                                         }
                                                     } catch (e: Exception) {
@@ -543,6 +531,13 @@ private fun ResetSuccessContent(email: String, onBack: () -> Unit) {
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = colorScheme.onSurface // EXPLICIT COLOR FIX
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text(
+                        text = "Please check your junk or spam folder if you don't see it.",
+                        fontSize = 12.sp,
+                        color = colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
                     )
 
                     Spacer(Modifier.height(48.dp))

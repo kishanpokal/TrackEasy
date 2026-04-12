@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.expense
+package com.kishan.trackeasy.expense
 
 import com.kishan.trackeasy.data.UserPreferences
 import com.kishan.trackeasy.income.EditIncomeActivity
@@ -99,10 +99,10 @@ private fun formatTransactionAmount(amount: Double, currency: String): String {
 
 private fun formatCompactAmount(amount: Double, currency: String): String {
     val absVal = abs(amount)
+    val prefix = if (amount < 0) "-" else ""
     return when {
-        absVal >= 1_000_000_000 -> String.format(Locale.getDefault(), "$currency%.2fB", amount / 1_000_000_000)
-        absVal >= 1_000_000 -> String.format(Locale.getDefault(), "$currency%.2fM", amount / 1_000_000)
-        absVal >= 100_000 -> String.format(Locale.getDefault(), "$currency%.1fK", amount / 1_000)
+        absVal >= 1_00_00_000 -> String.format(Locale.getDefault(), "$prefix$currency%.2fCr", absVal / 1_00_00_000)
+        absVal >= 1_00_000 -> String.format(Locale.getDefault(), "$prefix$currency%.2fL", absVal / 1_00_000)
         else -> formatTransactionAmount(amount, currency)
     }
 }
