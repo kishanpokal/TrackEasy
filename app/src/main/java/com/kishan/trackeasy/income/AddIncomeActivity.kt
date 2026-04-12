@@ -276,11 +276,12 @@ class AddIncomeActivity : ComponentActivity() {
    ============================================================ */
 @Composable
 private fun LoadingScreen(color: Color) {
-    Box(
-        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).windowInsetsPadding(WindowInsets.systemBars).padding(top = 80.dp)
     ) {
-        CircularProgressIndicator(modifier = Modifier.size(50.dp), color = color, strokeWidth = 4.dp)
+        repeat(4) {
+            com.kishan.trackeasy.ui.components.SettingsItemSkeleton()
+        }
     }
 }
 

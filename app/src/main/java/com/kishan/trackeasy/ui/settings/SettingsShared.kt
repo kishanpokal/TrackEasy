@@ -140,7 +140,7 @@ fun ModernSettingItem(
                         // Clean unboxed icon
                         Icon(
                                 imageVector = icon,
-                                contentDescription = null,
+                                contentDescription = title,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(24.dp)
                         )
@@ -170,7 +170,7 @@ fun ModernSettingItem(
                         if (isClickable) {
                                 Icon(
                                         imageVector = Icons.Default.ChevronRight,
-                                        contentDescription = null,
+                                        contentDescription = "Navigate to $title",
                                         tint =
                                                 MaterialTheme.colorScheme.onSurfaceVariant.copy(
                                                         alpha = 0.5f
@@ -207,7 +207,7 @@ fun LogoutButton(onClick: () -> Unit) {
                 ) {
                         Icon(
                                 Icons.AutoMirrored.Filled.Logout,
-                                contentDescription = null,
+                                contentDescription = "Sign Out",
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(24.dp)
                         )
@@ -244,7 +244,7 @@ fun DeleteAccountButton(onClick: () -> Unit) {
                 ) {
                         Icon(
                                 Icons.Outlined.DeleteForever,
-                                contentDescription = null,
+                                contentDescription = "Delete Account",
                                 tint = MaterialTheme.colorScheme.error,
                                 modifier = Modifier.size(24.dp)
                         )
@@ -306,7 +306,7 @@ fun ThemeOptionCard(
                 ) {
                         Icon(
                                 icon,
-                                contentDescription = null,
+                                contentDescription = label,
                                 tint =
                                         if (isSelected) MaterialTheme.colorScheme.primary
                                         else MaterialTheme.colorScheme.onSurfaceVariant,

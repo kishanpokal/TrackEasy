@@ -55,9 +55,15 @@ class RecurringActivity : ComponentActivity() {
 
             TrackEasyTheme(themeMode = themeMode) {
                 if (!settings.isLoaded) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                        contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Color(0xFFFF9800))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(top = 80.dp)
+                    ) {
+                        repeat(3) {
+                            com.kishan.trackeasy.ui.components.SettingsItemSkeleton()
+                        }
                     }
                 } else if (!settings.userType.equals("pro", ignoreCase = true)) {
                     RecurringProUpsellScreen(
@@ -255,7 +261,7 @@ private fun HubActionCard(
 
             Icon(
                 Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = null,
+                contentDescription = "Navigate forward",
                 modifier = Modifier
                     .size(20.dp)
                     .scale(scaleX = -1f, scaleY = 1f), // Flip to make right arrow

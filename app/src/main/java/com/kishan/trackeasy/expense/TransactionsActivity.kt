@@ -49,6 +49,7 @@ import com.kishan.trackeasy.ui.theme.ThemeMode
 import com.kishan.trackeasy.ui.theme.TrackEasyTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import java.io.Serializable
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -163,8 +164,15 @@ class TransactionsActivity : ComponentActivity() {
 
             TrackEasyTheme(themeMode = when (userTheme ) { "dark" -> ThemeMode.DARK; "amoled" -> ThemeMode.AMOLED; else -> ThemeMode.LIGHT }) {
                 if (!settingsLoaded) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = walletColor)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(top = 80.dp)
+                    ) {
+                        repeat(6) {
+                            com.kishan.trackeasy.ui.components.TransactionItemSkeleton()
+                        }
                     }
                 } else {
                     TransactionsMainScreen(currency = currency, walletColor = walletColor, onBack = { finish() })
@@ -188,6 +196,7 @@ fun TransactionsMainScreen(currency: String, walletColor: Color, onBack: () -> U
     
     var selectedTransaction by remember { mutableStateOf<Transaction?>(null) }
     var showFilterSheet by remember { mutableStateOf(false) }
+    var transactionToDelete by remember { mutableStateOf<Transaction?>(null) }
     
     var isLoading by remember { mutableStateOf(true) }
     var startingBalance by remember { mutableStateOf(0.0) }
@@ -270,6 +279,18 @@ fun TransactionsMainScreen(currency: String, walletColor: Color, onBack: () -> U
         if (isAllFiltered) startingBalance + filteredIncome - filteredExpense else filteredIncome - filteredExpense
     }
 
+    var isRefreshing by remember { mutableStateOf(false) }
+    val pullRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    
+    if (pullRefreshState.isRefreshing) {
+        LaunchedEffect(true) {
+            isRefreshing = true
+            kotlinx.coroutines.delay(1000) // Fake delay since firestore is realtime
+            isRefreshing = false
+            pullRefreshState.endRefresh()
+        }
+    }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
@@ -282,10 +303,15 @@ fun TransactionsMainScreen(currency: String, walletColor: Color, onBack: () -> U
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(bottom = 80.dp)
+        Box(modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .nestedScroll(pullRefreshState.nestedScrollConnection)
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = 80.dp)
+            ) {
             item {
                 TransactionSummaryCard(
                     filterState = filterState,
@@ -307,7 +333,11 @@ fun TransactionsMainScreen(currency: String, walletColor: Color, onBack: () -> U
             }
 
             when {
-                isLoading -> item { Box(Modifier.fillMaxWidth().padding(48.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = walletColor) } }
+                isLoading -> {
+					items(5) {
+						com.kishan.trackeasy.ui.components.TransactionItemSkeleton()
+					}
+				}
                 filteredList.isEmpty() -> item { TransactionEmptyState(walletColor = walletColor) }
                 else -> {
                     val grouped = filteredList.groupBy { txnToDisplayDate(it) }
@@ -323,9 +353,17 @@ fun TransactionsMainScreen(currency: String, walletColor: Color, onBack: () -> U
                     }
                 }
             }
-        }
+        } // End LazyColumn
+        
+        androidx.compose.material3.pulltorefresh.PullToRefreshContainer(
+            state = pullRefreshState,
+            modifier = Modifier.align(Alignment.TopCenter),
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = walletColor
+        )
+    } // End Box
 
-        if (selectedTransaction != null) {
+    if (selectedTransaction != null) {
             TransactionDetailsBottomSheet(
                 transaction = selectedTransaction!!,
                 onDismiss = { selectedTransaction = null },
@@ -337,15 +375,39 @@ fun TransactionsMainScreen(currency: String, walletColor: Color, onBack: () -> U
                     selectedTransaction = null
                 },
                 onDelete = {
-                    val txn = selectedTransaction!!
-                    scope.launch {
-                        try {
-                            firestore.collection("users").document(uid!!)
-                                .collection(if (txn.type == "income") "incomes" else "expenses")
-                                .document(txn.id).delete().await()
-                            Toast.makeText(context, "Deleted successfully", Toast.LENGTH_SHORT).show()
-                            selectedTransaction = null
-                        } catch (e: Exception) { Toast.makeText(context, "Delete failed", Toast.LENGTH_SHORT).show() }
+                    transactionToDelete = selectedTransaction
+                }
+            )
+        }
+
+        if (transactionToDelete != null) {
+            AlertDialog(
+                onDismissRequest = { transactionToDelete = null },
+                title = { Text("Delete Transaction", fontWeight = FontWeight.Bold) },
+                text = { Text("Are you sure you want to delete this ${transactionToDelete!!.type}? This action cannot be undone.") },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val txn = transactionToDelete!!
+                            scope.launch {
+                                try {
+                                    firestore.collection("users").document(uid!!)
+                                        .collection(if (txn.type == "income") "incomes" else "expenses")
+                                        .document(txn.id).delete().await()
+                                    Toast.makeText(context, "Deleted successfully", Toast.LENGTH_SHORT).show()
+                                    selectedTransaction = null
+                                } catch (e: Exception) { Toast.makeText(context, "Delete failed", Toast.LENGTH_SHORT).show() }
+                                transactionToDelete = null
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
+                    ) {
+                        Text("Delete", color = MaterialTheme.colorScheme.onError)
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { transactionToDelete = null }) {
+                        Text("Cancel")
                     }
                 }
             )

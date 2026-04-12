@@ -77,6 +77,7 @@ import java.util.*
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 
 
 
@@ -177,15 +178,18 @@ fun GoalRoot(
 
 @Composable
 fun GoalLoadingScreen() {
-        Box(
-                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.Center
+        Column(
+                modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(top = 80.dp)
         ) {
-                CircularProgressIndicator(
-                        modifier = Modifier.size(48.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 3.dp
-                )
+                com.kishan.trackeasy.ui.components.SummaryCardSkeleton()
+                Spacer(Modifier.height(16.dp))
+                repeat(4) {
+                        com.kishan.trackeasy.ui.components.GoalCardSkeleton()
+                        Spacer(Modifier.height(8.dp))
+                }
         }
 }
 
@@ -336,10 +340,23 @@ fun GoalScreen(
         var editGoal by remember { mutableStateOf<Goal?>(null) }
         var goalToDelete by remember { mutableStateOf<Goal?>(null) }
         var showOverallDialog by remember { mutableStateOf(false) }
+        var showClearConfirmDialog by remember { mutableStateOf(false) }
         var showAddContribution by remember { mutableStateOf(false) }
         var selectedGoalForContribution by remember { mutableStateOf<Goal?>(null) }
         var showCategoryPicker by remember { mutableStateOf(false) }
         var userType by remember { mutableStateOf("normal") }
+
+        // Pull to refresh
+        var isRefreshing by remember { mutableStateOf(false) }
+        val pullRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+        if (pullRefreshState.isRefreshing) {
+                LaunchedEffect(true) {
+                        isRefreshing = true
+                        kotlinx.coroutines.delay(1000)
+                        isRefreshing = false
+                        pullRefreshState.endRefresh()
+                }
+        }
 
         val goalsRef = db.collection("users").document(uid).collection("goals")
         val contributionsRef = db.collection("users").document(uid).collection("contributions")
@@ -450,54 +467,7 @@ fun GoalScreen(
                                 },
                                 actions = {
                                         IconButton(
-                                                onClick = {
-                                                        scope.launch {
-                                                                try {
-                                                                        goalsRef.whereEqualTo(
-                                                                                        "ownerId",
-                                                                                        uid
-                                                                                )
-                                                                                .get()
-                                                                                .await()
-                                                                                .documents
-                                                                                .forEach {
-                                                                                        it.reference
-                                                                                                .delete()
-                                                                                }
-                                                                        contributionsRef
-                                                                                .whereEqualTo(
-                                                                                        "ownerId",
-                                                                                        uid
-                                                                                )
-                                                                                .get()
-                                                                                .await()
-                                                                                .documents
-                                                                                .forEach {
-                                                                                        it.reference
-                                                                                                .delete()
-                                                                                }
-                                                                        WorkManager.getInstance(
-                                                                                        context
-                                                                                )
-                                                                                .cancelAllWorkByTag(
-                                                                                        "goal_owner_$uid"
-                                                                                )
-                                                                        Toast.makeText(
-                                                                                        context,
-                                                                                        "All goals cleared",
-                                                                                        Toast.LENGTH_SHORT
-                                                                                )
-                                                                                .show()
-                                                                } catch (e: Exception) {
-                                                                        Toast.makeText(
-                                                                                        context,
-                                                                                        "Failed: ${e.message}",
-                                                                                        Toast.LENGTH_SHORT
-                                                                                )
-                                                                                .show()
-                                                                }
-                                                        }
-                                                },
+                                                onClick = { showClearConfirmDialog = true },
                                                 modifier =
                                                         Modifier.padding(end = 4.dp)
                                                                 .size(40.dp)
@@ -570,29 +540,49 @@ fun GoalScreen(
                                 Modifier.fillMaxSize()
                                         .padding(padding)
                                         .background(MaterialTheme.colorScheme.background)
+                                        .nestedScroll(pullRefreshState.nestedScrollConnection)
                 ) {
+                        if (showClearConfirmDialog) {
+                                AlertDialog(
+                                        onDismissRequest = { showClearConfirmDialog = false },
+                                        title = { Text("Clear All Goals") },
+                                        text = { Text("Are you sure you want to clear all goals? This action cannot be undone.") },
+                                        confirmButton = {
+                                                TextButton(
+                                                        onClick = {
+                                                                showClearConfirmDialog = false
+                                                                scope.launch {
+                                                                        try {
+                                                                                goalsRef.whereEqualTo("ownerId", uid).get().await().documents.forEach { it.reference.delete() }
+                                                                                contributionsRef.whereEqualTo("ownerId", uid).get().await().documents.forEach { it.reference.delete() }
+                                                                                WorkManager.getInstance(context).cancelAllWorkByTag("goal_owner_$uid")
+                                                                                Toast.makeText(context, "All goals cleared", Toast.LENGTH_SHORT).show()
+                                                                        } catch (e: Exception) {
+                                                                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                                                        }
+                                                                }
+                                                        }
+                                                ) {
+                                                        Text("Clear All", color = Color(0xFFFF5252))
+                                                }
+                                        },
+                                        dismissButton = {
+                                                TextButton(onClick = { showClearConfirmDialog = false }) {
+                                                        Text("Cancel")
+                                                }
+                                        }
+                                )
+                        }
+
                         if (isLoading) {
-                                Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
+                                Column(
+                                        modifier = Modifier.fillMaxSize().padding(top = 8.dp),
                                 ) {
-                                        Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.Center
-                                        ) {
-                                                CircularProgressIndicator(
-                                                        modifier = Modifier.size(48.dp),
-                                                        color = walletColor,
-                                                        strokeWidth = 3.dp
-                                                )
-                                                Spacer(modifier = Modifier.height(16.dp))
-                                                Text(
-                                                        "Loading goals...",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color =
-                                                                MaterialTheme.colorScheme
-                                                                        .onSurfaceVariant
-                                                )
+                                        com.kishan.trackeasy.ui.components.SummaryCardSkeleton()
+                                        Spacer(Modifier.height(16.dp))
+                                        repeat(4) {
+                                                com.kishan.trackeasy.ui.components.GoalCardSkeleton()
+                                                Spacer(Modifier.height(8.dp))
                                         }
                                 }
                         } else {
@@ -916,6 +906,12 @@ fun GoalScreen(
                                         item { Spacer(Modifier.height(80.dp)) }
                                 }
                         }
+
+                        // Pull-to-refresh indicator
+                        androidx.compose.material3.pulltorefresh.PullToRefreshContainer(
+                                state = pullRefreshState,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                        )
                 }
         }
 

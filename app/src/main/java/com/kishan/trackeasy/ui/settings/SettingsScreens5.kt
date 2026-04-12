@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ui.settings
+package com.kishan.trackeasy.ui.settings
 import com.kishan.trackeasy.home.UserData
 import com.kishan.trackeasy.profile.SettingsSheet
 import com.kishan.trackeasy.profile.SettingsDest
@@ -7,8 +7,6 @@ import com.kishan.trackeasy.legal.PrivacyPolicyActivity
 import com.kishan.trackeasy.legal.TermsOfUseActivity
 import com.kishan.trackeasy.onboarding.EditOnboardingActivity
 import com.kishan.trackeasy.categories.ManageCategoriesActivity
-import com.kishan.trackeasy.ai.ui.AiChatActivity
-import com.kishan.trackeasy.ai.legacy.ModelManager
 
 import android.content.Context
 import android.content.Intent
@@ -209,23 +207,10 @@ fun MainSettingsScreen(
                                 icon = Icons.Outlined.Category,
                                 title = "Manage Categories",
                                 subtitle = "Customize expense, income & goal categories",
-                                onClick = {
-                                        context.startActivity(
-                                                Intent(context, ManageCategoriesActivity::class.java)
-                                        )
-                                }
-                        )
-                        val aiPrefs = context.getSharedPreferences(ModelManager.PREFS_NAME, Context.MODE_PRIVATE)
-                        val aiDownloaded = aiPrefs.getBoolean("ai_model_downloaded_$uid", false)
-                        ModernSettingItem(
-                                icon = Icons.Outlined.AutoAwesome,
-                                title = "AI Settings",
-                                subtitle = if (aiDownloaded) "On-device AI active â€” tap to manage"
-                                           else "Tap to set up on-device AI",
                                 showDivider = false,
                                 onClick = {
                                         context.startActivity(
-                                                Intent(context, AiChatActivity::class.java)
+                                                Intent(context, ManageCategoriesActivity::class.java)
                                         )
                                 }
                         )

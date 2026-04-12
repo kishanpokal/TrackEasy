@@ -61,6 +61,7 @@ import com.google.firebase.firestore.FirebaseFirestore
 import com.kishan.trackeasy.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.tasks.await
+import com.kishan.trackeasy.ui.components.debouncedClickable
 
 /* ==================== DATA CLASSES ==================== */
 
@@ -299,7 +300,7 @@ fun AppNavigationBar(
                         0.45f to Color.Transparent
                     )
                 )
-                .clickable(
+                .debouncedClickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
                 ) {
@@ -453,7 +454,7 @@ fun GlassNavItem(
         modifier = Modifier
             .width(60.dp)
             .clip(RoundedCornerShape(18.dp))
-            .clickable(
+            .debouncedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null
             ) { onClick() }
@@ -672,7 +673,7 @@ fun PlannerOptionCard(
             ) {
                 Icon(
                     icon,
-                    contentDescription = null,
+                    contentDescription = title,
                     tint = backgroundColor,
                     modifier = Modifier.size(26.dp)
                 )

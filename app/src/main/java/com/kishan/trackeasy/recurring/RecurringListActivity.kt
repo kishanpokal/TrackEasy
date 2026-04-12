@@ -65,9 +65,15 @@ class RecurringListActivity : ComponentActivity() {
 
             TrackEasyTheme(themeMode = themeMode) {
                 if (!settings.isLoaded) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                        contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Color(0xFFFF9800))
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(top = 80.dp)
+                    ) {
+                        repeat(5) {
+                            com.kishan.trackeasy.ui.components.TransactionItemSkeleton()
+                        }
                     }
                 } else if (!settings.userType.equals("pro", ignoreCase = true)) {
                     RecurringProUpsellScreen(

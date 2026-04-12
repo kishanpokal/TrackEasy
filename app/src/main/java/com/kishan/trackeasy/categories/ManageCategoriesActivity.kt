@@ -133,11 +133,15 @@ class ManageCategoriesActivity : ComponentActivity() {
                         onBack = { finish() }
                     )
                 } else {
-                    Box(
-                        modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(MaterialTheme.colorScheme.background)
+                            .padding(top = 80.dp)
                     ) {
-                        CircularProgressIndicator(color = Color(0xFFFF9800))
+                        repeat(5) {
+                            com.kishan.trackeasy.ui.components.SettingsItemSkeleton()
+                        }
                     }
                 }
             }

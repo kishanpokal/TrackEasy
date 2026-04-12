@@ -299,18 +299,16 @@ LOADING SCREEN
 ============================================================ */
 @Composable
 private fun LoadingScreen(color: Color) {
-    Box(
+    Column(
             modifier =
                     Modifier.fillMaxSize()
                             .background(MaterialTheme.colorScheme.background)
-                            .windowInsetsPadding(WindowInsets.systemBars),
-            contentAlignment = Alignment.Center
+                            .windowInsetsPadding(WindowInsets.systemBars)
+                            .padding(top = 80.dp)
     ) {
-        CircularProgressIndicator(
-                modifier = Modifier.size(50.dp),
-                color = color,
-                strokeWidth = 4.dp
-        )
+        repeat(4) {
+            com.kishan.trackeasy.ui.components.SettingsItemSkeleton()
+        }
     }
 }
 

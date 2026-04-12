@@ -94,6 +94,7 @@ import java.util.*
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 
 
 data class Budget(
@@ -452,15 +453,18 @@ fun BudgetRoot(
 
 @Composable
 fun BudgetLoadingScreen() {
-        Box(
-                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.Center
+        Column(
+                modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(top = 80.dp)
         ) {
-                CircularProgressIndicator(
-                        modifier = Modifier.size(48.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        strokeWidth = 3.dp
-                )
+                com.kishan.trackeasy.ui.components.SummaryCardSkeleton()
+                Spacer(Modifier.height(16.dp))
+                repeat(4) {
+                        com.kishan.trackeasy.ui.components.BudgetCardSkeleton()
+                        Spacer(Modifier.height(8.dp))
+                }
         }
 }
 
@@ -504,7 +508,20 @@ fun BudgetScreen(
         var overallLimit by remember { mutableStateOf(0.0) }
         var editBudget by remember { mutableStateOf<Budget?>(null) }
         var showOverallDialog by remember { mutableStateOf(false) }
+        var showClearConfirmDialog by remember { mutableStateOf(false) }
         var budgetToDelete by remember { mutableStateOf<Budget?>(null) }
+
+        // Pull to refresh
+        var isRefreshing by remember { mutableStateOf(false) }
+        val pullRefreshState = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+        if (pullRefreshState.isRefreshing) {
+                LaunchedEffect(true) {
+                        isRefreshing = true
+                        kotlinx.coroutines.delay(1000)
+                        isRefreshing = false
+                        pullRefreshState.endRefresh()
+                }
+        }
 
         val monthKey = currentMonthKey()
         val expenseListener = remember { mutableStateOf<ListenerRegistration?>(null) }
@@ -671,59 +688,7 @@ fun BudgetScreen(
                                 },
                                 actions = {
                                         IconButton(
-                                                onClick = {
-                                                        scope.launch {
-                                                                try {
-                                                                        val budgetRef =
-                                                                                db.collection(
-                                                                                                "users"
-                                                                                        )
-                                                                                        .document(
-                                                                                                uid
-                                                                                        )
-                                                                                        .collection(
-                                                                                                "budgets"
-                                                                                        )
-                                                                        budgetRef
-                                                                                .whereEqualTo(
-                                                                                        "ownerId",
-                                                                                        uid
-                                                                                )
-                                                                                .whereEqualTo(
-                                                                                        "monthKey",
-                                                                                        monthKey
-                                                                                )
-                                                                                .get()
-                                                                                .await()
-                                                                                .documents
-                                                                                .forEach {
-                                                                                        it.reference
-                                                                                                .delete()
-                                                                                }
-                                                                        budgetRef
-                                                                                .document(
-                                                                                        "overall_${monthKey}"
-                                                                                )
-                                                                                .delete()
-                                                                                .await()
-                                                                        budgets = emptyList()
-                                                                        overallLimit = 0.0
-                                                                        Toast.makeText(
-                                                                                        context,
-                                                                                        "All budgets reset",
-                                                                                        Toast.LENGTH_SHORT
-                                                                                )
-                                                                                .show()
-                                                                } catch (e: Exception) {
-                                                                        Toast.makeText(
-                                                                                        context,
-                                                                                        "Failed: ${e.message}",
-                                                                                        Toast.LENGTH_SHORT
-                                                                                )
-                                                                                .show()
-                                                                }
-                                                        }
-                                                },
+                                                onClick = { showClearConfirmDialog = true },
                                                 modifier =
                                                         Modifier.padding(end = 4.dp)
                                                                 .size(40.dp)
@@ -798,29 +763,55 @@ fun BudgetScreen(
                                 Modifier.fillMaxSize()
                                         .padding(padding)
                                         .background(MaterialTheme.colorScheme.background)
+                                        .nestedScroll(pullRefreshState.nestedScrollConnection)
                 ) {
+                        if (showClearConfirmDialog) {
+                                AlertDialog(
+                                        onDismissRequest = { showClearConfirmDialog = false },
+                                        title = { Text("Clear All Budgets") },
+                                        text = { Text("Are you sure you want to clear all budgets? This action cannot be undone.") },
+                                        confirmButton = {
+                                                TextButton(
+                                                        onClick = {
+                                                                showClearConfirmDialog = false
+                                                                scope.launch {
+                                                                        try {
+                                                                                db.collection("users").document(uid).collection("budgets")
+                                                                                        .whereEqualTo("ownerId", uid)
+                                                                                        .whereEqualTo("monthKey", monthKey)
+                                                                                        .get()
+                                                                                        .await()
+                                                                                        .documents
+                                                                                        .forEach { it.reference.delete() }
+                                                                                budgets = emptyList()
+                                                                                overallLimit = 0.0
+                                                                                Toast.makeText(context, "All budgets reset", Toast.LENGTH_SHORT).show()
+                                                                        } catch (e: Exception) {
+                                                                                Toast.makeText(context, "Failed: ${e.message}", Toast.LENGTH_SHORT).show()
+                                                                        }
+                                                                }
+                                                        }
+                                                ) {
+                                                        Text("Clear All", color = Color(0xFFFF5252))
+                                                }
+                                        },
+                                        dismissButton = {
+                                                TextButton(onClick = { showClearConfirmDialog = false }) {
+                                                        Text("Cancel")
+                                                }
+                                        }
+                                )
+                        }
+
                         if (isLoading) {
-                                Box(
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentAlignment = Alignment.Center
+                                Column(
+                                        modifier = Modifier.fillMaxSize().padding(top = 8.dp),
                                 ) {
-                                        Column(
-                                                horizontalAlignment = Alignment.CenterHorizontally,
-                                                verticalArrangement = Arrangement.Center
-                                        ) {
-                                                CircularProgressIndicator(
-                                                        modifier = Modifier.size(48.dp),
-                                                        color = walletColor,
-                                                        strokeWidth = 3.dp
-                                                )
-                                                Spacer(modifier = Modifier.height(16.dp))
-                                                Text(
-                                                        "Loading budgets...",
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color =
-                                                                MaterialTheme.colorScheme
-                                                                        .onSurfaceVariant
-                                                )
+                                        com.kishan.trackeasy.ui.components.SummaryCardSkeleton()
+                                        Spacer(Modifier.height(16.dp))
+                                        repeat(4) {
+                                                com.kishan.trackeasy.ui.components.BudgetCardSkeleton()
+                                                Spacer(Modifier.height(8.dp))
                                         }
                                 }
                         } else {
@@ -1158,6 +1149,12 @@ fun BudgetScreen(
                                         item { Spacer(Modifier.height(80.dp)) }
                                 }
                         }
+
+                        // Pull-to-refresh indicator
+                        androidx.compose.material3.pulltorefresh.PullToRefreshContainer(
+                                state = pullRefreshState,
+                                modifier = Modifier.align(Alignment.TopCenter),
+                        )
                 }
         }
 

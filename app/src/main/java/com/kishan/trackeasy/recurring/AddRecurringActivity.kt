@@ -72,9 +72,10 @@ class AddRecurringActivity : ComponentActivity() {
 
             TrackEasyTheme(themeMode = themeMode) {
                 if (!settings.isLoaded) {
-                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                        contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Color(0xFFFF9800))
+                    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(top = 80.dp)) {
+                        repeat(4) {
+                            com.kishan.trackeasy.ui.components.SettingsItemSkeleton()
+                        }
                     }
                 } else if (!settings.userType.equals("pro", ignoreCase = true)) {
                     RecurringProUpsellScreen(
@@ -521,7 +522,7 @@ private fun PremiumTextField(
         ) {
             if (leadingIcon != null) {
                 Icon(
-                    leadingIcon, contentDescription = null,
+                    leadingIcon, contentDescription = placeholder,
                     modifier = Modifier.size(20.dp),
                     tint = accent.copy(alpha = 0.7f)
                 )

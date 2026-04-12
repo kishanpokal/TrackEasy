@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ui.settings
+package com.kishan.trackeasy.ui.settings
 
 import com.kishan.trackeasy.auth.LoginActivity
 
@@ -72,7 +72,7 @@ fun DeleteAccountSheetContent(onDismiss: () -> Unit) {
                 ) {
                     Icon(
                             Icons.Outlined.DeleteForever,
-                            contentDescription = null,
+                            contentDescription = "Delete account warning",
                             tint = MaterialTheme.colorScheme.error,
                             modifier = Modifier.size(32.dp)
                     )
@@ -105,7 +105,7 @@ fun DeleteAccountSheetContent(onDismiss: () -> Unit) {
             ) {
                 Icon(
                         Icons.Outlined.Warning,
-                        contentDescription = null,
+                        contentDescription = "Warning",
                         tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.size(24.dp)
                 )

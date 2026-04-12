@@ -85,7 +85,12 @@ import kotlinx.coroutines.launch
 
 /** Formats extremely large numbers into a compact, readable string (e.g., 1.5M, 10B) */
 fun formatAmount(amount: Double): String {
-        return com.kishan.trackeasy.utils.CurrencyUtils.formatCompactAmount(amount)
+        val absVal = kotlin.math.abs(amount)
+        return if (absVal >= 10_00_000) {
+                com.kishan.trackeasy.utils.CurrencyUtils.formatCompactAmount(amount)
+        } else {
+                com.kishan.trackeasy.utils.CurrencyUtils.formatAmount(amount)
+        }
 }
 
 fun DocumentSnapshot.safeGetCreatedAtMillis(): Long {
@@ -596,8 +601,13 @@ class MainActivity : ComponentActivity() {
                                 if (userData?.currency == "INR") "₹"
                                 else userData?.currency.orEmpty()
                         TrackEasyTheme(themeMode = themeMode) {
-                                if (isLoading) {
-                                        TrackEasyLoadingScreen()
+                            if (isLoading) {
+                                        Column(modifier = Modifier.fillMaxSize()) {
+                                                com.kishan.trackeasy.ui.components.BalanceCardSkeleton()
+                                                repeat(5) {
+                                                        com.kishan.trackeasy.ui.components.TransactionItemSkeleton()
+                                                }
+                                        }
                                 } else if (userData == null || uid == null) {
                                         ErrorScreen()
                                 } else {
@@ -743,10 +753,18 @@ data class Expense(
 
 @Composable
 fun TrackEasyLoadingScreen() {
-        Box(
-                modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background),
-                contentAlignment = Alignment.Center
-        ) { CircularProgressIndicator() }
+        Column(
+                modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(top = 80.dp)
+        ) {
+                com.kishan.trackeasy.ui.components.BalanceCardSkeleton()
+                Spacer(Modifier.height(16.dp))
+                repeat(5) {
+                        com.kishan.trackeasy.ui.components.TransactionItemSkeleton()
+                }
+        }
 }
 
 @Composable
