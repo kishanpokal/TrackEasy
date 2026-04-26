@@ -1,0 +1,1488 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TrackEasy – Project Presentation</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #FF9800;
+            --primary-dark: #E65100;
+            --primary-light: #FFE0B2;
+            --accent: #00BCD4;
+            --bg-dark: #0a0a0f;
+            --bg-card: #14141f;
+            --bg-surface: #1a1a2e;
+            --text-primary: #ffffff;
+            --text-secondary: #a0a0b8;
+            --gradient-1: linear-gradient(135deg, #FF9800, #FF5722);
+            --gradient-2: linear-gradient(135deg, #00BCD4, #2196F3);
+            --gradient-3: linear-gradient(135deg, #9C27B0, #E91E63);
+            --gradient-4: linear-gradient(135deg, #4CAF50, #00BCD4);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg-dark);
+            color: var(--text-primary);
+            overflow: hidden;
+            height: 100vh;
+            width: 100vw;
+        }
+
+        /* ─── SLIDE CONTAINER ─────────────────────────────────────── */
+        .slides-container {
+            width: 100vw;
+            height: 100vh;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .slide {
+            position: absolute;
+            top: 0; left: 0;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 60px 80px;
+            opacity: 0;
+            transform: translateX(100px);
+            transition: all 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+            pointer-events: none;
+            background: var(--bg-dark);
+        }
+
+        .slide.active {
+            opacity: 1;
+            transform: translateX(0);
+            pointer-events: all;
+        }
+
+        .slide.exit-left {
+            opacity: 0;
+            transform: translateX(-100px);
+        }
+
+        /* ─── BACKGROUNDS ─────────────────────────────────────────── */
+        .slide::before {
+            content: '';
+            position: absolute;
+            top: -50%; right: -30%;
+            width: 600px; height: 600px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,152,0,0.06), transparent 70%);
+            pointer-events: none;
+        }
+
+        .slide::after {
+            content: '';
+            position: absolute;
+            bottom: -40%; left: -20%;
+            width: 500px; height: 500px;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(0,188,212,0.05), transparent 70%);
+            pointer-events: none;
+        }
+
+        /* ─── TYPOGRAPHY ──────────────────────────────────────────── */
+        .slide-number {
+            position: absolute;
+            top: 30px; left: 40px;
+            font-size: 13px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            letter-spacing: 2px;
+            text-transform: uppercase;
+        }
+
+        .slide-tag {
+            display: inline-block;
+            padding: 6px 16px;
+            border-radius: 100px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+            margin-bottom: 20px;
+        }
+
+        .tag-orange { background: rgba(255,152,0,0.15); color: #FF9800; border: 1px solid rgba(255,152,0,0.3); }
+        .tag-cyan { background: rgba(0,188,212,0.15); color: #00BCD4; border: 1px solid rgba(0,188,212,0.3); }
+        .tag-purple { background: rgba(156,39,176,0.15); color: #CE93D8; border: 1px solid rgba(156,39,176,0.3); }
+        .tag-green { background: rgba(76,175,80,0.15); color: #81C784; border: 1px solid rgba(76,175,80,0.3); }
+        .tag-red { background: rgba(244,67,54,0.15); color: #EF9A9A; border: 1px solid rgba(244,67,54,0.3); }
+
+        h1 {
+            font-size: 56px;
+            font-weight: 800;
+            line-height: 1.15;
+            margin-bottom: 20px;
+            letter-spacing: -1.5px;
+        }
+
+        h2 {
+            font-size: 42px;
+            font-weight: 700;
+            line-height: 1.2;
+            margin-bottom: 16px;
+            letter-spacing: -1px;
+        }
+
+        h3 {
+            font-size: 28px;
+            font-weight: 600;
+            margin-bottom: 12px;
+        }
+
+        .subtitle {
+            font-size: 20px;
+            color: var(--text-secondary);
+            line-height: 1.6;
+            max-width: 700px;
+        }
+
+        .highlight {
+            background: var(--gradient-1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        .highlight-cyan {
+            background: var(--gradient-2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* ─── CARDS & GRIDS ───────────────────────────────────────── */
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 24px;
+            width: 100%;
+            max-width: 1100px;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr;
+            gap: 20px;
+            width: 100%;
+            max-width: 1100px;
+        }
+
+        .grid-4 {
+            display: grid;
+            grid-template-columns: 1fr 1fr 1fr 1fr;
+            gap: 16px;
+            width: 100%;
+            max-width: 1100px;
+        }
+
+        .card {
+            background: var(--bg-card);
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 16px;
+            padding: 28px;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card:hover {
+            transform: translateY(-4px);
+            border-color: rgba(255,152,0,0.3);
+            box-shadow: 0 8px 32px rgba(255,152,0,0.1);
+        }
+
+        .card-icon {
+            width: 48px; height: 48px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            margin-bottom: 16px;
+        }
+
+        .card h3 { font-size: 18px; margin-bottom: 8px; }
+        .card p { font-size: 14px; color: var(--text-secondary); line-height: 1.6; }
+
+        /* ─── FLOW DIAGRAM ────────────────────────────────────────── */
+        .flow-container {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            width: 100%;
+            max-width: 1200px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .flow-step {
+            background: var(--bg-card);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 14px;
+            padding: 20px 24px;
+            text-align: center;
+            min-width: 140px;
+            flex: 1;
+            max-width: 200px;
+        }
+
+        .flow-step .step-num {
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            background: var(--gradient-1);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .flow-step h4 {
+            font-size: 13px;
+            font-weight: 600;
+            margin-bottom: 6px;
+        }
+
+        .flow-step p { font-size: 11px; color: var(--text-secondary); }
+
+        .flow-arrow {
+            font-size: 20px;
+            color: var(--primary);
+            flex-shrink: 0;
+        }
+
+        /* ─── CODE BLOCK ──────────────────────────────────────────── */
+        .code-block {
+            background: #0d0d18;
+            border: 1px solid rgba(255,255,255,0.06);
+            border-radius: 12px;
+            padding: 24px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            line-height: 1.7;
+            overflow-x: auto;
+            width: 100%;
+            max-width: 900px;
+        }
+
+        .code-block .keyword { color: #c792ea; }
+        .code-block .string { color: #c3e88d; }
+        .code-block .comment { color: #546e7a; }
+        .code-block .function { color: #82aaff; }
+        .code-block .type { color: #ffcb6b; }
+        .code-block .number { color: #f78c6c; }
+
+        /* ─── TECH STACK BADGES ───────────────────────────────────── */
+        .tech-badges {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+        }
+
+        .tech-badge {
+            background: var(--bg-surface);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 10px;
+            padding: 12px 20px;
+            font-size: 13px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .tech-badge:hover {
+            border-color: rgba(255,152,0,0.4);
+            background: rgba(255,152,0,0.06);
+        }
+
+        .tech-badge .badge-dot {
+            width: 8px; height: 8px;
+            border-radius: 50%;
+        }
+
+        /* ─── ARCHITECTURE DIAGRAM ────────────────────────────────── */
+        .arch-layer {
+            width: 100%;
+            max-width: 900px;
+            padding: 14px 24px;
+            border-radius: 12px;
+            margin: 6px 0;
+            display: flex;
+            align-items: center;
+            gap: 16px;
+            font-size: 14px;
+            font-weight: 500;
+        }
+
+        .arch-label {
+            font-size: 11px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1.5px;
+            min-width: 100px;
+            color: rgba(255,255,255,0.7);
+        }
+
+        .arch-items {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .arch-item {
+            background: rgba(255,255,255,0.06);
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-size: 12px;
+        }
+
+        /* ─── STAT CARDS ──────────────────────────────────────────── */
+        .stat-card {
+            text-align: center;
+            padding: 28px 16px;
+        }
+
+        .stat-value {
+            font-size: 42px;
+            font-weight: 800;
+            margin-bottom: 6px;
+        }
+
+        .stat-label {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+        }
+
+        /* ─── TIMELINE ────────────────────────────────────────────── */
+        .timeline {
+            position: relative;
+            width: 100%;
+            max-width: 800px;
+        }
+
+        .timeline::before {
+            content: '';
+            position: absolute;
+            left: 20px;
+            top: 0; bottom: 0;
+            width: 2px;
+            background: linear-gradient(to bottom, var(--primary), var(--accent));
+        }
+
+        .timeline-item {
+            padding-left: 56px;
+            margin-bottom: 28px;
+            position: relative;
+        }
+
+        .timeline-item::before {
+            content: '';
+            position: absolute;
+            left: 14px; top: 6px;
+            width: 14px; height: 14px;
+            border-radius: 50%;
+            background: var(--primary);
+            border: 3px solid var(--bg-dark);
+        }
+
+        .timeline-item h4 { font-size: 16px; margin-bottom: 4px; }
+        .timeline-item p { font-size: 13px; color: var(--text-secondary); line-height: 1.5; }
+
+        /* ─── TWO COLUMN LAYOUT ───────────────────────────────────── */
+        .two-col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 40px;
+            width: 100%;
+            max-width: 1100px;
+            align-items: start;
+        }
+
+        .col-content { padding-right: 20px; }
+
+        /* ─── BULLET LIST ─────────────────────────────────────────── */
+        .bullet-list {
+            list-style: none;
+            padding: 0;
+        }
+
+        .bullet-list li {
+            padding: 10px 0;
+            font-size: 15px;
+            display: flex;
+            align-items: flex-start;
+            gap: 12px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        .bullet-list li::before {
+            content: '▸';
+            color: var(--primary);
+            font-weight: 700;
+            flex-shrink: 0;
+            margin-top: 1px;
+        }
+
+        .bullet-list li strong { color: var(--text-primary); }
+
+        /* ─── NAVIGATION ──────────────────────────────────────────── */
+        .nav-bar {
+            position: fixed;
+            bottom: 0; left: 0; right: 0;
+            height: 56px;
+            background: rgba(10,10,15,0.9);
+            backdrop-filter: blur(20px);
+            border-top: 1px solid rgba(255,255,255,0.06);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 40px;
+            z-index: 100;
+        }
+
+        .nav-btn {
+            background: none;
+            border: 1px solid rgba(255,255,255,0.12);
+            color: var(--text-primary);
+            padding: 8px 20px;
+            border-radius: 8px;
+            font-family: 'Inter', sans-serif;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .nav-btn:hover {
+            background: rgba(255,152,0,0.1);
+            border-color: var(--primary);
+        }
+
+        .nav-btn:disabled {
+            opacity: 0.3;
+            cursor: not-allowed;
+        }
+
+        .progress-bar {
+            flex: 1;
+            margin: 0 24px;
+            height: 3px;
+            background: rgba(255,255,255,0.06);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+
+        .progress-fill {
+            height: 100%;
+            background: var(--gradient-1);
+            border-radius: 4px;
+            transition: width 0.5s cubic-bezier(0.16, 1, 0.3, 1);
+        }
+
+        .slide-counter {
+            font-size: 13px;
+            color: var(--text-secondary);
+            font-weight: 500;
+            min-width: 60px;
+            text-align: center;
+        }
+
+        /* ─── OCR PIPELINE DIAGRAM ────────────────────────────────── */
+        .pipeline-box {
+            background: var(--bg-card);
+            border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 14px;
+            padding: 20px;
+            position: relative;
+        }
+
+        .pipeline-box h4 {
+            font-size: 14px;
+            font-weight: 600;
+            margin-bottom: 6px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .pipeline-box p {
+            font-size: 12px;
+            color: var(--text-secondary);
+            line-height: 1.5;
+        }
+
+        .pipeline-box .pipe-icon {
+            width: 28px; height: 28px;
+            border-radius: 8px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 14px;
+        }
+
+        /* ─── COVER SLIDE ─────────────────────────────────────────── */
+        .cover-bg {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            overflow: hidden;
+        }
+
+        .cover-bg .orb {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(80px);
+            animation: float 8s ease-in-out infinite;
+        }
+
+        .cover-bg .orb-1 {
+            width: 400px; height: 400px;
+            background: rgba(255,152,0,0.12);
+            top: -100px; right: -50px;
+            animation-delay: 0s;
+        }
+
+        .cover-bg .orb-2 {
+            width: 300px; height: 300px;
+            background: rgba(0,188,212,0.08);
+            bottom: -80px; left: -40px;
+            animation-delay: 3s;
+        }
+
+        .cover-bg .orb-3 {
+            width: 250px; height: 250px;
+            background: rgba(156,39,176,0.06);
+            top: 40%; left: 60%;
+            animation-delay: 5s;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translate(0, 0) scale(1); }
+            50% { transform: translate(20px, -20px) scale(1.05); }
+        }
+
+        /* ─── RESPONSIVE ──────────────────────────────────────────── */
+        .slide-content {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+
+        .text-left { text-align: left; align-items: flex-start; }
+
+        /* ─── ANIM CLASSES ────────────────────────────────────────── */
+        .fade-in-up {
+            animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(30px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .delay-1 { animation-delay: 0.15s; }
+        .delay-2 { animation-delay: 0.3s; }
+        .delay-3 { animation-delay: 0.45s; }
+        .delay-4 { animation-delay: 0.6s; }
+
+        /* ─── OCR DETECTION TABLE ─────────────────────────────────── */
+        .detection-table {
+            width: 100%;
+            max-width: 1000px;
+            border-collapse: separate;
+            border-spacing: 0;
+            overflow: hidden;
+            border-radius: 12px;
+            border: 1px solid rgba(255,255,255,0.06);
+        }
+
+        .detection-table th {
+            background: rgba(255,152,0,0.1);
+            padding: 12px 20px;
+            font-size: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            color: var(--primary);
+            text-align: left;
+        }
+
+        .detection-table td {
+            padding: 12px 20px;
+            font-size: 13px;
+            border-top: 1px solid rgba(255,255,255,0.04);
+            color: var(--text-secondary);
+        }
+
+        .detection-table tr:nth-child(even) td {
+            background: rgba(255,255,255,0.02);
+        }
+
+        .detection-table td:first-child {
+            color: var(--text-primary);
+            font-weight: 500;
+        }
+
+        /* ─── MEMBER CARD ─────────────────────────────────────────── */
+        .member-card {
+            text-align: center;
+            padding: 24px;
+        }
+
+        .member-avatar {
+            width: 72px; height: 72px;
+            border-radius: 50%;
+            background: var(--gradient-1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 28px;
+            font-weight: 700;
+            margin: 0 auto 12px;
+        }
+
+        .member-name { font-size: 16px; font-weight: 600; }
+        .member-role { font-size: 12px; color: var(--text-secondary); margin-top: 4px; }
+    </style>
+</head>
+<body>
+
+<div class="slides-container" id="slidesContainer">
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 1: TITLE / COVER
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide active" id="slide-0">
+        <div class="cover-bg">
+            <div class="orb orb-1"></div>
+            <div class="orb orb-2"></div>
+            <div class="orb orb-3"></div>
+        </div>
+        <div class="slide-content">
+            <div style="font-size: 72px; margin-bottom: 24px;">💰</div>
+            <h1 class="fade-in-up" style="font-size: 64px;">Track<span class="highlight">Easy</span></h1>
+            <p class="subtitle fade-in-up delay-1" style="font-size: 22px; margin-bottom: 32px;">
+                AI-Powered Personal Finance & Budget Tracking for Android
+            </p>
+            <div class="tech-badges fade-in-up delay-2" style="margin-bottom: 40px;">
+                <span class="tech-badge"><span class="badge-dot" style="background:#A855F7"></span>Kotlin</span>
+                <span class="tech-badge"><span class="badge-dot" style="background:#4FC3F7"></span>Jetpack Compose</span>
+                <span class="tech-badge"><span class="badge-dot" style="background:#FF9800"></span>Firebase</span>
+                <span class="tech-badge"><span class="badge-dot" style="background:#4CAF50"></span>ML Kit OCR</span>
+                <span class="tech-badge"><span class="badge-dot" style="background:#EF5350"></span>Material 3</span>
+            </div>
+            <p class="fade-in-up delay-3" style="font-size: 14px; color: var(--text-secondary);">
+                Built by <strong style="color: var(--primary);">Kishan Pokal</strong> &nbsp;•&nbsp; Version 2.0.0 &nbsp;•&nbsp; April 2026
+            </p>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 2: PROBLEM STATEMENT
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-1">
+        <span class="slide-number">02 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-red">Problem Statement</span>
+            <h2>Why <span class="highlight">TrackEasy</span>?</h2>
+            <p class="subtitle" style="margin-bottom: 36px;">Managing personal finances is tedious, error-prone, and often abandoned.</p>
+            <div class="grid-3">
+                <div class="card">
+                    <div class="card-icon" style="background: rgba(244,67,54,0.12);">😤</div>
+                    <h3>Manual Entry is Painful</h3>
+                    <p>Users forget or skip logging expenses because typing every receipt detail is exhausting and time-consuming.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon" style="background: rgba(255,152,0,0.12);">📊</div>
+                    <h3>No Spending Insights</h3>
+                    <p>Without visual analytics, people can't understand their spending patterns or identify areas to save money.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon" style="background: rgba(0,188,212,0.12);">🔄</div>
+                    <h3>Forgetting Recurring Bills</h3>
+                    <p>Monthly subscriptions, EMIs, and salaries need to be tracked automatically without manual reminders.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 3: SOLUTION OVERVIEW
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-2">
+        <span class="slide-number">03 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-orange">Solution</span>
+            <h2>Our <span class="highlight">Solution</span></h2>
+            <p class="subtitle" style="margin-bottom: 36px;">
+                A modern, AI-powered Android app that makes finance tracking effortless.
+            </p>
+            <div class="grid-2" style="max-width: 900px;">
+                <div class="card">
+                    <div class="card-icon" style="background: rgba(255,152,0,0.12);">🧾</div>
+                    <h3>Smart OCR Receipt Scanning</h3>
+                    <p>Point your camera at any receipt — our ML Kit OCR engine extracts the total, vendor, date, and auto-categorizes the expense.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon" style="background: rgba(0,188,212,0.12);">🤖</div>
+                    <h3>On-Device AI Assistant</h3>
+                    <p>Ask questions in natural language — "How much did I spend on food this month?" — powered by MediaPipe.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon" style="background: rgba(156,39,176,0.12);">📱</div>
+                    <h3>Home Screen Widgets</h3>
+                    <p>Samsung-style configurable widgets show balance, budgets, and quick actions right on your home screen.</p>
+                </div>
+                <div class="card">
+                    <div class="card-icon" style="background: rgba(76,175,80,0.12);">☁️</div>
+                    <h3>Cloud Sync & Analytics</h3>
+                    <p>Real-time Firebase sync across devices with comprehensive interactive charts for spending analysis.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 4: KEY FEATURES
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-3">
+        <span class="slide-number">04 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-cyan">Features</span>
+            <h2>Core <span class="highlight-cyan">Features</span></h2>
+            <div class="grid-4" style="margin-top: 28px;">
+                <div class="card" style="text-align: center; padding: 22px 14px;">
+                    <div style="font-size: 32px; margin-bottom: 12px;">🧾</div>
+                    <h3 style="font-size: 14px;">ML Kit OCR</h3>
+                    <p style="font-size: 12px;">Multi-script receipt scanning</p>
+                </div>
+                <div class="card" style="text-align: center; padding: 22px 14px;">
+                    <div style="font-size: 32px; margin-bottom: 12px;">🤖</div>
+                    <h3 style="font-size: 14px;">AI Assistant</h3>
+                    <p style="font-size: 12px;">Natural language queries</p>
+                </div>
+                <div class="card" style="text-align: center; padding: 22px 14px;">
+                    <div style="font-size: 32px; margin-bottom: 12px;">📊</div>
+                    <h3 style="font-size: 14px;">Analytics</h3>
+                    <p style="font-size: 12px;">Interactive Vico charts</p>
+                </div>
+                <div class="card" style="text-align: center; padding: 22px 14px;">
+                    <div style="font-size: 32px; margin-bottom: 12px;">💰</div>
+                    <h3 style="font-size: 14px;">Budgets</h3>
+                    <p style="font-size: 12px;">Goals & limit tracking</p>
+                </div>
+                <div class="card" style="text-align: center; padding: 22px 14px;">
+                    <div style="font-size: 32px; margin-bottom: 12px;">🔄</div>
+                    <h3 style="font-size: 14px;">Recurring</h3>
+                    <p style="font-size: 12px;">Auto salaries & EMIs</p>
+                </div>
+                <div class="card" style="text-align: center; padding: 22px 14px;">
+                    <div style="font-size: 32px; margin-bottom: 12px;">📱</div>
+                    <h3 style="font-size: 14px;">Widgets</h3>
+                    <p style="font-size: 12px;">Glance API home screen</p>
+                </div>
+                <div class="card" style="text-align: center; padding: 22px 14px;">
+                    <div style="font-size: 32px; margin-bottom: 12px;">☁️</div>
+                    <h3 style="font-size: 14px;">Cloud Sync</h3>
+                    <p style="font-size: 12px;">Real-time Firestore</p>
+                </div>
+                <div class="card" style="text-align: center; padding: 22px 14px;">
+                    <div style="font-size: 32px; margin-bottom: 12px;">🎨</div>
+                    <h3 style="font-size: 14px;">Material 3</h3>
+                    <p style="font-size: 12px;">Dynamic theming & AMOLED</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 5: ARCHITECTURE
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-4">
+        <span class="slide-number">05 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-purple">Architecture</span>
+            <h2>System <span style="background: var(--gradient-3); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Architecture</span></h2>
+            <p class="subtitle" style="margin-bottom: 28px;">MVVM + Clean Architecture with reactive Kotlin Coroutines & Flow</p>
+
+            <div style="width: 100%; max-width: 900px;">
+                <div class="arch-layer" style="background: rgba(156,39,176,0.1); border: 1px solid rgba(156,39,176,0.2);">
+                    <span class="arch-label">UI Layer</span>
+                    <div class="arch-items">
+                        <span class="arch-item">Jetpack Compose</span>
+                        <span class="arch-item">Material 3</span>
+                        <span class="arch-item">Glance Widgets</span>
+                        <span class="arch-item">Navigation</span>
+                    </div>
+                </div>
+                <div style="text-align: center; color: var(--text-secondary); font-size: 18px; padding: 4px 0;">↕</div>
+                <div class="arch-layer" style="background: rgba(0,188,212,0.1); border: 1px solid rgba(0,188,212,0.2);">
+                    <span class="arch-label">ViewModel</span>
+                    <div class="arch-items">
+                        <span class="arch-item">State Flows</span>
+                        <span class="arch-item">LiveData</span>
+                        <span class="arch-item">Coroutines</span>
+                        <span class="arch-item">Business Logic</span>
+                    </div>
+                </div>
+                <div style="text-align: center; color: var(--text-secondary); font-size: 18px; padding: 4px 0;">↕</div>
+                <div class="arch-layer" style="background: rgba(255,152,0,0.1); border: 1px solid rgba(255,152,0,0.2);">
+                    <span class="arch-label">Data Layer</span>
+                    <div class="arch-items">
+                        <span class="arch-item">Firestore Repos</span>
+                        <span class="arch-item">DataStore Prefs</span>
+                        <span class="arch-item">ML Kit OCR</span>
+                        <span class="arch-item">MediaPipe AI</span>
+                    </div>
+                </div>
+                <div style="text-align: center; color: var(--text-secondary); font-size: 18px; padding: 4px 0;">↕</div>
+                <div class="arch-layer" style="background: rgba(76,175,80,0.1); border: 1px solid rgba(76,175,80,0.2);">
+                    <span class="arch-label">Backend</span>
+                    <div class="arch-items">
+                        <span class="arch-item">Firebase Auth</span>
+                        <span class="arch-item">Firestore DB</span>
+                        <span class="arch-item">Cloud Storage</span>
+                        <span class="arch-item">Cloud Functions</span>
+                        <span class="arch-item">Crashlytics</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 6: TECH STACK
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-5">
+        <span class="slide-number">06 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-green">Tech Stack</span>
+            <h2>Technology <span style="background: var(--gradient-4); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Stack</span></h2>
+            <div class="grid-2" style="margin-top: 28px; max-width: 1000px;">
+                <div class="card">
+                    <h3 style="color: var(--primary);">🔧 Core Platform</h3>
+                    <ul class="bullet-list">
+                        <li><strong>Kotlin 1.9+</strong> – Primary language</li>
+                        <li><strong>Jetpack Compose</strong> – Declarative UI</li>
+                        <li><strong>Material 3</strong> – Design system</li>
+                        <li><strong>Android SDK 26–35</strong> – Wide coverage</li>
+                        <li><strong>Coroutines & Flow</strong> – Async reactivity</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3 style="color: var(--accent);">☁️ Cloud & Backend</h3>
+                    <ul class="bullet-list">
+                        <li><strong>Firebase Auth</strong> – Google + Email login</li>
+                        <li><strong>Cloud Firestore</strong> – Real-time database</li>
+                        <li><strong>Cloud Storage</strong> – Receipt images</li>
+                        <li><strong>Cloud Functions</strong> – Ad reward verification</li>
+                        <li><strong>Firebase Crashlytics</strong> – Error monitoring</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3 style="color: #CE93D8;">🤖 AI & ML</h3>
+                    <ul class="bullet-list">
+                        <li><strong>Google ML Kit</strong> – Text Recognition (5 scripts)</li>
+                        <li><strong>MediaPipe GenAI</strong> – On-device LLM</li>
+                        <li><strong>Custom NLP Pipeline</strong> – Intent mapping</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3 style="color: #81C784;">📊 Libraries</h3>
+                    <ul class="bullet-list">
+                        <li><strong>Vico Charts</strong> – Compose charting</li>
+                        <li><strong>Glance API</strong> – Widgets framework</li>
+                        <li><strong>WorkManager</strong> – Background tasks</li>
+                        <li><strong>Coil</strong> – Image loading</li>
+                        <li><strong>DataStore</strong> – Preferences</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 7: OCR OVERVIEW (Start of OCR Deep Dive)
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-6">
+        <span class="slide-number">07 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-orange">OCR Deep Dive</span>
+            <h2>🧾 Smart <span class="highlight">Receipt OCR</span> System</h2>
+            <p class="subtitle" style="margin-bottom: 32px;">
+                Our multi-script, layout-aware OCR pipeline turns any receipt photo into structured financial data — automatically.
+            </p>
+            <div class="grid-3">
+                <div class="card stat-card">
+                    <div class="stat-value highlight">5</div>
+                    <div class="stat-label">Script Families Supported</div>
+                    <p style="font-size: 11px; color: var(--text-secondary); margin-top: 8px;">Latin, Devanagari, Chinese, Japanese, Korean</p>
+                </div>
+                <div class="card stat-card">
+                    <div class="stat-value highlight-cyan">25+</div>
+                    <div class="stat-label">Currencies Detected</div>
+                    <p style="font-size: 11px; color: var(--text-secondary); margin-top: 8px;">₹ $ € £ ¥ ₩ ฿ and 18 more</p>
+                </div>
+                <div class="card stat-card">
+                    <div class="stat-value" style="background: var(--gradient-3); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">12</div>
+                    <div class="stat-label">Data Fields Extracted</div>
+                    <p style="font-size: 11px; color: var(--text-secondary); margin-top: 8px;">Amount, date, vendor, category, tax, payment, etc.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 8: OCR PIPELINE FLOW
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-7">
+        <span class="slide-number">08 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-orange">OCR Pipeline</span>
+            <h2>End-to-End OCR <span class="highlight">Pipeline</span></h2>
+            <p class="subtitle" style="margin-bottom: 28px; font-size: 16px;">From camera capture to auto-categorized expense in 6 steps</p>
+            <div class="flow-container" style="margin-bottom: 28px;">
+                <div class="flow-step">
+                    <div class="step-num">1</div>
+                    <h4>📸 Capture</h4>
+                    <p>Camera or gallery image selection</p>
+                </div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step">
+                    <div class="step-num">2</div>
+                    <h4>🖼️ Preprocess</h4>
+                    <p>Scale, rotate, enhance contrast</p>
+                </div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step">
+                    <div class="step-num">3</div>
+                    <h4>🔍 ML Kit OCR</h4>
+                    <p>Multi-script text recognition</p>
+                </div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step">
+                    <div class="step-num">4</div>
+                    <h4>📐 Layout Analysis</h4>
+                    <p>Bounding-box spatial scoring</p>
+                </div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step">
+                    <div class="step-num">5</div>
+                    <h4>🧠 Field Extraction</h4>
+                    <p>Amount, date, vendor, category</p>
+                </div>
+                <span class="flow-arrow">→</span>
+                <div class="flow-step">
+                    <div class="step-num">6</div>
+                    <h4>💾 Auto-Save</h4>
+                    <p>Firestore expense with metadata</p>
+                </div>
+            </div>
+            <div class="code-block" style="text-align: left; max-width: 800px;">
+<span class="comment">// Entry point: ReceiptOcrProcessor.kt</span>
+<span class="keyword">suspend fun</span> <span class="function">parseReceipt</span>(context: Context, uri: Uri): <span class="type">ParsedReceipt</span> {
+    <span class="comment">// Step 1: Multi-script OCR with 20s timeout</span>
+    <span class="keyword">val</span> ocrResult = <span class="function">withTimeoutOrNull</span>(<span class="number">20_000L</span>) {
+        <span class="function">runMultiScriptOcr</span>(context, uri)
+    }
+    <span class="comment">// Step 2: Extract all fields using GlobalDetectors</span>
+    <span class="keyword">val</span> currency = GlobalDetectors.<span class="function">detectCurrency</span>(elements, fullText)
+    <span class="keyword">val</span> amount   = GlobalDetectors.<span class="function">detectBestAmountWithLayout</span>(elements)
+    <span class="keyword">val</span> vendor   = GlobalDetectors.<span class="function">detectVendorName</span>(elements)
+    <span class="keyword">val</span> category = GlobalDetectors.<span class="function">detectBestCategory</span>(vendor, fullText)
+    <span class="keyword">return</span> <span class="type">ParsedReceipt</span>(vendor, amount, currency, date, category, ...)
+}
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 9: OCR IMAGE PREPROCESSING
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-8">
+        <span class="slide-number">09 / 16</span>
+        <div class="slide-content text-left">
+            <span class="slide-tag tag-orange">OCR Step 1</span>
+            <h2>Image <span class="highlight">Preprocessing</span></h2>
+            <div class="two-col" style="margin-top: 24px;">
+                <div class="col-content">
+                    <p style="color: var(--text-secondary); font-size: 15px; line-height: 1.7; margin-bottom: 20px;">
+                        Before ML Kit processes the image, we apply critical preprocessing to maximize OCR accuracy:
+                    </p>
+                    <ul class="bullet-list">
+                        <li><strong>EXIF Rotation Correction</strong> — Reads camera orientation metadata and auto-rotates so text isn't sideways</li>
+                        <li><strong>Smart Scaling</strong> — Downscales images > 2400px for memory safety; upscales images < 800px (2x) for small receipts</li>
+                        <li><strong>Contrast Enhancement</strong> — ColorMatrix with 1.3x contrast factor and -40 brightness shift to make text pop</li>
+                        <li><strong>Saturation Reduction</strong> — Reduces to 0.2 saturation making text clearer against noisy backgrounds</li>
+                        <li><strong>Sample Size Optimization</strong> — Calculates optimal inSampleSize to prevent OutOfMemoryError</li>
+                    </ul>
+                </div>
+                <div>
+                    <div class="code-block" style="font-size: 12px;">
+<span class="keyword">private fun</span> <span class="function">preprocessBitmapForOCR</span>(original: Bitmap): Bitmap {
+    <span class="comment">// 1. Downscale if too large (memory safety)</span>
+    <span class="keyword">if</span> (bmp.width > <span class="number">2400</span>) {
+        <span class="keyword">val</span> scale = <span class="number">2400f</span> / maxOf(bmp.width, bmp.height)
+        bmp = Bitmap.<span class="function">createScaledBitmap</span>(bmp, ...)
+    }
+
+    <span class="comment">// 2. Upscale small images for better OCR</span>
+    <span class="keyword">if</span> (bmp.width < <span class="number">800</span>) {
+        bmp = Bitmap.<span class="function">createScaledBitmap</span>(bmp, <span class="number">2f</span>)
+    }
+
+    <span class="comment">// 3. Contrast enhancement via ColorMatrix</span>
+    <span class="keyword">val</span> contrastMatrix = ColorMatrix(floatArrayOf(
+        <span class="number">1.3f</span>, 0f, 0f, 0f, <span class="number">-40f</span>,  <span class="comment">// Red</span>
+        0f, <span class="number">1.3f</span>, 0f, 0f, <span class="number">-40f</span>,  <span class="comment">// Green</span>
+        0f, 0f, <span class="number">1.3f</span>, 0f, <span class="number">-40f</span>,  <span class="comment">// Blue</span>
+        0f, 0f, 0f, <span class="number">1f</span>, 0f     <span class="comment">// Alpha</span>
+    ))
+    satMatrix.<span class="function">setSaturation</span>(<span class="number">0.2f</span>)
+    <span class="keyword">return</span> enhanced
+}
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 10: MULTI-SCRIPT OCR
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-9">
+        <span class="slide-number">10 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-orange">OCR Step 2</span>
+            <h2>Multi-Script <span class="highlight">Text Recognition</span></h2>
+            <p class="subtitle" style="margin-bottom: 28px; font-size: 16px;">
+                Two-pass OCR pipeline that dynamically detects and processes 5 script families
+            </p>
+            <div class="two-col" style="align-items: start;">
+                <div>
+                    <div class="card" style="margin-bottom: 16px; border-left: 3px solid var(--primary);">
+                        <h3 style="font-size: 15px;">🔤 Pass 1: Devanagari Recognizer (Primary)</h3>
+                        <p>Runs the Devanagari model first because it natively supports both <strong>Hindi</strong> text and <strong>English + ₹</strong> symbol, covering the majority of Indian receipts in one pass.</p>
+                    </div>
+                    <div class="card" style="margin-bottom: 16px; border-left: 3px solid var(--accent);">
+                        <h3 style="font-size: 15px;">🔍 Pass 1.5: Script Detection</h3>
+                        <p>Analyzes Unicode character ranges to detect dominant script:
+                        <br>• U+4E00–9FFF → CJK (Chinese/Japanese)
+                        <br>• U+0900–097F → Devanagari
+                        <br>• U+AC00–D7AF → Korean
+                        <br>• U+0E00–0E7F → Thai
+                        <br>Triggers specialized recognizer at >15% threshold.</p>
+                    </div>
+                    <div class="card" style="border-left: 3px solid #CE93D8;">
+                        <h3 style="font-size: 15px;">🌐 Pass 2: Specialized Recognizer</h3>
+                        <p>If non-Latin/Devanagari script >15%, runs the matching ML Kit model (Chinese, Japanese, or Korean) and <strong>merges results</strong> using bounding-box overlap de-duplication (>50% IoU threshold).</p>
+                    </div>
+                </div>
+                <div>
+                    <table class="detection-table">
+                        <thead>
+                            <tr>
+                                <th>Script</th>
+                                <th>Unicode Range</th>
+                                <th>ML Kit Model</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr>
+                                <td>🔤 Latin (English)</td>
+                                <td>Basic Latin</td>
+                                <td>Default / Devanagari</td>
+                            </tr>
+                            <tr>
+                                <td>🇮🇳 Devanagari (Hindi)</td>
+                                <td>U+0900–097F</td>
+                                <td>DevanagariText Recognizer</td>
+                            </tr>
+                            <tr>
+                                <td>🇨🇳 Chinese</td>
+                                <td>U+4E00–9FFF</td>
+                                <td>ChineseText Recognizer</td>
+                            </tr>
+                            <tr>
+                                <td>🇯🇵 Japanese</td>
+                                <td>U+3040–30FF (Kana)</td>
+                                <td>JapaneseText Recognizer</td>
+                            </tr>
+                            <tr>
+                                <td>🇰🇷 Korean</td>
+                                <td>U+AC00–D7AF</td>
+                                <td>KoreanText Recognizer</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                    <div class="card" style="margin-top: 16px; background: rgba(255,152,0,0.06);">
+                        <h3 style="font-size: 14px;">⚡ Performance</h3>
+                        <p>20-second timeout with coroutine cancellation. Uses <code style="color: var(--primary); background: rgba(255,152,0,0.1); padding: 2px 6px; border-radius: 4px;">Dispatchers.IO</code> for non-blocking operation.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 11: AMOUNT DETECTION ALGORITHM
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-10">
+        <span class="slide-number">11 / 16</span>
+        <div class="slide-content text-left">
+            <span class="slide-tag tag-orange">OCR Step 3</span>
+            <h2>Layout-Aware <span class="highlight">Amount Detection</span></h2>
+            <p style="color: var(--text-secondary); margin-bottom: 24px; max-width: 900px; line-height: 1.6;">
+                The algorithm uses a multi-signal scoring system combining <strong>keyword matching</strong>, <strong>spatial position</strong>, and <strong>font size analysis</strong> to identify the correct total.
+            </p>
+            <table class="detection-table" style="max-width: 1000px;">
+                <thead>
+                    <tr>
+                        <th>Signal</th>
+                        <th>Scoring Logic</th>
+                        <th>Weight</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>🔑 Total Keyword Match</td>
+                        <td>"total", "grand total", "कुल देय", "合計", "총합계" — multi-language</td>
+                        <td style="color: #4CAF50; font-weight: 700;">+2000</td>
+                    </tr>
+                    <tr>
+                        <td>⭐ Priority Label Match</td>
+                        <td>"grand total", "net payable", "amount due", "कुल देय राशि"</td>
+                        <td style="color: #4CAF50; font-weight: 700;">+1500</td>
+                    </tr>
+                    <tr>
+                        <td>📍 Bottom Zone (>65%)</td>
+                        <td>Grand total typically appears in the bottom 35% of receipt</td>
+                        <td style="color: #4CAF50; font-weight: 700;">+700</td>
+                    </tr>
+                    <tr>
+                        <td>🔠 Larger Font Size</td>
+                        <td>Bounding box height > 1.3× average line height</td>
+                        <td style="color: #4CAF50; font-weight: 700;">+400</td>
+                    </tr>
+                    <tr>
+                        <td>➡️ Right-Aligned</td>
+                        <td>Amount positioned in right 30% of receipt (right ≥ 70% maxRight)</td>
+                        <td style="color: #4CAF50; font-weight: 700;">+300</td>
+                    </tr>
+                    <tr>
+                        <td>🚫 Subtotal Penalty</td>
+                        <td>Lines containing "subtotal", "sub total", "उपकुल", "小計"</td>
+                        <td style="color: #EF5350; font-weight: 700;">−1000</td>
+                    </tr>
+                    <tr>
+                        <td>⚠️ Reject Keywords</td>
+                        <td>"qty", "gst", "discount", "invoice", "change" — noise filtering</td>
+                        <td style="color: #EF5350; font-weight: 700;">−600</td>
+                    </tr>
+                    <tr>
+                        <td>💵 ₹→7 OCR Fix</td>
+                        <td>ML Kit often misreads ₹ as digit "7"; corrected candidate added</td>
+                        <td style="color: #FF9800; font-weight: 700;">+400</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 12: OCR DATA EXTRACTION
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-11">
+        <span class="slide-number">12 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-orange">OCR Step 4</span>
+            <h2>Intelligent <span class="highlight">Data Extraction</span></h2>
+            <div class="grid-3" style="margin-top: 20px;">
+                <div class="pipeline-box">
+                    <h4><span class="pipe-icon" style="background: rgba(255,152,0,0.15);">💱</span> Currency Detection</h4>
+                    <p>Scans for 25+ currency symbols (₹, $, €, £, ¥) and keywords ("rs", "rupee", "dollar"). Falls back to device locale.</p>
+                </div>
+                <div class="pipeline-box">
+                    <h4><span class="pipe-icon" style="background: rgba(0,188,212,0.15);">📅</span> Date Detection</h4>
+                    <p>7 regex patterns covering dd/MM/yyyy, yyyy-MM-dd, "15 Jan 2024", Japanese 年月日 formats. Validates within 2-year range.</p>
+                </div>
+                <div class="pipeline-box">
+                    <h4><span class="pipe-icon" style="background: rgba(156,39,176,0.15);">🕐</span> Time Detection</h4>
+                    <p>12/24-hour formats with Hindi period markers (दोपहर = PM, सुबह = AM). Outputs standardized "hh:mm a" format.</p>
+                </div>
+                <div class="pipeline-box">
+                    <h4><span class="pipe-icon" style="background: rgba(76,175,80,0.15);">🏪</span> Vendor Detection</h4>
+                    <p>Multi-signal scoring: largest font in top 25%, uppercase ratio, vertical position. Combines adjacent lines for multi-line vendor names.</p>
+                </div>
+                <div class="pipeline-box">
+                    <h4><span class="pipe-icon" style="background: rgba(244,67,54,0.15);">🏷️</span> Auto-Categorization</h4>
+                    <p>450+ keyword database across 7 categories. Fuzzy matching via Levenshtein distance (≤2 for ≥6 char words). Supports custom user categories.</p>
+                </div>
+                <div class="pipeline-box">
+                    <h4><span class="pipe-icon" style="background: rgba(255,193,7,0.15);">💳</span> Payment Method</h4>
+                    <p>Detects UPI (PhonePe, GPay), Card types (Visa, Mastercard, RuPay), Wallets (PayPal, Amazon Pay), and Cash payment text.</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 13: OCR OUTPUT DATA MODEL
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-12">
+        <span class="slide-number">13 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-orange">OCR Output</span>
+            <h2>ParsedReceipt <span class="highlight">Data Model</span></h2>
+            <p class="subtitle" style="margin-bottom: 24px; font-size: 15px;">Every scan returns a structured <code style="color: var(--primary); background: rgba(255,152,0,0.1); padding: 2px 8px; border-radius: 4px;">ParsedReceipt</code> with 12+ data fields</p>
+            <div class="two-col" style="gap: 24px;">
+                <div class="code-block" style="font-size: 12px; text-align: left;">
+<span class="keyword">data class</span> <span class="type">ParsedReceipt</span>(
+    <span class="comment">// ─── Core Fields ───</span>
+    <span class="keyword">val</span> vendor: String?,
+    <span class="keyword">val</span> amount: Double?,
+    <span class="keyword">val</span> currency: <span class="type">CurrencyInfo</span>?,
+    <span class="keyword">val</span> date: String?,
+    <span class="keyword">val</span> time: String?,
+    <span class="keyword">val</span> category: String?,
+
+    <span class="comment">// ─── Detail Fields ───</span>
+    <span class="keyword">val</span> lineItems: List&lt;<span class="type">LineItem</span>&gt;,
+    <span class="keyword">val</span> taxBreakdown: List&lt;<span class="type">TaxBreakdown</span>&gt;,
+    <span class="keyword">val</span> subtotal: Double?,
+    <span class="keyword">val</span> discount: Double?,
+    <span class="keyword">val</span> tip: Double?,
+    <span class="keyword">val</span> paymentMethod: <span class="type">PaymentMethod</span>?,
+
+    <span class="comment">// ─── Metadata ───</span>
+    <span class="keyword">val</span> metadata: <span class="type">ReceiptMetadata</span>,
+
+    <span class="comment">// ─── Quality & Diagnostics ───</span>
+    <span class="keyword">val</span> overallConfidence: Float, <span class="comment">// 0.0–1.0</span>
+    <span class="keyword">val</span> detectedScript: String,
+    <span class="keyword">val</span> detectedLanguage: String,
+    <span class="keyword">val</span> parsingWarnings: List&lt;String&gt;,
+    <span class="keyword">val</span> rawText: String
+)
+                </div>
+                <div>
+                    <div class="card" style="margin-bottom: 12px;">
+                        <h3 style="font-size: 14px; color: var(--primary);">📦 LineItem</h3>
+                        <p style="font-size: 12px;">description, quantity, unitPrice, totalPrice, taxRate, discount</p>
+                    </div>
+                    <div class="card" style="margin-bottom: 12px;">
+                        <h3 style="font-size: 14px; color: var(--accent);">🧾 ReceiptMetadata</h3>
+                        <p style="font-size: 12px;">invoiceNumber, receiptId, orderNumber, gstinNumber, vatNumber, panNumber, tableNumber, cashierName, storeId, terminalId</p>
+                    </div>
+                    <div class="card" style="margin-bottom: 12px;">
+                        <h3 style="font-size: 14px; color: #CE93D8;">💳 PaymentMethod</h3>
+                        <p style="font-size: 12px;">type (Cash/Card/UPI/Wallet), last4 digits, provider name (Visa, GPay, etc.)</p>
+                    </div>
+                    <div class="card" style="margin-bottom: 12px;">
+                        <h3 style="font-size: 14px; color: #81C784;">💱 CurrencyInfo</h3>
+                        <p style="font-size: 12px;">ISO code (INR, USD), symbol (₹, $), locale</p>
+                    </div>
+                    <div class="card" style="background: rgba(255,152,0,0.06);">
+                        <h3 style="font-size: 14px; color: #FFB74D;">🎯 Confidence Score</h3>
+                        <p style="font-size: 12px;">Base OCR confidence + bonuses for detected amount (+0.1), date (+0.05), vendor (+0.05), and line items (+0.05)</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 14: PROJECT STRUCTURE
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-13">
+        <span class="slide-number">14 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-purple">Project Structure</span>
+            <h2>Code <span style="background: var(--gradient-3); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Organization</span></h2>
+            <p class="subtitle" style="margin-bottom: 24px; font-size: 15px;">
+                Modular package structure following Clean Architecture principles
+            </p>
+            <div class="grid-3" style="max-width: 1000px;">
+                <div class="card" style="border-top: 3px solid var(--primary);">
+                    <h3>📱 UI & Screens</h3>
+                    <ul class="bullet-list" style="font-size: 13px;">
+                        <li><strong>ui/</strong> — Theme, navigation, reusable components</li>
+                        <li><strong>home/</strong> — Dashboard screen</li>
+                        <li><strong>analytics/</strong> — Charts & insights</li>
+                        <li><strong>scan/</strong> — OCR scanning UI</li>
+                    </ul>
+                </div>
+                <div class="card" style="border-top: 3px solid var(--accent);">
+                    <h3>🧠 Business Logic</h3>
+                    <ul class="bullet-list" style="font-size: 13px;">
+                        <li><strong>viewmodel/</strong> — State management</li>
+                        <li><strong>ocr/</strong> — Receipt OCR engine</li>
+                        <li><strong>ai/</strong> — AI assistant engine</li>
+                        <li><strong>budget/</strong> — Budget tracking</li>
+                    </ul>
+                </div>
+                <div class="card" style="border-top: 3px solid #CE93D8;">
+                    <h3>💾 Data & Backend</h3>
+                    <ul class="bullet-list" style="font-size: 13px;">
+                        <li><strong>data/</strong> — Firestore repositories</li>
+                        <li><strong>models/</strong> — Domain objects</li>
+                        <li><strong>workers/</strong> — WorkManager tasks</li>
+                        <li><strong>widget/</strong> — Glance widgets</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 15: MONETIZATION & SECURITY
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-14">
+        <span class="slide-number">15 / 16</span>
+        <div class="slide-content">
+            <span class="slide-tag tag-green">Business & Security</span>
+            <h2>Monetization & <span style="background: var(--gradient-4); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">Security</span></h2>
+            <div class="grid-2" style="margin-top: 24px; max-width: 1000px;">
+                <div class="card">
+                    <h3 style="color: var(--primary);">💰 Freemium Model</h3>
+                    <ul class="bullet-list">
+                        <li><strong>Free Tier:</strong> 10 OCR scans/month</li>
+                        <li><strong>Ad Credits:</strong> Watch rewarded ad → earn 2 extra scans</li>
+                        <li><strong>Monthly Ad Cap:</strong> Max 8 ads/month (fair usage)</li>
+                        <li><strong>Pro Tier:</strong> Unlimited scans, no ads</li>
+                        <li><strong>Server-Side Ad Verification:</strong> SSV via Vercel + Cloud Functions to prevent fraud</li>
+                    </ul>
+                </div>
+                <div class="card">
+                    <h3 style="color: var(--accent);">🔒 Security Features</h3>
+                    <ul class="bullet-list">
+                        <li><strong>Firebase Auth:</strong> Google + Email sign-in</li>
+                        <li><strong>Firestore Rules:</strong> Owner-only document access</li>
+                        <li><strong>Encrypted Prefs:</strong> AndroidX Security Crypto</li>
+                        <li><strong>ProGuard/R8:</strong> Code shrinking & obfuscation</li>
+                        <li><strong>Ad Block Detection:</strong> Private DNS check for fair ad rewards</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         SLIDE 16: THANK YOU
+         ═══════════════════════════════════════════════════════════════ -->
+    <div class="slide" id="slide-15">
+        <div class="cover-bg">
+            <div class="orb orb-1"></div>
+            <div class="orb orb-2"></div>
+            <div class="orb orb-3"></div>
+        </div>
+        <div class="slide-content">
+            <div style="font-size: 64px; margin-bottom: 20px;">🙏</div>
+            <h1>Thank <span class="highlight">You</span></h1>
+            <p class="subtitle" style="font-size: 20px; margin-bottom: 40px;">
+                TrackEasy — Making personal finance effortless with AI.
+            </p>
+            <div class="grid-3" style="max-width: 700px; gap: 16px;">
+                <div class="card stat-card">
+                    <div class="stat-value highlight" style="font-size: 32px;">v2.0</div>
+                    <div class="stat-label">Current Version</div>
+                </div>
+                <div class="card stat-card">
+                    <div class="stat-value highlight-cyan" style="font-size: 32px;">50+</div>
+                    <div class="stat-label">Kotlin Files</div>
+                </div>
+                <div class="card stat-card">
+                    <div class="stat-value" style="font-size: 32px; background: var(--gradient-3); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;">100%</div>
+                    <div class="stat-label">Compose UI</div>
+                </div>
+            </div>
+            <p style="margin-top: 32px; font-size: 15px; color: var(--text-secondary);">
+                Built with ❤️ by <strong style="color: var(--primary);">Kishan Pokal</strong>
+                <br><span style="font-size: 13px;">com.kishan.trackeasy &nbsp;•&nbsp; Published on Google Play Store</span>
+            </p>
+        </div>
+    </div>
+
+</div>
+
+<!-- ═══════════════════════════════════════════════════════════════
+     NAVIGATION BAR
+     ═══════════════════════════════════════════════════════════════ -->
+<div class="nav-bar">
+    <button class="nav-btn" id="prevBtn" onclick="navigate(-1)" disabled>← Previous</button>
+    <div class="progress-bar">
+        <div class="progress-fill" id="progressFill" style="width: 6.25%"></div>
+    </div>
+    <span class="slide-counter" id="slideCounter">1 / 16</span>
+    <button class="nav-btn" id="nextBtn" onclick="navigate(1)">Next →</button>
+</div>
+
+<script>
+    const totalSlides = 16;
+    let currentSlide = 0;
+
+    function navigate(direction) {
+        const newSlide = currentSlide + direction;
+        if (newSlide < 0 || newSlide >= totalSlides) return;
+        goToSlide(newSlide);
+    }
+
+    function goToSlide(index) {
+        const slides = document.querySelectorAll('.slide');
+        
+        slides[currentSlide].classList.remove('active');
+        slides[currentSlide].classList.add(index > currentSlide ? 'exit-left' : '');
+        
+        setTimeout(() => {
+            slides[currentSlide].classList.remove('exit-left');
+        }, 600);
+
+        currentSlide = index;
+        slides[currentSlide].classList.add('active');
+
+        // Update nav
+        document.getElementById('prevBtn').disabled = currentSlide === 0;
+        document.getElementById('nextBtn').disabled = currentSlide === totalSlides - 1;
+        document.getElementById('slideCounter').textContent = `${currentSlide + 1} / ${totalSlides}`;
+        document.getElementById('progressFill').style.width = `${((currentSlide + 1) / totalSlides) * 100}%`;
+    }
+
+    // Keyboard navigation
+    document.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowRight' || e.key === ' ') { e.preventDefault(); navigate(1); }
+        if (e.key === 'ArrowLeft') { e.preventDefault(); navigate(-1); }
+        if (e.key === 'Home') { e.preventDefault(); goToSlide(0); }
+        if (e.key === 'End') { e.preventDefault(); goToSlide(totalSlides - 1); }
+    });
+
+    // Touch swipe support
+    let touchStartX = 0;
+    document.addEventListener('touchstart', (e) => { touchStartX = e.touches[0].clientX; });
+    document.addEventListener('touchend', (e) => {
+        const diff = touchStartX - e.changedTouches[0].clientX;
+        if (Math.abs(diff) > 50) navigate(diff > 0 ? 1 : -1);
+    });
+</script>
+
+</body>
+</html>
