@@ -50,7 +50,8 @@ class AiChatViewModel(
 
     private val initialSuggestions = listOf(
         "What did I spend today?", "Monthly report", "Show budget status",
-        "Add expense", "Financial health score", "Spending trend"
+        "Add expense", "Financial health score", "Spending trend",
+        "Plan a purchase", "Create a budget"
     )
 
     private val _suggestions = MutableStateFlow<List<String>>(initialSuggestions)
@@ -106,8 +107,9 @@ class AiChatViewModel(
             
             val requiresAmountButMissing = rawIntent in listOf("ADD_EXPENSE", "ADD_INCOME") && rawEntity.amount == null
             val isUnknownIntent = rawIntent == FinanceNlpEngine.INTENT_UNKNOWN
+            val isNotPlanning = conversationContext.planningState is ConversationContext.PlanningState.None
 
-            if ((isUnknownIntent || requiresAmountButMissing) && llm != null && llm!!.isReady()) {
+            if ((isUnknownIntent || requiresAmountButMissing) && isNotPlanning && llm != null && llm!!.isReady()) {
                 try {
                     val prompt = LlmInferenceEngine.buildEntityExtractionPrompt(input)
                     Log.d(TAG, "Trying LLM Entity Extraction Fallback...")
@@ -184,6 +186,8 @@ class AiChatViewModel(
             "BUDGET_ADVISOR" -> listOf("Show budget status", "Category breakdown", "Set a budget")
             "COMPARE_PERIODS" -> listOf("Full AI report", "Category breakdown", "Spending trend")
             "EXPENSE_FORECAST" -> listOf("Full AI report", "Budget advisor", "Spending trend")
+            "GOAL_PLAN" -> listOf("Show my goals", "Create a budget", "Monthly report")
+            "BUDGET_CREATE" -> listOf("Show budget status", "Plan a purchase", "Monthly report")
             else -> initialSuggestions
         }
         _suggestions.value = newSuggestions
@@ -226,10 +230,48 @@ class AiChatViewModel(
         conversationContext.history.clear()
         conversationContext.lastIntent = null
         conversationContext.lastEntity = null
+        conversationContext.resetPlanning()
         _messages.value = listOf(
             AiMessage.PrivacyNotice("Your data stays on your device. This AI processes everything offline.")
         )
         _suggestions.value = initialSuggestions
+    }
+
+    // -- Save goal from GoalPlanCard --
+    fun saveGoalFromPlan(plan: AiMessage.GoalPlanCard) {
+        viewModelScope.launch {
+            _isTyping.value = true
+            delay(500)
+
+            val success = dataEngine.saveGoal(
+                name = plan.goalName,
+                category = plan.category,
+                targetAmount = plan.targetAmount,
+                targetDateMillis = plan.targetDate,
+                priority = plan.priority,
+                currency = plan.currency
+            ).isSuccess
+
+            _isTyping.value = false
+            conversationContext.resetPlanning()
+
+            if (success) {
+                _messages.value = _messages.value + AiMessage.ActionResultCard(
+                    success = true,
+                    title = "Goal Saved! \uD83C\uDFAF",
+                    message = "\"${plan.goalName}\" has been added to your goals. Save ${plan.currency}${String.format(java.util.Locale.getDefault(), "%,.0f", plan.monthlySaving)}/month to reach your target.",
+                    actionType = "GOAL_SAVED"
+                )
+                _suggestions.value = listOf("Show my goals", "Create a budget", "Monthly report")
+            } else {
+                _messages.value = _messages.value + AiMessage.ActionResultCard(
+                    success = false,
+                    title = "Save Failed",
+                    message = "Could not save the goal. Please try again.",
+                    actionType = "GOAL_SAVED"
+                )
+            }
+        }
     }
 
     // -- Cleanup LLM on ViewModel clear --

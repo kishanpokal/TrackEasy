@@ -29,6 +29,36 @@ sealed class AiMessage {
         val breakdown: Map<String, Double>,
         val currency: String
     ) : AiMessage()
+    data class GoalPlanCard(
+        val goalName: String,
+        val targetAmount: Double,
+        val monthlySaving: Double,
+        val targetDate: Long,        // epoch millis
+        val monthsToGoal: Int,
+        val priority: String,        // "High" | "Medium" | "Low"
+        val category: String,
+        val currency: String,
+        val planId: String = System.currentTimeMillis().toString()
+    ) : AiMessage()
+    data class QuestionCard(
+        val questionId: String,      // unique id to track which question
+        val questionText: String,
+        val options: List<String>,
+        val allowCustom: Boolean = true,
+        val emoji: String = "🤔"
+    ) : AiMessage()
+    data class CategorySelectCard(
+        val questionId: String,
+        val prompt: String,
+        val categories: List<String>,
+        val allowCustom: Boolean = true
+    ) : AiMessage()
+    data class ActionResultCard(
+        val success: Boolean,
+        val title: String,
+        val message: String,
+        val actionType: String       // "GOAL_SAVED" | "BUDGET_SAVED"
+    ) : AiMessage()
     data class ErrorMessage(val text: String) : AiMessage()
     data class PrivacyNotice(val text: String) : AiMessage()
     object TypingIndicator : AiMessage()

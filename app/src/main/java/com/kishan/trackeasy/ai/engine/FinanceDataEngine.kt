@@ -597,5 +597,70 @@ class FinanceDataEngine(private val uid: String) {
             Result.success(total / months)
         } catch (e: Exception) { Result.failure(e) }
     }
+
+    suspend fun saveGoal(
+        name: String,
+        category: String,
+        targetAmount: Double,
+        targetDateMillis: Long,
+        priority: String,
+        currency: String
+    ): Result<Boolean> {
+        return try {
+            val doc = hashMapOf(
+                "name" to name,
+                "category" to category,
+                "targetAmount" to targetAmount,
+                "targetDate" to targetDateMillis,
+                "priority" to priority,
+                "ownerId" to uid,
+                "createdAt" to System.currentTimeMillis()
+            )
+            db.collection("users").document(uid).collection("goals").add(doc).await()
+            Result.success(true)
+        } catch (e: Exception) { Result.failure(e) }
+    }
+
+    suspend fun saveBudget(
+        category: String,
+        limitAmount: Double,
+        currency: String
+    ): Result<Boolean> {
+        return try {
+            val today = LocalDate.now(ZoneId.systemDefault())
+            val monthKey = "${today.year}-${String.format(java.util.Locale.getDefault(), "%02d", today.monthValue)}"
+
+            val docId = "${category.lowercase().replace(" ", "_")}_$monthKey"
+
+            val doc = hashMapOf(
+                "category" to category,
+                "limit" to limitAmount,
+                "limitAmount" to limitAmount,
+                "monthKey" to monthKey,
+                "currency" to currency,
+                "ownerId" to uid,
+                "createdAt" to Timestamp.now(),
+                "source" to "ai_assistant"
+            )
+            db.collection("users").document(uid).collection("budgets").document(docId).set(doc).await()
+            Result.success(true)
+        } catch (e: Exception) { Result.failure(e) }
+    }
+
+    suspend fun getExistingCategories(): Result<List<String>> {
+        return try {
+            val today = LocalDate.now(ZoneId.systemDefault())
+            val start = today.minusMonths(3).withDayOfMonth(1)
+            val expenses = loadExpenses(start, today).getOrDefault(emptyList())
+            val categories = expenses.map { it.category }.distinct().sorted()
+            val defaults = listOf("Food", "Transport", "Shopping", "Entertainment",
+                "Health", "Education", "Bills", "Rent", "Groceries", "Travel")
+            val merged = (categories + defaults).distinct().sorted()
+            Result.success(merged)
+        } catch (e: Exception) {
+            Result.success(listOf("Food", "Transport", "Shopping", "Entertainment",
+                "Health", "Education", "Bills", "Rent", "Groceries", "Travel"))
+        }
+    }
 }
 

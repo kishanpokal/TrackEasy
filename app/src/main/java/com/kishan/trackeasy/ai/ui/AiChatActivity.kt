@@ -381,7 +381,13 @@ fun AiChatScreen(
                                 contentPadding = PaddingValues(top = 16.dp, bottom = 16.dp),
                                 verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                                items(messages) { msg -> MessageBubble(msg) }
+                                items(messages) { msg ->
+                                        MessageBubble(
+                                                msg = msg,
+                                                onOptionSelected = { viewModel.sendMessage(it) },
+                                                onSaveGoal = { viewModel.saveGoalFromPlan(it) }
+                                        )
+                                }
                                 if (isTyping) {
                                         item { TypingBubble() }
                                 }
@@ -431,7 +437,8 @@ fun EmptyAiChatState(modifier: Modifier = Modifier) {
                         val examples = listOf(
                                 "\uD83D\uDCCA" to "Monthly report",
                                 "\uD83D\uDCB0" to "Add 500 for food",
-                                "\uD83C\uDFAF" to "Budget status",
+                                "\uD83C\uDFAF" to "I want to buy a bike",
+                                "\uD83D\uDCCA" to "Create a budget",
                                 "\uD83E\uDDE0" to "Full AI report"
                         )
                         examples.forEach { (emoji, text) ->
@@ -469,7 +476,11 @@ fun EmptyAiChatState(modifier: Modifier = Modifier) {
 // ═══════════════════════════════════════════════════════════════════════════
 
 @Composable
-fun MessageBubble(msg: AiMessage) {
+fun MessageBubble(
+        msg: AiMessage,
+        onOptionSelected: (String) -> Unit = {},
+        onSaveGoal: (AiMessage.GoalPlanCard) -> Unit = {}
+) {
         val isUser = msg is AiMessage.UserMessage
         Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -513,7 +524,7 @@ fun MessageBubble(msg: AiMessage) {
                                 is AiMessage.ConfirmationCard -> ConfirmationCardUi(msg)
                                 is AiMessage.SuccessCard ->
                                         Text(
-                                                "âœ… ${msg.message}",
+                                                "✅ ${msg.message}",
                                                 color = MaterialTheme.colorScheme.primary,
                                                 fontWeight = FontWeight.Bold
                                         )
@@ -525,6 +536,10 @@ fun MessageBubble(msg: AiMessage) {
                                 is AiMessage.TrendChart -> TrendChartUi(msg)
                                 is AiMessage.ForecastCard -> ForecastCardUi(msg)
                                 is AiMessage.BudgetPlanCard -> BudgetPlanCardUi(msg)
+                                is AiMessage.GoalPlanCard -> GoalPlanCardUi(msg, onSaveGoal)
+                                is AiMessage.QuestionCard -> QuestionCardUi(msg, onOptionSelected)
+                                is AiMessage.CategorySelectCard -> CategorySelectCardUi(msg, onOptionSelected)
+                                is AiMessage.ActionResultCard -> ActionResultCardUi(msg)
                                 else -> Text("Unsupported message format", color = textColor)
                         }
                 }

@@ -1,4 +1,4 @@
-﻿package com.kishan.trackeasy.ai.model
+package com.kishan.trackeasy.ai.model
 
 import com.kishan.trackeasy.ai.ui.*
 import com.kishan.trackeasy.ai.viewmodel.*
@@ -15,6 +15,44 @@ class ConversationContext {
     var lastAmount: Double? = null
     var conversationStreak: Int = 0
     var mood: String = "neutral"  // "positive"|"negative"|"neutral"
+    var planningState: PlanningState = PlanningState.None
+
+    // Multi-turn planning state
+    sealed class PlanningState {
+        object None : PlanningState()
+
+        data class GoalPlanning(
+            val goalName: String? = null,
+            val targetAmount: Double? = null,
+            val targetMonths: Int? = null,
+            val priority: String? = null,
+            val category: String? = null,
+            val currentStep: String = "NAME"  // NAME -> AMOUNT -> TIMELINE -> PRIORITY -> CONFIRM
+        ) : PlanningState() {
+            fun nextMissingStep(): String {
+                if (goalName == null) return "NAME"
+                if (targetAmount == null) return "AMOUNT"
+                if (targetMonths == null) return "TIMELINE"
+                if (priority == null) return "PRIORITY"
+                return "CONFIRM"
+            }
+            fun isComplete(): Boolean = goalName != null && targetAmount != null
+                    && targetMonths != null && priority != null
+        }
+
+        data class BudgetPlanning(
+            val category: String? = null,
+            val limitAmount: Double? = null,
+            val currentStep: String = "CATEGORY"  // CATEGORY -> AMOUNT -> CONFIRM
+        ) : PlanningState() {
+            fun nextMissingStep(): String {
+                if (category == null) return "CATEGORY"
+                if (limitAmount == null) return "AMOUNT"
+                return "CONFIRM"
+            }
+            fun isComplete(): Boolean = category != null && limitAmount != null
+        }
+    }
 
     data class Turn(val role: String, val text: String, val intent: String?)
 
@@ -51,5 +89,10 @@ class ConversationContext {
             else -> "neutral"
         }
     }
+
+    fun resetPlanning() {
+        planningState = PlanningState.None
+    }
 }
+
 

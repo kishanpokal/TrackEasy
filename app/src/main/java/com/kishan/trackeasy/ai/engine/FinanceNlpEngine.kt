@@ -217,26 +217,31 @@ class FinanceNlpEngine {
         var amount: Double? = null
         var currency: String? = null
 
-        val regex = Regex("([₹\\$€£])?\\s*(\\d+([.,]\\d{1,2})?)")
-        val match = regex.find(lower)
-        if (match != null) {
-            currency = match.groupValues[1].takeIf { it.isNotBlank() }
-            amount = match.groupValues[2].replace(",", "").toDoubleOrNull()
-        }
-
-        if (amount == null) {
-            val shortRegex = Regex("(\\d+(\\.\\d+)?)\\s*(k|l|lac)")
-            val shortMatch = shortRegex.find(lower)
-            if (shortMatch != null) {
-                val num = shortMatch.groupValues[1].toDoubleOrNull()
-                val suffix = shortMatch.groupValues[3]
-                if (num != null) {
-                    amount = when (suffix) {
-                        "k" -> num * 1000
-                        "l", "lac" -> num * 100000
-                        else -> num
-                    }
+        val shortRegex = Regex("(\\d+(?:,\\d+)*(?:\\.\\d+)?)\\s*(k|lakh|lac|l|m)(?![a-z])", RegexOption.IGNORE_CASE)
+        val shortMatch = shortRegex.find(lower)
+        if (shortMatch != null) {
+            val numStr = shortMatch.groupValues[1].replace(",", "")
+            val num = numStr.toDoubleOrNull()
+            val suffix = shortMatch.groupValues[2].lowercase()
+            if (num != null) {
+                amount = when (suffix) {
+                    "k" -> num * 1000
+                    "l", "lac", "lakh" -> num * 100000
+                    "m" -> num * 1000000
+                    else -> num
                 }
+            }
+            val currencyRegex = Regex("([₹\\$€£])")
+            val currMatch = currencyRegex.find(lower)
+            if (currMatch != null) {
+                currency = currMatch.groupValues[1]
+            }
+        } else {
+            val regex = Regex("([₹\\$€£])?\\s*(\\d+(?:,\\d+)*(?:\\.\\d+)?)")
+            val match = regex.find(lower)
+            if (match != null) {
+                currency = match.groupValues[1].takeIf { it.isNotBlank() }
+                amount = match.groupValues[2].replace(",", "").toDoubleOrNull()
             }
         }
 
@@ -569,6 +574,34 @@ class FinanceNlpEngine {
                             ),
                             listOf("comprehensive", "detailed", "analyze"),
                             listOf("full report", "complete analysis", "deep analysis")
+                    ),
+                    IntentDef(
+                            "GOAL_PLAN",
+                            listOf(
+                                    "i want to buy", "plan to buy", "save for",
+                                    "saving for", "plan for buying", "help me plan",
+                                    "want to save for", "goal plan", "create a goal",
+                                    "make a plan", "plan a purchase", "purchase plan",
+                                    "i want to save", "saving plan", "help me save for",
+                                    "plan to save", "make plan for", "make a goal",
+                                    "set a goal", "new goal", "add goal",
+                                    "i need to buy", "planning to buy", "how to save for"
+                            ),
+                            listOf("plan", "goal", "buy", "purchase", "save"),
+                            listOf("want to buy", "save for", "planning", "purchase plan", "goal plan")
+                    ),
+                    IntentDef(
+                            "BUDGET_CREATE",
+                            listOf(
+                                    "create a budget", "set a budget", "make a budget",
+                                    "add a budget", "new budget", "set budget for",
+                                    "create budget for", "budget for food", "budget for transport",
+                                    "set spending limit", "spending limit", "limit my spending",
+                                    "set limit for", "monthly limit", "make budget plan",
+                                    "set budget limit", "add budget for"
+                            ),
+                            listOf("create", "set", "limit", "new"),
+                            listOf("create budget", "set budget", "budget limit", "spending limit", "new budget")
                     )
             )
 
