@@ -13,6 +13,7 @@
     android:widgetFeatures="reconfigurable|configuration_optional"
     android:updatePeriodMillis="0"
     android:description="@string/balance_widget_desc"
+    android:previewImage="@drawable/widget_preview_balance_img"
     android:previewLayout="@layout/widget_preview_balance"
     android:initialLayout="@layout/widget_initial_layout"
     android:widgetCategory="home_screen" />

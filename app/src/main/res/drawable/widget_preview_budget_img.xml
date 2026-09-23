@@ -1,0 +1,83 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="200dp"
+    android:viewportWidth="200"
+    android:viewportHeight="200">
+
+    <!-- Card Background -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 16,0 L 184,0 A 16,16 0 0,1 200,16 L 200,184 A 16,16 0 0,1 184,200 L 16,200 A 16,16 0 0,1 0,184 L 0,16 A 16,16 0 0,1 16,0 Z" />
+
+    <!-- Card Border -->
+    <path
+        android:strokeColor="#E6E0E9"
+        android:strokeWidth="1"
+        android:pathData="M 16,0.5 L 184,0.5 A 15.5,15.5 0 0,1 199.5,16 L 199.5,184 A 15.5,15.5 0 0,1 184,199.5 L 16,199.5 A 15.5,15.5 0 0,1 0.5,184 L 0.5,16 A 15.5,15.5 0 0,1 16,0.5 Z" />
+
+    <!-- Header: Dot + "Budgets" + "1 over" badge -->
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M 16,16 A 4,4 0 1,0 16,24 A 4,4 0 1,0 16,16 Z" />
+    <path
+        android:fillColor="#1C1B1F"
+        android:pathData="M 26,17 L 80,17 A 2,2 0 0,1 80,23 L 26,23 A 2,2 0 0,1 26,17 Z" />
+    <path
+        android:fillColor="#FFEBEE"
+        android:pathData="M 148,15 L 180,15 A 5,5 0 0,1 180,25 L 148,25 A 5,5 0 0,1 148,15 Z" />
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M 154,18 L 174,18 A 1.5,1.5 0 0,1 174,22 L 154,22 A 1.5,1.5 0 0,1 154,18 Z" />
+
+    <!-- Row 1: Food -->
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M 16,46 A 3,3 0 1,0 16,52 A 3,3 0 1,0 16,46 Z" />
+    <path
+        android:fillColor="#1C1B1F"
+        android:pathData="M 26,47 L 62,47 A 2,2 0 0,1 62,51 L 26,51 A 2,2 0 0,1 26,47 Z" />
+    <path
+        android:fillColor="#79747E"
+        android:pathData="M 110,47 L 184,47 A 2,2 0 0,1 184,51 L 110,51 A 2,2 0 0,1 110,47 Z" />
+    <!-- Bar 1 -->
+    <path
+        android:fillColor="#E6E0E9"
+        android:pathData="M 16,58 L 184,58 A 3,3 0 0,1 184,64 L 16,64 A 3,3 0 0,1 16,58 Z" />
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M 16,58 L 136,58 A 3,3 0 0,1 136,64 L 16,64 A 3,3 0 0,1 16,58 Z" />
+
+    <!-- Row 2: Shopping (Over) -->
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M 16,84 A 3,3 0 1,0 16,90 A 3,3 0 1,0 16,84 Z" />
+    <path
+        android:fillColor="#1C1B1F"
+        android:pathData="M 26,85 L 76,85 A 2,2 0 0,1 76,89 L 26,89 A 2,2 0 0,1 26,85 Z" />
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M 104,85 L 184,85 A 2,2 0 0,1 184,89 L 104,89 A 2,2 0 0,1 104,85 Z" />
+    <!-- Bar 2 -->
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M 16,96 L 184,96 A 3,3 0 0,1 184,102 L 16,102 A 3,3 0 0,1 16,96 Z" />
+
+    <!-- Row 3: Transport -->
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M 16,122 A 3,3 0 1,0 16,128 A 3,3 0 1,0 16,122 Z" />
+    <path
+        android:fillColor="#1C1B1F"
+        android:pathData="M 26,123 L 80,123 A 2,2 0 0,1 80,127 L 26,127 A 2,2 0 0,1 26,123 Z" />
+    <path
+        android:fillColor="#79747E"
+        android:pathData="M 116,123 L 184,123 A 2,2 0 0,1 184,127 L 116,127 A 2,2 0 0,1 116,123 Z" />
+    <!-- Bar 3 -->
+    <path
+        android:fillColor="#E6E0E9"
+        android:pathData="M 16,134 L 184,134 A 3,3 0 0,1 184,140 L 16,140 A 3,3 0 0,1 16,134 Z" />
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M 16,134 L 80,134 A 3,3 0 0,1 80,140 L 16,140 A 3,3 0 0,1 16,134 Z" />
+
+</vector>

@@ -1,0 +1,60 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="120dp"
+    android:viewportWidth="200"
+    android:viewportHeight="120">
+
+    <!-- Card Background -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 16,0 L 184,0 A 16,16 0 0,1 200,16 L 200,104 A 16,16 0 0,1 184,120 L 16,120 A 16,16 0 0,1 0,104 L 0,16 A 16,16 0 0,1 16,0 Z" />
+
+    <!-- Card Border -->
+    <path
+        android:strokeColor="#E6E0E9"
+        android:strokeWidth="1"
+        android:pathData="M 16,0.5 L 184,0.5 A 15.5,15.5 0 0,1 199.5,16 L 199.5,104 A 15.5,15.5 0 0,1 184,119.5 L 16,119.5 A 15.5,15.5 0 0,1 0.5,104 L 0.5,16 A 15.5,15.5 0 0,1 16,0.5 Z" />
+
+    <!-- Dot + WALLET header -->
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M 14,12 A 4,4 0 1,0 14,20 A 4,4 0 1,0 14,12 Z" />
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M 24,14 L 64,14 A 2,2 0 0,1 64,18 L 24,18 A 2,2 0 0,1 24,14 Z" />
+
+    <!-- Total Balance subtitle -->
+    <path
+        android:fillColor="#79747E"
+        android:pathData="M 14,26 L 68,26 A 1.5,1.5 0 0,1 68,29 L 14,29 A 1.5,1.5 0 0,1 14,26 Z" />
+
+    <!-- Amount ₹1,99,866 -->
+    <path
+        android:fillColor="#1C1B1F"
+        android:pathData="M 14,36 L 110,36 A 4,4 0 0,1 110,54 L 14,54 A 4,4 0 0,1 14,36 Z" />
+
+    <!-- In / Out stats -->
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M 14,62 L 70,62 A 2,2 0 0,1 70,67 L 14,67 A 2,2 0 0,1 14,62 Z" />
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M 104,62 L 160,62 A 2,2 0 0,1 160,67 L 104,67 A 2,2 0 0,1 104,62 Z" />
+
+    <!-- Income Button -->
+    <path
+        android:fillColor="#E8F5E9"
+        android:pathData="M 14,80 L 92,80 A 6,6 0 0,1 98,86 L 98,100 A 6,6 0 0,1 92,106 L 14,106 A 6,6 0 0,1 8,100 L 8,86 A 6,6 0 0,1 14,80 Z" />
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M 28,91 L 78,91 A 2,2 0 0,1 78,95 L 28,95 A 2,2 0 0,1 28,91 Z" />
+
+    <!-- Expense Button -->
+    <path
+        android:fillColor="#FFEBEE"
+        android:pathData="M 108,80 L 186,80 A 6,6 0 0,1 192,86 L 192,100 A 6,6 0 0,1 186,106 L 108,106 A 6,6 0 0,1 102,100 L 102,86 A 6,6 0 0,1 108,80 Z" />
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M 122,91 L 172,91 A 2,2 0 0,1 172,95 L 122,95 A 2,2 0 0,1 122,91 Z" />
+
+</vector>

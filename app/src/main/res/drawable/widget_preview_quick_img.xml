@@ -1,0 +1,71 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="200dp"
+    android:height="140dp"
+    android:viewportWidth="200"
+    android:viewportHeight="140">
+
+    <!-- Card Background -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 16,0 L 184,0 A 16,16 0 0,1 200,16 L 200,124 A 16,16 0 0,1 184,140 L 16,140 A 16,16 0 0,1 0,124 L 0,16 A 16,16 0 0,1 16,0 Z" />
+
+    <!-- Card Stroke / Border -->
+    <path
+        android:strokeColor="#E6E0E9"
+        android:strokeWidth="1"
+        android:pathData="M 16,0.5 L 184,0.5 A 15.5,15.5 0 0,1 199.5,16 L 199.5,124 A 15.5,15.5 0 0,1 184,139.5 L 16,139.5 A 15.5,15.5 0 0,1 0.5,124 L 0.5,16 A 15.5,15.5 0 0,1 16,0.5 Z" />
+
+    <!-- Header Accent Dot (Orange) -->
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M 16,16 A 3,3 0 1,0 16,22 A 3,3 0 1,0 16,16 Z" />
+
+    <!-- "Quick Add" Label Header Bar -->
+    <path
+        android:fillColor="#FF9800"
+        android:pathData="M 24,17 L 76,17 A 2,2 0 0,1 76,21 L 24,21 A 2,2 0 0,1 24,17 Z" />
+
+    <!-- "Balance" Subtitle Bar -->
+    <path
+        android:fillColor="#79747E"
+        android:pathData="M 16,30 L 52,30 A 1.5,1.5 0 0,1 52,33 L 16,33 A 1.5,1.5 0 0,1 16,30 Z" />
+
+    <!-- Balance Currency Amount ("₹1,99,866") -->
+    <path
+        android:fillColor="#1C1B1F"
+        android:pathData="M 16,42 L 105,42 A 4,4 0 0,1 105,58 L 16,58 A 4,4 0 0,1 16,42 Z" />
+
+    <!-- Red Expense Button (− Expense) -->
+    <path
+        android:fillColor="#C62828"
+        android:pathData="M 24,72 L 176,72 A 8,8 0 0,1 184,80 L 184,92 A 8,8 0 0,1 176,100 L 24,100 A 8,8 0 0,1 16,92 L 16,80 A 8,8 0 0,1 24,72 Z" />
+
+    <!-- Minus Sign inside Expense Button -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 64,85 L 74,85 A 1,1 0 0,1 74,87 L 64,87 A 1,1 0 0,1 64,85 Z" />
+
+    <!-- "Expense" Text Bar in Expense Button -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 80,84 L 136,84 A 2,2 0 0,1 136,88 L 80,88 A 2,2 0 0,1 80,84 Z" />
+
+    <!-- Green Income Button (+ Income) -->
+    <path
+        android:fillColor="#2E7D32"
+        android:pathData="M 24,106 L 176,106 A 8,8 0 0,1 184,114 L 184,126 A 8,8 0 0,1 176,134 L 24,134 A 8,8 0 0,1 16,126 L 16,114 A 8,8 0 0,1 24,106 Z" />
+
+    <!-- Plus Sign inside Income Button -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 69,116 L 71,116 L 71,124 L 69,124 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 65,119 L 75,119 L 75,121 L 65,121 Z" />
+
+    <!-- "Income" Text Bar in Income Button -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M 80,118 L 132,118 A 2,2 0 0,1 132,122 L 80,122 A 2,2 0 0,1 80,118 Z" />
+
+</vector>
