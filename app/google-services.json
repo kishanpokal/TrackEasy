@@ -1,21 +1,21 @@
 {
   "project_info": {
-    "project_number": "666203594969",
-    "firebase_url": "https://trackeasy-cd6ee-default-rtdb.firebaseio.com",
-    "project_id": "trackeasy-cd6ee",
-    "storage_bucket": "trackeasy-cd6ee.firebasestorage.app"
+    "project_number": "123456789012",
+    "firebase_url": "https://trackeasy-demo-default-rtdb.firebaseio.com",
+    "project_id": "trackeasy-demo",
+    "storage_bucket": "trackeasy-demo.appspot.com"
   },
   "client": [
     {
       "client_info": {
-        "mobilesdk_app_id": "1:666203594969:android:510fe66d040ab3f9ec5ec8",
+        "mobilesdk_app_id": "1:123456789012:android:510fe66d040ab3f9ec5ec8",
         "android_client_info": {
           "package_name": "com.kishan.trackeasy"
         }
       },
       "oauth_client": [
         {
-          "client_id": "666203594969-8fleaaklmaud6nkr4pdjrvdgiejdu462.apps.googleusercontent.com",
+          "client_id": "123456789012-sampleclientid.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.kishan.trackeasy",
@@ -23,20 +23,20 @@
           }
         },
         {
-          "client_id": "666203594969-kqkj9qrnl0k5hh9vcuklim3ed0ebil42.apps.googleusercontent.com",
+          "client_id": "123456789012-samplewebclientid.apps.googleusercontent.com",
           "client_type": 3
         }
       ],
       "api_key": [
         {
-          "current_key": "AIzaSyD5U20LGMf2e0V-5RupB-B2eh9IWVeNEdY"
+          "current_key": "AIzaSyDummyKeyForOpenSourceShowcaseRepo00"
         }
       ],
       "services": {
         "appinvite_service": {
           "other_platform_oauth_client": [
             {
-              "client_id": "666203594969-kqkj9qrnl0k5hh9vcuklim3ed0ebil42.apps.googleusercontent.com",
+              "client_id": "123456789012-samplewebclientid.apps.googleusercontent.com",
               "client_type": 3
             }
           ]

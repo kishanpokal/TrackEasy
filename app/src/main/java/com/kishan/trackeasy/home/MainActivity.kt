@@ -806,7 +806,6 @@ fun HomeScreen(
         val context = LocalContext.current
         var selectedItem by remember { mutableStateOf("Home") }
         var showPopup by remember { mutableStateOf(false) }
-        var showProDialog by remember { mutableStateOf(false) }
         // UI Layout Configuration based on Screen width (Responsive Design)
         BoxWithConstraints(
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
@@ -907,21 +906,6 @@ fun HomeScreen(
                                                                                 fontSize = 14.sp,
                                                                                 maxLines = 1,
                                                                                 overflow = TextOverflow.Ellipsis
-                                                                        )
-                                                                }
-                                                                IconButton(
-                                                                        onClick = {
-                                                                                if (userData.userType == "pro") {
-                                                                                        context.startActivity(Intent(context, com.kishan.trackeasy.ai.ui.AiChatActivity::class.java))
-                                                                                } else {
-                                                                                        showProDialog = true
-                                                                                }
-                                                                        },
-                                                                        modifier = Modifier.size(48.dp)
-                                                                ) {
-                                                                        com.kishan.trackeasy.ai.ui.AiLogoAnimation(
-                                                                                modifier = Modifier.size(38.dp),
-                                                                                isThinking = false
                                                                         )
                                                                 }
                                                         }
@@ -1576,31 +1560,6 @@ fun HomeScreen(
                                         }
                                 }
                                 
-                        }
-                }
-                
-                if (showProDialog) {
-                        androidx.compose.ui.window.Dialog(
-                                onDismissRequest = { showProDialog = false },
-                                properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
-                        ) {
-                                PremiumDialogContainer(
-                                        title = "TrackEasy AI",
-                                        subtitle = "Pro Feature",
-                                        walletColor = walletColor,
-                                        isDarkTheme = false,
-                                        onDismiss = { showProDialog = false }
-                                ) {
-                                        PlannerOptionCard(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                icon = Icons.Default.Star,
-                                                title = "Upgrade to Pro",
-                                                description = "Get full access to your personal AI Financial Assistant.",
-                                                backgroundColor = walletColor,
-                                                isDarkTheme = false,
-                                                onClick = { showProDialog = false }
-                                        )
-                                }
                         }
                 }
         }

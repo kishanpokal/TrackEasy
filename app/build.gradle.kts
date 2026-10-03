@@ -107,8 +107,6 @@ dependencies {
     implementation("com.google.mlkit:vision-common:17.3.0")
     implementation("com.google.android.gms:play-services-mlkit-text-recognition:19.0.0")
 
-    /* ---------------- MediaPipe On-Device LLM ---------------- */
-    implementation("com.google.mediapipe:tasks-genai:0.10.33")
 
     /* ---------------- Coroutines ---------------- */
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3")
